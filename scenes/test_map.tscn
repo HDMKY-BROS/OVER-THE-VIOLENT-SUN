@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://dlhvwclhdrth2"]
 
+[ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="1_fn2sa"]
 [ext_resource type="PackedScene" path="res://scenes/camera/top_down_camera.tscn" id="1_topcam"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_iwxtu"]
@@ -22,6 +23,14 @@ size = Vector3(2, 2, 2)
 [sub_resource type="BoxShape3D" id="BoxShape3D_bdpbv"]
 size = Vector3(2, 2, 2)
 
+[sub_resource type="NavigationMesh" id="NavigationMesh_57l66"]
+vertices = PackedVector3Array(-6.5, 0.5, -7.25, -6, 0.5, -7.5, -6, 0.5, -19.5, -19.5, 0.5, -19.5, -19.5, 0.5, -6, -6.5, 0.5, -6, -3.5, 0.5, -7.5, -3.25, 0.5, -6.75, 1.5, 0.5, -7, 1.5, 0.5, -9.25, 3.25, 0.5, -9.5, 3.25, 0.5, -19.5, 4.75, 0.5, -9.25, 4.75, 0.5, -7, 8.75, 0.5, -3.5, 11.5, 0.5, -3.5, 11.75, 0.5, -2, 19.5, 0.5, -2, 19.5, 0.5, -19.5, 2.5, 2.5, -8.5, 2.5, 2.5, -7.5, 3.5, 2.5, -7.5, 3.5, 2.5, -8.5, 7.5, 0.5, 2.5, 7.75, 0.5, 3, 9, 0.5, -0.25, 8.5, 0.5, -0.5, -5.75, 0.5, -4.25, -6, 0.5, 1.5, -5.25, 0.5, 1.75, -3.75, 0.5, -4.25, 4.75, 0.5, 2.5, 4.25, 0.5, -6.25, 1.75, 0.5, -6.25, -3.25, 0.5, -4.75, -5.25, 0.5, 3.5, 4.5, 0.5, 3.75, -5.5, 2.5, -6.5, -5.5, 2.5, -5.5, -4.5, 2.5, -5.5, -4.5, 2.5, -6.5, -6.5, 0.5, -4.5, -8.25, 0.5, 1.5, -19.5, 0.5, 3.25, -8.5, 0.5, 3.25, 9.5, 2.5, -2.5, 9.5, 2.5, -1.5, 10.5, 2.5, -1.5, 10.5, 2.5, -2.5, 11.25, 0.5, -0.25, 7.75, 0.5, 5.25, 7.25, 0.5, 5.75, 6, 0.5, 19.5, 19.5, 0.5, 19.5, 11.75, 0.5, -0.75, 6, 0.5, 5.75, -7.5, 2.5, 2.5, -7.5, 2.5, 3.5, -6.5, 2.5, 3.5, -6.5, 2.5, 2.5, -8.5, 0.5, 4.5, -7, 0.5, 4.75, -19.5, 0.5, 19.5, -7, 0.5, 19.5, 4.5, 0.5, 5.5, -5.75, 0.5, 4.75, 5.5, 2.5, 3.5, 5.5, 2.5, 4.5, 6.5, 2.5, 4.5, 6.5, 2.5, 3.5)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(3, 0, 4), PackedInt32Array(0, 5, 4), PackedInt32Array(7, 6, 8), PackedInt32Array(8, 6, 9), PackedInt32Array(11, 10, 9), PackedInt32Array(6, 1, 9), PackedInt32Array(9, 1, 2), PackedInt32Array(9, 2, 11), PackedInt32Array(13, 12, 14), PackedInt32Array(14, 12, 15), PackedInt32Array(17, 16, 15), PackedInt32Array(15, 12, 17), PackedInt32Array(17, 12, 11), PackedInt32Array(17, 11, 18), PackedInt32Array(12, 10, 11), PackedInt32Array(22, 21, 19), PackedInt32Array(19, 21, 20), PackedInt32Array(26, 25, 23), PackedInt32Array(23, 25, 24), PackedInt32Array(28, 27, 29), PackedInt32Array(29, 27, 30), PackedInt32Array(23, 31, 26), PackedInt32Array(26, 31, 14), PackedInt32Array(14, 31, 32), PackedInt32Array(14, 32, 13), PackedInt32Array(8, 33, 7), PackedInt32Array(7, 33, 34), PackedInt32Array(35, 29, 30), PackedInt32Array(33, 32, 30), PackedInt32Array(30, 32, 31), PackedInt32Array(30, 31, 36), PackedInt32Array(30, 36, 35), PackedInt32Array(30, 34, 33), PackedInt32Array(40, 39, 37), PackedInt32Array(37, 39, 38), PackedInt32Array(27, 28, 41), PackedInt32Array(41, 28, 42), PackedInt32Array(42, 44, 43), PackedInt32Array(41, 42, 5), PackedInt32Array(5, 42, 4), PackedInt32Array(4, 42, 43), PackedInt32Array(48, 47, 45), PackedInt32Array(45, 47, 46), PackedInt32Array(25, 49, 24), PackedInt32Array(24, 49, 50), PackedInt32Array(51, 50, 52), PackedInt32Array(52, 50, 53), PackedInt32Array(53, 50, 17), PackedInt32Array(49, 54, 50), PackedInt32Array(50, 54, 17), PackedInt32Array(54, 16, 17), PackedInt32Array(52, 55, 51), PackedInt32Array(59, 58, 56), PackedInt32Array(56, 58, 57), PackedInt32Array(43, 44, 60), PackedInt32Array(60, 61, 43), PackedInt32Array(43, 61, 63), PackedInt32Array(43, 63, 62), PackedInt32Array(35, 36, 65), PackedInt32Array(65, 36, 64), PackedInt32Array(65, 64, 61), PackedInt32Array(61, 64, 55), PackedInt32Array(61, 55, 52), PackedInt32Array(61, 52, 63), PackedInt32Array(69, 68, 66), PackedInt32Array(66, 68, 67)]
+geometry_parsed_geometry_type = 1
+geometry_source_geometry_mode = 1
+geometry_source_group_name = &"navigation_source"
+agent_height = 1.8
+
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_ss0f2"]
 
 [sub_resource type="Sky" id="Sky_kddbv"]
@@ -33,17 +42,16 @@ sky = SubResource("Sky_kddbv")
 
 [node name="TestMap" type="Node3D" unique_id=1596669266]
 
-[node name="Ground" type="StaticBody3D" parent="." unique_id=1515988832]
+[node name="Ground" type="StaticBody3D" parent="." unique_id=1515988832 groups=["navigation_source"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=2065783140]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.7876843, -3.0819325, 1.596746)
 mesh = SubResource("BoxMesh_6ulkd")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=2021714834]
 shape = SubResource("BoxShape3D_fn2sa")
 
-[node name="Obstacles" type="Node3D" parent="." unique_id=1551984980]
+[node name="Obstacles" type="Node3D" parent="." unique_id=1551984980 groups=["navigation_source"]]
 
 [node name="Obstacle1" type="StaticBody3D" parent="Obstacles" unique_id=2144045676]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 4)
@@ -90,6 +98,11 @@ mesh = SubResource("BoxMesh_p21b5")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Obstacles/Obstacle5" unique_id=48608757]
 shape = SubResource("BoxShape3D_bdpbv")
 
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="." unique_id=860435384]
+navigation_mesh = SubResource("NavigationMesh_57l66")
+
+[node name="Player" parent="." unique_id=1020766620 instance=ExtResource("1_fn2sa")]
+
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=1863021612]
 transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 0, 0)
 shadow_enabled = true
@@ -97,7 +110,5 @@ shadow_enabled = true
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1175917632]
 environment = SubResource("Environment_pw728")
 
-[node name="CameraTarget" type="Marker3D" parent="." unique_id=151961285]
-
 [node name="TopDownCamera" parent="." unique_id=1263227277 node_paths=PackedStringArray("target") instance=ExtResource("1_topcam")]
-target = NodePath("../CameraTarget")
+target = NodePath("../Player")
