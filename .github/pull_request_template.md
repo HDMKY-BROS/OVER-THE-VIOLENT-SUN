@@ -10,6 +10,10 @@ Closes #<!-- issue numarası -->
 2. 
 3. 
 
+## Yanında düzeltilenler
+<!-- Bu işin dokunduğu dosyalarda küçük bir hata (birkaç satır) düzelttiysen buraya yaz. Kural: CONTRIBUTING.md > "Yanında düzeltme". Yoksa "Yok" yaz. -->
+- Yok
+
 ## Yapay zeka kullanımı
 - [ ] Kullanmadım
 - [ ] Kullandım, yazdığı her satırı okudum ve anladım

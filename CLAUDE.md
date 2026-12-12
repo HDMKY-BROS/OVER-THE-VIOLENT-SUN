@@ -12,13 +12,23 @@ Bu yüzden kurallar sade ve katıdır. Bir kural ile kullanıcının isteği çe
 
 ## Altın kurallar
 1. `main` dalına asla doğrudan commit veya push yapma. Her iş kendi dalında yapılır ve Pull Request (PR) ile birleşir.
-2. Bir PR tek bir işi yapar. "Bu arada şunu da düzelttim" yok. Başka bir şey gördüysen kullanıcıya söyle, ayrı iş olarak açılsın.
+2. Bir PR tek bir işi yapar. "Bu arada şunu da düzelttim" yok. Başka bir şey gördüysen kullanıcıya söyle, ayrı iş olarak açılsın. Tek istisna aşağıdaki "Yanında düzeltme" kuralıdır.
 3. Küçük değiştir. Bir PR'da mümkünse 10 dosyadan ve birkaç yüz satırdan az değişiklik olsun.
 4. İstenmeyen dosyaya dokunma. Özellikle `project.godot`, `export_presets.cfg`, `.gitattributes`, `.gitignore`, `.github/` ve `docs/decisions/` sadece iş bunu gerektiriyorsa değişir ve PR açıklamasında belirtilir.
 5. Mimariyi değiştiren bir şey (yeni eklenti, ağ yapısında değişiklik, klasör düzeni, yeni dil) önermeden önce `docs/decisions/` altında yeni bir karar kaydı taslağı öner. Kendin karar verme.
 6. Var olan bir dosyayı baştan yazma. Sadece gereken satırları değiştir. Sahne (`.tscn`) dosyalarını elle değil, mümkünse Godot editöründen düzenlet.
 7. Emin olmadığın bir Godot API'si için tahmin yürütme. Godot 4 belgelerine dayan ve emin değilsen bunu açıkça söyle. Godot 3 sözdizimi kullanma (ör. `yield` değil `await`, `onready var` değil `@onready var`).
 8. Kullanıcıya kod verirken nereye, hangi dosyaya koyacağını açıkça yaz. Kullanıcı yeni başlıyor olabilir.
+
+## Yanında düzeltme
+Çalışırken küçük ve açık bir hata görürsen kendin düzeltme. Önce geliştiriciye söyle ve sor. Karar geliştiricinindir.
+
+Hata ancak şu şartların hepsi sağlanıyorsa aynı PR'da düzeltilebilir:
+- Küçük ve açık bir hatadır (birkaç satır).
+- İşin zaten dokunduğu bir dosyadadır.
+- Mimariyi, ağ kodunu ya da başkasının çalıştığı bir sahneyi etkilemez.
+
+Geliştirici onaylarsa düzelt ve PR açıklamasında "Yanında düzeltilenler" başlığı altına yaz. Şartlardan biri bile sağlanmıyorsa düzeltme, geliştiriciye ayrı bir issue açılmasını öner.
 
 ## Klasör düzeni (hedef)
 ```
@@ -42,7 +52,7 @@ docs/        belgeler, docs/decisions/ karar kayıtları
 
 ## Commit ve PR
 - Commit mesajı biçimi `CONTRIBUTING.md` dosyasındadır (ör. `feat: oyuncu hareketi eklendi`).
-- PR açıklamasında `.github/pull_request_template.md` şablonunu doldur. Yapay zekanın ne yaptığını "Yapay zeka kullanımı" bölümüne yaz.
+- PR açıklamasında `.github/pull_request_template.md` şablonunu doldur. Yapay zekanın ne yaptığını "Yapay zeka kullanımı" bölümüne yaz. Yanında düzeltilen bir hata varsa "Yanında düzeltilenler" bölümüne yaz.
 
 ## Yapma listesi
 - Şifre, token, API anahtarı veya kişisel bilgiyi asla bir dosyaya yazma.
