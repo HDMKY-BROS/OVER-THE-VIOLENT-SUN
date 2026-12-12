@@ -43,6 +43,18 @@ chore: .gitattributes eklendi
 refactor: hasar hesabı ayrı dosyaya taşındı
 ```
 
+## Yanında düzeltme
+Normalde bir PR tek bir iş yapar. Çalışırken başka bir hata görürsen genelde ayrı bir issue açılır. Tek istisna şudur:
+
+Aşağıdaki şartların **hepsi** sağlanıyorsa hatayı aynı PR'da düzeltebilirsin:
+- Küçük ve açık bir hatadır (birkaç satır).
+- İşin zaten dokunduğu bir dosyadadır.
+- Mimariyi, ağ kodunu ya da başkasının çalıştığı bir sahneyi etkilemez.
+
+Bu durumda PR açıklamasındaki **Yanında düzeltilenler** bölümüne ne düzelttiğini yaz. Şartlardan biri bile sağlanmıyorsa düzeltme, ayrı bir issue aç.
+
+Yapay zeka böyle bir hata görürse önce sana sorar. Düzeltilip düzeltilmeyeceğine sen karar verirsin.
+
 ## Godot'ya özel kurallar
 - **Aynı sahneyi aynı anda iki kişi düzenlemesin.** `.tscn` dosyalarında çakışma çözmek zordur. Bir sahne üzerinde çalışacaksan issue'da ya da sohbette "X sahnesindeyim" de.
 - Büyük sahneleri parçala: oyuncu, düşman, arayüz ayrı sahneler olsun ve ana sahneye eklensin.
