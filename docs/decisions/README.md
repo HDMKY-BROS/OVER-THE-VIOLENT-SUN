@@ -1,0 +1,8 @@
+# Karar kayıtları
+
+Projede alınan önemli kararlar burada tutulur. Yeni bir karar için son dosyayı kopyala, numarayı bir artır (ör. `0002-kamera-sistemi.md`) ve aynı başlıkları doldur.
+Bir karar değişirse eski dosyayı silme. Yeni kayıt aç ve eskisinin Durum satırını `Yerini aldı: 000X` yap.
+
+| No | Karar | Durum |
+|---|---|---|
+| [0001](0001-motor-ag-ve-platform.md) | Motor, ağ modeli ve platform | Kabul edildi |
