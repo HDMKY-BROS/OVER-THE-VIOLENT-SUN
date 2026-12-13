@@ -27,7 +27,7 @@ signal skill_cooldown_started(skill_index: int, duration: float)
 @export var hero_data: HeroData
 
 ## Sprite resminin oyundaki boyu.
-@export_range(0.5, 6.0, 0.1, "suffix:m") var sprite_height: float = 2.3
+@export_range(0.5, 6.0, 0.1, "suffix:m") var sprite_height: float = 2.6
 
 ## Saniyede dolan mana.
 @export_range(0.0, 50.0, 0.5, "suffix:/s") var mana_regen: float = 2.0
