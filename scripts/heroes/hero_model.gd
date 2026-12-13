@@ -100,6 +100,8 @@ var _nocked_arrow: Node3D
 
 var _last_position: Vector3
 var _speed: float = 0.0
+## Son karedeki gerçek hareket (yatay).
+var _last_motion: Vector3 = Vector3.ZERO
 var _dead: bool = false
 ## Bu süre bitene kadar yetenek / atış animasyonu yarıda kesilmez (yürüme hariç).
 var _action_lock: float = 0.0
@@ -167,7 +169,9 @@ func _process(delta: float) -> void:
 	if _action_lock > 0.0:
 		_action_lock -= delta
 		# Dota'daki gibi: yürümeye başlamak atış sonrası / yetenek animasyonunu keser.
-		if not moving:
+		# Sadece yürüme emri keser. Yeteneğin kendi itmesi (ör. Veyra'nın atılması)
+		# kahramanı oynatsa da animasyon sürer.
+		if not _is_walking_by_order():
 			return
 		_action_lock = 0.0
 	if _attack != null and _attack.is_winding_up():
@@ -188,8 +192,21 @@ func _measure_speed(delta: float) -> void:
 	var moved: Vector3 = _hero.global_position - _last_position
 	_last_position = _hero.global_position
 	moved.y = 0.0
+	_last_motion = moved
 	var speed_now: float = moved.length() / maxf(delta, 0.0001)
 	_speed = lerpf(_speed, speed_now, 1.0 - exp(-15.0 * delta))
+
+
+## Kahraman kendi yürüyüşüyle mi gidiyor? Yürürken hızı (velocity) dolu olur ve
+## kahraman o yöne gider. Yetenek itmesinde (tween) ise kahraman başka yöne itilir
+## (yol bulucu onu başladığı yere geri çekmeye çalışır, hız ters yöndedir).
+## Ağ notu: velocity sunucuda hesaplanır. İstemcide boş kalırsa animasyon kesilmez,
+## kısa süre sonra kendiliğinden yürümeye geçer.
+func _is_walking_by_order() -> bool:
+	var walk := Vector3(_hero.velocity.x, 0.0, _hero.velocity.z)
+	if walk.length() < 0.3:
+		return false
+	return _last_motion.dot(walk) > 0.0
 
 
 func _is_in_combat() -> bool:
