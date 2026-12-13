@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://dm2cd8ujhmm88"]
+
+[ext_resource type="Script" path="res://scripts/ui/death_screen.gd" id="1_j0ehl"]
+
+[node name="DeathScreen" type="CanvasLayer" unique_id=1973106165]
+layer = 10
+script = ExtResource("1_j0ehl")
+
+[node name="Dim" type="ColorRect" parent="." unique_id=106329416]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="DeathLabel" type="Label" parent="." unique_id=229785420]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 72
+theme_override_colors/font_color = Color(0.9, 0.15, 0.1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
+text = "Öldün"
+horizontal_alignment = 1
+vertical_alignment = 1

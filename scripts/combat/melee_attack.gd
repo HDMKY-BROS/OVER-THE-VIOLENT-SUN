@@ -1,0 +1,50 @@
+class_name MeleeAttack
+extends Node
+## Yakın dövüş saldırı bileşeni. Hasar, saldırı hızı ve menzil burada,
+## Inspector'dan ayarlanır. Oyuncu ve düşman aynı bileşeni kullanır.
+##
+## Bu bileşen kendi başına kimseye saldırmaz. Sahibi (Player, Enemy)
+## hedefin menzilde olup olmadığını is_in_range() ile sorar, sonra
+## try_attack() çağırır. Bekleme süresi (saldırı hızı) burada tutulur.
+##
+## Ağ notu: hasar sadece sunucuda verilir (multiplayer.is_server()).
+
+## Her vuruşta verilen hasar.
+@export_range(1, 1000, 1) var damage: int = 10
+
+## Saniyede kaç vuruş yapılır. 2 ise yarım saniyede bir vurur.
+@export_range(0.1, 10.0, 0.1, "suffix:vuruş/s") var attack_speed: float = 1.0
+
+## Saldırı menzili. Saldıranın ve hedefin merkezleri arasındaki yatay mesafe.
+## Kapsüller 0.4 m yarıçaplı olduğu için 0.8 m'nin altı değmeden vuramaz.
+@export_range(0.5, 20.0, 0.1, "suffix:m") var attack_range: float = 1.5
+
+var _cooldown: float = 0.0
+
+
+## Sunucuda çalışır: bekleme süresini azaltır.
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server():
+		return
+	if _cooldown > 0.0:
+		_cooldown -= delta
+
+
+## Hedef menzilde mi? Yükseklik farkı sayılmaz.
+func is_in_range(attacker: Node3D, target: Node3D) -> bool:
+	var offset: Vector3 = target.global_position - attacker.global_position
+	offset.y = 0.0
+	return offset.length() <= attack_range
+
+
+## Sunucuda çalışır: bekleme bitmişse hedefe hasar verir.
+## Vuruş yapıldıysa true döner.
+func try_attack(target_health: Health) -> bool:
+	if not multiplayer.is_server():
+		return false
+	if _cooldown > 0.0 or target_health == null or target_health.is_dead():
+		return false
+
+	target_health.take_damage(damage)
+	_cooldown = 1.0 / attack_speed
+	return true
