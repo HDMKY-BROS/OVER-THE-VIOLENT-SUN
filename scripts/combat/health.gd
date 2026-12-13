@@ -30,9 +30,10 @@ signal died
 ## Şu anki can. Sadece sunucu değiştirir, diğerleri sadece okur.
 var current_health: int = 0
 
-## Gelen hasarı candan önce emen geçici kalkan.
+## Gelen hasarı candan önce emen geçici kalkan ve kaçınma dokunulmazlığı (i-frame).
 var current_shield: int = 0
 var _shield_timer: float = 0.0
+var invulnerable_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -43,11 +44,19 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
+	if invulnerable_timer > 0.0:
+		invulnerable_timer = maxf(invulnerable_timer - delta, 0.0)
 	if _shield_timer > 0.0:
 		_shield_timer -= delta
 		if _shield_timer <= 0.0 and current_shield > 0:
 			current_shield = 0
 			shield_changed.emit(0)
+
+
+func set_invulnerable(duration: float) -> void:
+	if not multiplayer.is_server():
+		return
+	invulnerable_timer = maxf(invulnerable_timer, duration)
 
 
 func is_dead() -> bool:
@@ -97,6 +106,11 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 	if not multiplayer.is_server():
 		return 0
 	if amount <= 0 or is_dead():
+		return 0
+	if invulnerable_timer > 0.0:
+		var owner_3d := get_parent() as Node3D
+		if owner_3d != null and owner_3d.get_parent() != null:
+			VfxHelper.spawn_floating_text(owner_3d.get_parent(), owner_3d.global_position + Vector3.UP * 0.5, "KAÇINDI!", Color(0.55, 0.92, 1.0), true)
 		return 0
 
 	var effective: float = float(amount)

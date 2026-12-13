@@ -36,9 +36,26 @@ signal died
 signal hero_changed(hero: HeroData)
 signal targeting_skill_changed(skill_index: int)
 signal progression_changed(level: int, xp: int, xp_to_next: int, gold: int)
+signal potions_changed(current_potions: int, max_potions: int)
+signal equipment_changed(equipped: Dictionary)
+signal backpack_changed(backpack: Array[LootItem])
+signal upgrades_changed(weapon_lvl: int, armor_lvl: int)
+signal evade_changed(charges: int, max_charges: int, recharge_ratio: float)
+signal shrine_buff_changed(buff_label: String, remaining: float, accent: Color)
+signal massacre_changed(streak: int, time_left: float, max_time: float)
+signal talents_changed(skill_points: int, talents: Dictionary)
+signal legendary_picked_up
 
 const RAY_LENGTH: float = 1000.0
 const CHASE_REPATH_DISTANCE: float = 0.25
+const MAX_POTIONS: int = 5
+const MAX_BACKPACK: int = 12
+const MAX_EVADE_CHARGES: int = 2
+const BASE_EVADE_COOLDOWN: float = 4.0
+const EVADE_DISTANCE: float = 5.4
+const MASSACRE_WINDOW: float = 5.0
+const POTION_SHOP_COST: int = 40
+const GAMBLE_SHOP_COST: int = 160
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -53,6 +70,20 @@ var level: int = 1
 var xp: int = 0
 var xp_to_next: int = 100
 var gold: int = 0
+var potions: int = 3
+var equipped_items: Dictionary = {}
+var backpack: Array[LootItem] = []
+var weapon_upgrade_level: int = 0
+var armor_upgrade_level: int = 0
+var skill_points: int = 0
+var talents: Dictionary = {"might": 0, "vitality": 0, "agility": 0, "wisdom": 0}
+var evade_charges: int = MAX_EVADE_CHARGES
+var evade_recharge_timer: float = 0.0
+var frenzy_timer: float = 0.0
+var protection_timer: float = 0.0
+var greed_timer: float = 0.0
+var massacre_streak: int = 0
+var massacre_timer: float = 0.0
 var controls_locked: bool = false
 
 var _marker_tween: Tween
@@ -63,7 +94,12 @@ var _attack_target: Enemy
 var _has_attack_target: bool = false
 var _attack_move_active: bool = false
 var _attack_move_destination: Vector3 = Vector3.ZERO
+var _pending_interactable: InteractableProp = null
+var _pending_breakable: BreakableProp = null
 var _ranged_cooldown: float = 0.0
+var _hold_move_timer: float = 0.0
+var _lantern_light: OmniLight3D
+var _lantern_time: float = 0.0
 
 var _hero_rig: StylizedRig
 var _shield_dome: MeshInstance3D
@@ -80,6 +116,7 @@ func _ready() -> void:
 	_click_marker.visible = false
 	_setup_click_marker_material()
 	_setup_aim_indicators()
+	_setup_diablo_lantern()
 
 	abilities = HeroAbilityController.new()
 	abilities.name = "HeroAbilityController"
@@ -89,32 +126,23 @@ func _ready() -> void:
 	health.shield_changed.connect(_on_shield_changed)
 	health.damaged.connect(_on_damaged)
 
-	# Varsayılan olarak Veyra yükle (test_map tek başına açılırsa da oynanabilir olsun).
 	if hero_data == null:
 		apply_hero(HeroCatalog.create_veyra(), true)
+	potions_changed.emit(potions, MAX_POTIONS)
 
 
 func _exit_tree() -> void:
 	_cancel_all_targeting()
 
 
-## Kahramanı uygular (statlar, 3D model, yetenekler). Testte anında geçiş için de kullanılır.
+## Kahramanı uygular (statlar, ekipman bonusları, 3D model, yetenekler).
 func apply_hero(new_hero: HeroData, reset_vitals: bool = true) -> void:
 	if new_hero == null:
 		return
 	hero_data = new_hero
 	_cancel_all_targeting()
 
-	var hp_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.1
-	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
-
-	move_speed = new_hero.move_speed
-	_attack.damage = roundi(float(new_hero.attack_damage) * dmg_scale)
-	_attack.attack_speed = new_hero.attack_speed
-	_attack.attack_range = new_hero.attack_range
-
-	if multiplayer.is_server():
-		health.configure(roundi(float(new_hero.max_health) * hp_scale), new_hero.armor, not reset_vitals)
+	_recalculate_stats(reset_vitals)
 
 	abilities.setup(self, new_hero, level, reset_vitals)
 	_hero_rig = HeroVisualBuilder.apply_hero_visuals(self, _mesh, new_hero)
@@ -123,6 +151,327 @@ func apply_hero(new_hero: HeroData, reset_vitals: bool = true) -> void:
 
 	hero_changed.emit(new_hero)
 	progression_changed.emit(level, xp, xp_to_next, gold)
+	potions_changed.emit(potions, MAX_POTIONS)
+	equipment_changed.emit(equipped_items)
+	backpack_changed.emit(backpack)
+	upgrades_changed.emit(weapon_upgrade_level, armor_upgrade_level)
+	talents_changed.emit(skill_points, talents)
+	evade_changed.emit(evade_charges, MAX_EVADE_CHARGES, 0.0)
+
+
+func _recalculate_stats(reset_vitals: bool) -> void:
+	if hero_data == null:
+		return
+	var t_might: int = int(talents.get("might", 0))
+	var t_vit: int = int(talents.get("vitality", 0))
+	var t_agi: int = int(talents.get("agility", 0))
+	var t_wis: int = int(talents.get("wisdom", 0))
+
+	var gear_dmg: int = weapon_upgrade_level * 6 + t_might * 5
+	var gear_hp: int = armor_upgrade_level * 45 + t_vit * 60
+	var gear_armor: float = float(armor_upgrade_level) * 1.5 + float(t_vit) * 1.5 + (10.0 if protection_timer > 0.0 else 0.0)
+	var gear_speed: float = float(t_agi) * 0.35
+	for slot_key: Variant in equipped_items:
+		var it: LootItem = equipped_items[slot_key] as LootItem
+		if it != null:
+			gear_dmg += it.bonus_damage
+			gear_hp += it.bonus_health
+			gear_armor += it.bonus_armor
+			gear_speed += it.bonus_speed
+
+	var hp_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.1
+	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
+	var frenzy_dmg_mult: float = 1.45 if frenzy_timer > 0.0 else 1.0
+	var frenzy_spd_mult: float = 1.35 if frenzy_timer > 0.0 else 1.0
+
+	move_speed = (hero_data.move_speed + gear_speed) * frenzy_spd_mult
+	_attack.damage = roundi(float(roundi(float(hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult)
+	_attack.attack_speed = hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0)
+	_attack.attack_range = hero_data.attack_range
+
+	if abilities != null:
+		abilities.max_mana = hero_data.max_mana + float(t_wis) * 35.0
+		abilities.mana_regen = hero_data.mana_regen + float(t_wis) * 1.5
+		if reset_vitals:
+			abilities.current_mana = abilities.max_mana
+		abilities.mana_changed.emit(abilities.current_mana, abilities.max_mana)
+
+	if multiplayer.is_server():
+		var total_hp: int = roundi(float(hero_data.max_health) * hp_scale) + gear_hp
+		health.configure(total_hp, hero_data.armor + gear_armor, not reset_vitals)
+
+
+## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
+func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
+	if not multiplayer.is_server() or controls_locked or health.is_dead():
+		return false
+	if evade_charges <= 0:
+		return false
+	evade_charges -= 1
+	if evade_recharge_timer <= 0.0:
+		evade_recharge_timer = get_evade_cooldown()
+
+	var dir: Vector3
+	if target_point.is_finite():
+		dir = target_point - global_position
+		dir.y = 0.0
+	if dir.length_squared() < 0.01:
+		dir = -global_transform.basis.z
+		dir.y = 0.0
+	dir = dir.normalized()
+
+	var dest: Vector3 = global_position + dir * EVADE_DISTANCE
+	var w3d: World3D = get_world_3d()
+	if w3d != null and w3d.navigation_map.is_valid():
+		var safe: Vector3 = NavigationServer3D.map_get_closest_point(w3d.navigation_map, dest)
+		dest = Vector3(safe.x, 0.0, safe.z)
+
+	var start_pos: Vector3 = global_position
+	health.set_invulnerable(0.38)
+	AudioManager.play_sfx("swing", -4.0)
+	if _hero_rig != null:
+		_hero_rig.trigger_roll_anim()
+	_turn_towards(dir, 1.0)
+	VfxHelper.spawn_ring(get_parent(), start_pos, 1.4, Color(0.75, 0.92, 1.0), 0.35)
+	VfxHelper.spawn_sparks(get_parent(), start_pos + Vector3.UP * 0.5, Color(0.85, 0.94, 1.0), 8, 2.5)
+
+	global_position = dest
+	sync_navigation_after_dash(dest)
+	_pending_interactable = null
+	_pending_breakable = null
+
+	# Diablo IV detayı: takla atarken yol üstündeki varil/sandıkları parçala!
+	for node: Node in get_tree().get_nodes_in_group("breakables"):
+		var bp := node as BreakableProp
+		if bp == null or not is_instance_valid(bp):
+			continue
+		if bp.global_position.distance_to(start_pos) <= 2.4 or bp.global_position.distance_to(dest) <= 2.4 or bp.global_position.distance_to(start_pos.lerp(dest, 0.5)) <= 2.2:
+			bp.shatter(self)
+
+	evade_changed.emit(evade_charges, MAX_EVADE_CHARGES, evade_recharge_timer / get_evade_cooldown())
+	return true
+
+
+func get_evade_cooldown() -> float:
+	var t_agi: int = int(talents.get("agility", 0))
+	return maxf(BASE_EVADE_COOLDOWN - float(t_agi) * 0.35, 1.8)
+
+
+## Diablo Dünya Sunaklarından geçici güçlendirme uygular (Öfke / Koruma / Servet).
+func apply_shrine_buff(buff_type: String, duration: float) -> void:
+	if not multiplayer.is_server() or health.is_dead():
+		return
+	match buff_type:
+		"frenzy":
+			frenzy_timer = maxf(frenzy_timer, duration)
+			_recalculate_stats(false)
+			VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.6, "⚡ ÖFKE SUNAĞI (+%45 HASAR / +%35 HIZ)!", Color(1.0, 0.72, 0.16), true)
+		"protection":
+			protection_timer = maxf(protection_timer, duration)
+			_recalculate_stats(false)
+			health.apply_shield(320, duration)
+			health.heal(roundi(float(health.max_health) * 0.40))
+			VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.6, "🛡 KORUMA SUNAĞI (+320 KALKAN / +10 ZIRH)!", Color(0.38, 0.86, 1.0), true)
+		"greed":
+			greed_timer = maxf(greed_timer, duration)
+			VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.6, "💰 SERVET SUNAĞI (ALTIN YAĞMURU)!", Color(1.0, 0.90, 0.26), true)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+
+
+## Diablo Katliam (Massacre) öldürme serisi + Servet Sunağı ekstra altını.
+func register_kill(victim_pos: Vector3) -> void:
+	if not multiplayer.is_server() or health.is_dead():
+		return
+	massacre_streak += 1
+	massacre_timer = MASSACRE_WINDOW
+	massacre_changed.emit(massacre_streak, massacre_timer, MASSACRE_WINDOW)
+	if greed_timer > 0.0 and get_parent() != null:
+		LootDrop.spawn_gold(get_parent(), victim_pos, randi_range(18, 34))
+
+
+## Seviye atlamadan gelen Yetenek Puanını kalıcı ustalık dalına harcar.
+func spend_talent_point(talent_id: String) -> bool:
+	if not multiplayer.is_server() or skill_points <= 0 or not talents.has(talent_id):
+		return false
+	skill_points -= 1
+	talents[talent_id] = int(talents[talent_id]) + 1
+	AudioManager.play_sfx("victory_sting", -6.0)
+	_recalculate_stats(false)
+	talents_changed.emit(skill_points, talents)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return true
+
+
+## Sunucuda çalışır: yerden ekipman toplar; mevcut eşyadan güçlüyse otomatik kuşanır,
+## eski eşyayı çantaya alır.
+func pickup_equipment(item: LootItem) -> bool:
+	if not multiplayer.is_server() or item == null:
+		return false
+	if item.rarity == LootItem.Rarity.LEGENDARY:
+		legendary_picked_up.emit()
+	var current: LootItem = equipped_items.get(item.slot, null) as LootItem
+	if current != null and current.get_power_score() >= item.get_power_score():
+		return false
+	if current != null and backpack.size() < MAX_BACKPACK:
+		backpack.append(current)
+	equipped_items[item.slot] = item
+	_recalculate_stats(false)
+	equipment_changed.emit(equipped_items)
+	backpack_changed.emit(backpack)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return true
+
+
+## Eşyayı çantaya ekler (doluysa false döner).
+func add_to_backpack(item: LootItem) -> bool:
+	if not multiplayer.is_server() or item == null or backpack.size() >= MAX_BACKPACK:
+		return false
+	backpack.append(item)
+	backpack_changed.emit(backpack)
+	return true
+
+
+## Çantadaki eşyayı kuşanır, varsa mevcut eşyayı çantaya geri koyar.
+func equip_from_backpack(index: int) -> bool:
+	if not multiplayer.is_server() or index < 0 or index >= backpack.size():
+		return false
+	var chosen: LootItem = backpack[index]
+	var prev: LootItem = equipped_items.get(chosen.slot, null) as LootItem
+	equipped_items[chosen.slot] = chosen
+	if prev != null:
+		backpack[index] = prev
+	else:
+		backpack.remove_at(index)
+	AudioManager.play_sfx("ui_click", -5.0)
+	_recalculate_stats(false)
+	equipment_changed.emit(equipped_items)
+	backpack_changed.emit(backpack)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return true
+
+
+## Çantadaki tek bir eşyayı satar ve kazanılan altını döndürür.
+func sell_backpack_item(index: int) -> int:
+	if not multiplayer.is_server() or index < 0 or index >= backpack.size():
+		return 0
+	var it: LootItem = backpack[index]
+	backpack.remove_at(index)
+	var val: int = it.get_sell_value()
+	gold += val
+	AudioManager.play_sfx("ui_click", -6.0)
+	backpack_changed.emit(backpack)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return val
+
+
+## Çantadaki tüm eşyaları satar.
+func sell_all_backpack() -> int:
+	if not multiplayer.is_server() or backpack.is_empty():
+		return 0
+	var total: int = 0
+	for it: LootItem in backpack:
+		total += it.get_sell_value()
+	backpack.clear()
+	gold += total
+	AudioManager.play_sfx("ui_click", -4.0)
+	backpack_changed.emit(backpack)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return total
+
+
+func get_weapon_upgrade_cost() -> int:
+	return 100 + weapon_upgrade_level * 75
+
+
+func get_armor_upgrade_cost() -> int:
+	return 100 + armor_upgrade_level * 75
+
+
+func buy_potion() -> bool:
+	if not multiplayer.is_server() or gold < POTION_SHOP_COST or potions >= MAX_POTIONS:
+		return false
+	gold -= POTION_SHOP_COST
+	potions += 1
+	AudioManager.play_sfx("ui_click", -4.0)
+	potions_changed.emit(potions, MAX_POTIONS)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return true
+
+
+func buy_weapon_upgrade() -> bool:
+	var cost: int = get_weapon_upgrade_cost()
+	if not multiplayer.is_server() or gold < cost:
+		return false
+	gold -= cost
+	weapon_upgrade_level += 1
+	AudioManager.play_sfx("victory_sting", -5.0)
+	_recalculate_stats(false)
+	VfxHelper.spawn_ring(get_parent(), global_position, 2.0, Color(1.0, 0.72, 0.25), 0.45)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, "SİLAH +%d (+6 HASAR)!" % weapon_upgrade_level, Color(1.0, 0.80, 0.28), true)
+	upgrades_changed.emit(weapon_upgrade_level, armor_upgrade_level)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return true
+
+
+func buy_armor_upgrade() -> bool:
+	var cost: int = get_armor_upgrade_cost()
+	if not multiplayer.is_server() or gold < cost:
+		return false
+	gold -= cost
+	armor_upgrade_level += 1
+	AudioManager.play_sfx("victory_sting", -5.0)
+	_recalculate_stats(false)
+	VfxHelper.spawn_ring(get_parent(), global_position, 2.0, Color(0.45, 0.86, 1.0), 0.45)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, "ZIRH +%d (+45 CAN / +1.5 ZIRH)!" % armor_upgrade_level, Color(0.55, 0.88, 1.0), true)
+	upgrades_changed.emit(weapon_upgrade_level, armor_upgrade_level)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return true
+
+
+func gamble_mystery_item(tier: int = 3) -> LootItem:
+	if not multiplayer.is_server() or gold < GAMBLE_SHOP_COST:
+		return null
+	gold -= GAMBLE_SHOP_COST
+	var rarity: int = LootItem.Rarity.LEGENDARY if randf() < 0.28 else LootItem.Rarity.RARE
+	var rolled: LootItem = LootItem.roll_item(tier, rarity)
+	AudioManager.play_sfx("victory_sting" if rarity == LootItem.Rarity.LEGENDARY else "ui_click", -4.0)
+	if not pickup_equipment(rolled):
+		if not add_to_backpack(rolled):
+			gold += rolled.get_sell_value()
+	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, rolled.get_rarity_color(), 0.5)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.6, "[%s] %s" % [rolled.get_rarity_label().to_upper(), rolled.item_name], rolled.get_rarity_color(), true)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return rolled
+
+
+## Sunucuda çalışır: kan iksiri (F tuşu) içer ve %45 can yeniler.
+func use_potion() -> bool:
+	if not multiplayer.is_server() or health.is_dead():
+		return false
+	if potions <= 0 or health.current_health >= health.max_health:
+		return false
+	potions -= 1
+	var heal_amount: int = roundi(float(health.max_health) * 0.45)
+	var gained: int = health.heal(heal_amount)
+	potions_changed.emit(potions, MAX_POTIONS)
+	VfxHelper.spawn_ring(get_parent(), global_position, 1.8, Color(0.95, 0.18, 0.24), 0.4)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, "+%d CAN" % gained, Color(1.0, 0.38, 0.42), true)
+	return true
+
+
+func add_potion(count: int = 1) -> bool:
+	if not multiplayer.is_server() or potions >= MAX_POTIONS:
+		return false
+	potions = mini(potions + count, MAX_POTIONS)
+	potions_changed.emit(potions, MAX_POTIONS)
+	return true
+
+
+func refill_potions() -> void:
+	if not multiplayer.is_server():
+		return
+	potions = MAX_POTIONS
+	potions_changed.emit(potions, MAX_POTIONS)
 
 
 ## Sunucuda çalışır: öldürme veya dalga temizleme ödülü ekler ve gerekirse seviye atlatır.
@@ -226,6 +575,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		trigger_skill_slot(4)
 		return
 
+	# Can iksiri (F tuşu)
+	if event.is_action_pressed("use_potion"):
+		get_viewport().set_input_as_handled()
+		_send_use_potion_order()
+		return
+
+	# Kaçınma Taklası (Shift tuşu — i-frame!)
+	if event.is_action_pressed("evade_dash"):
+		get_viewport().set_input_as_handled()
+		var evade_pt: Vector3 = _get_mouse_ground_point()
+		_request_evade.rpc_id(1, evade_pt)
+		return
+
 	if event.is_action_pressed("player_stop"):
 		get_viewport().set_input_as_handled()
 		_cancel_all_targeting()
@@ -275,7 +637,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_send_attack_move_order(attack_hit["position"])
 		return
 
-	if mouse_event.button_index != MOUSE_BUTTON_RIGHT:
+	if mouse_event.button_index != MOUSE_BUTTON_RIGHT and mouse_event.button_index != MOUSE_BUTTON_LEFT:
 		return
 
 	_cancel_all_targeting()
@@ -284,6 +646,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	get_viewport().set_input_as_handled()
+	var prop := hit["collider"] as InteractableProp
+	if prop != null:
+		_send_interact_order(prop)
+		return
+	var breakable := hit["collider"] as BreakableProp
+	if breakable != null:
+		_request_break_prop.rpc_id(1, breakable.get_path())
+		return
 	var enemy := hit["collider"] as Enemy
 	if enemy != null:
 		_send_attack_order(enemy)
@@ -318,6 +688,14 @@ func _send_switch_hero_order(hero_id: String) -> void:
 	_request_switch_hero.rpc_id(1, hero_id)
 
 
+func _send_use_potion_order() -> void:
+	_request_use_potion.rpc_id(1)
+
+
+func _send_interact_order(prop: InteractableProp) -> void:
+	_request_interact.rpc_id(1, prop.get_path())
+
+
 # --- Sunucu Yetkili RPC İşleyicileri ---
 
 func _is_valid_order_sender() -> bool:
@@ -331,6 +709,7 @@ func _is_valid_order_sender() -> bool:
 func _request_move(world_position: Vector3) -> void:
 	if not _is_valid_order_sender():
 		return
+	_pending_interactable = null
 	_attack_target = null
 	_has_attack_target = false
 	_attack_move_active = false
@@ -344,6 +723,7 @@ func _request_attack(enemy_path: NodePath) -> void:
 	var enemy := get_node_or_null(enemy_path) as Enemy
 	if enemy == null or enemy.health.is_dead():
 		return
+	_pending_interactable = null
 	_attack_move_active = false
 	_attack_target = enemy
 	_has_attack_target = true
@@ -354,6 +734,7 @@ func _request_attack(enemy_path: NodePath) -> void:
 func _request_stop() -> void:
 	if not _is_valid_order_sender():
 		return
+	_pending_interactable = null
 	_attack_target = null
 	_has_attack_target = false
 	_attack_move_active = false
@@ -365,6 +746,7 @@ func _request_stop() -> void:
 func _request_attack_move(world_position: Vector3) -> void:
 	if not _is_valid_order_sender():
 		return
+	_pending_interactable = null
 	_attack_target = null
 	_has_attack_target = false
 	_attack_move_active = true
@@ -373,12 +755,57 @@ func _request_attack_move(world_position: Vector3) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
+func _request_use_potion() -> void:
+	if not _is_valid_order_sender():
+		return
+	use_potion()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _request_evade(target_point: Vector3) -> void:
+	if not _is_valid_order_sender():
+		return
+	trigger_evade(target_point)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _request_break_prop(prop_path: NodePath) -> void:
+	if not _is_valid_order_sender():
+		return
+	var bp := get_node_or_null(prop_path) as BreakableProp
+	if bp == null or bp.is_broken:
+		return
+	_pending_interactable = null
+	_attack_target = null
+	_has_attack_target = false
+	_attack_move_active = false
+	_pending_breakable = bp
+	_nav_agent.target_position = bp.global_position
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _request_interact(prop_path: NodePath) -> void:
+	if not _is_valid_order_sender():
+		return
+	var prop := get_node_or_null(prop_path) as InteractableProp
+	if prop == null:
+		return
+	_attack_target = null
+	_has_attack_target = false
+	_attack_move_active = false
+	_pending_interactable = prop
+	_nav_agent.target_position = prop.global_position
+
+
+@rpc("any_peer", "call_local", "reliable")
 func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	if not _is_valid_order_sender():
 		return
 	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
-	if abilities.execute_skill(slot_index, target_point, dmg_scale) and _hero_rig != null:
-		_hero_rig.trigger_cast_anim()
+	if abilities.execute_skill(slot_index, target_point, dmg_scale):
+		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
+		if _hero_rig != null:
+			_hero_rig.trigger_cast_anim()
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -390,18 +817,109 @@ func _request_switch_hero(hero_id: String) -> void:
 	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, hero_data.display_name.to_upper(), hero_data.accent_color, true)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_lantern_time += delta
+	if _lantern_light != null:
+		_lantern_light.light_energy = 2.7 + sin(_lantern_time * 8.0) * 0.22 + sin(_lantern_time * 15.0) * 0.1
 	if _aiming_skill_index != -1:
 		_update_aim_indicators()
 
+	# Diablo tarzı sol tık basılı tutarak akıcı yürüme (UI üstünde veya hedeflemede değilken)
+	if not controls_locked and is_multiplayer_authority() and not health.is_dead():
+		if _aiming_skill_index == -1 and not _awaiting_attack_move_click and _pending_interactable == null and not _has_attack_target:
+			if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				var vp: Viewport = get_viewport()
+				if vp != null and vp.gui_get_hovered_control() == null:
+					_hold_move_timer -= delta
+					if _hold_move_timer <= 0.0:
+						_hold_move_timer = 0.08
+						var hit: Dictionary = _get_click_hit(vp.get_mouse_position())
+						if not hit.is_empty() and not (hit["collider"] is Enemy) and not (hit["collider"] is InteractableProp):
+							_send_move_order(hit["position"])
+			else:
+				_hold_move_timer = 0.0
 
-## Sunucuda çalışır: karakteri yol boyunca yürütür, hedef düşman varsa saldırır.
+
+## Sunucuda çalışır: karakteri yol boyunca yürütür, etkileşim ve saldırıları işler.
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
 
 	if _ranged_cooldown > 0.0:
 		_ranged_cooldown -= delta
+
+	# Kaçınma Taklası (Evade) yük yenilemesi
+	if evade_charges < MAX_EVADE_CHARGES:
+		var cd_max: float = get_evade_cooldown()
+		evade_recharge_timer -= delta
+		if evade_recharge_timer <= 0.0:
+			evade_charges += 1
+			evade_recharge_timer = cd_max if evade_charges < MAX_EVADE_CHARGES else 0.0
+		evade_changed.emit(evade_charges, MAX_EVADE_CHARGES, evade_recharge_timer / cd_max if evade_charges < MAX_EVADE_CHARGES else 0.0)
+
+	# Dünya Sunağı güçlendirme sayaçları
+	var recalc_needed: bool = false
+	if frenzy_timer > 0.0:
+		frenzy_timer = maxf(frenzy_timer - delta, 0.0)
+		if frenzy_timer <= 0.0:
+			recalc_needed = true
+	if protection_timer > 0.0:
+		protection_timer = maxf(protection_timer - delta, 0.0)
+		if protection_timer <= 0.0:
+			recalc_needed = true
+	if greed_timer > 0.0:
+		greed_timer = maxf(greed_timer - delta, 0.0)
+	if recalc_needed:
+		_recalculate_stats(false)
+	_emit_active_shrine_status()
+
+	# Katliam (Massacre) öldürme kombosu penceresi
+	if massacre_streak > 0:
+		massacre_timer -= delta
+		if massacre_timer <= 0.0:
+			if massacre_streak >= 3:
+				var bonus_xp: int = massacre_streak * 8
+				var bonus_gold: int = massacre_streak * 5
+				add_rewards(bonus_gold, bonus_xp)
+				VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.9, "🔥 KATLİAM x%d! (+%d XP, +%d Altın)" % [massacre_streak, bonus_xp, bonus_gold], Color(1.0, 0.62, 0.16), true)
+			massacre_streak = 0
+			massacre_timer = 0.0
+		massacre_changed.emit(massacre_streak, massacre_timer, MASSACRE_WINDOW)
+
+	# Bekleyen kırılabilir varil/sandık hedefi
+	if _pending_breakable != null:
+		if not is_instance_valid(_pending_breakable) or _pending_breakable.is_broken:
+			_pending_breakable = null
+		else:
+			var b_off: Vector3 = _pending_breakable.global_position - global_position
+			b_off.y = 0.0
+			var break_reach: float = maxf(_attack.attack_range, 2.5)
+			if b_off.length() <= break_reach:
+				var b_target: BreakableProp = _pending_breakable
+				_pending_breakable = null
+				_nav_agent.target_position = global_position
+				velocity = Vector3.ZERO
+				_turn_towards(b_off, delta)
+				if _hero_rig != null:
+					_hero_rig.trigger_attack_anim()
+				b_target.shatter(self)
+				return
+
+	# Bekleyen NPC / Sandık / Sunak / Şifa Çeşmesi etkileşimi
+	if _pending_interactable != null:
+		if not is_instance_valid(_pending_interactable):
+			_pending_interactable = null
+		else:
+			var offset: Vector3 = _pending_interactable.global_position - global_position
+			offset.y = 0.0
+			if offset.length() <= _pending_interactable.interact_range:
+				var target_prop: InteractableProp = _pending_interactable
+				_pending_interactable = null
+				_nav_agent.target_position = global_position
+				velocity = Vector3.ZERO
+				_turn_towards(offset, delta)
+				target_prop.interact(self)
+				return
 
 	# Hedef öldüyse ya da silindiyse saldırıyı bırak.
 	if _has_attack_target and (not is_instance_valid(_attack_target) or _attack_target.health.is_dead()):
@@ -469,7 +987,11 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 		proj.speed = 26.0
 		proj.max_range = _attack.attack_range + 4.0
 		proj.hit_radius = 0.75
-		proj.damage = _attack.damage
+		var crit_chance: float = 0.10 + float(int(talents.get("might", 0))) * 0.04
+		var is_crit: bool = randf() < crit_chance
+		proj.damage = roundi(float(_attack.damage) * 1.65) if is_crit else _attack.damage
+		if is_crit:
+			TopDownCamera.shake_active(0.16)
 		proj.target_group = "enemies"
 		proj.homing_target = target_enemy
 		proj.color = hero_data.projectile_color
@@ -489,12 +1011,26 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 
 
 func _on_level_up() -> void:
+	skill_points += 1
 	if hero_data != null:
 		apply_hero(hero_data, false)
 	health.heal(100)
 	abilities.restore_mana(60.0)
+	TopDownCamera.shake_active(0.22)
 	VfxHelper.spawn_pillar(get_parent(), global_position, 1.8, Color(1.0, 0.85, 0.25), 0.65)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.7, "SEVİYE %d!" % level, Color(1.0, 0.88, 0.28), true)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.7, "SEVİYE %d! (+1 Yetenek Puanı)" % level, Color(1.0, 0.88, 0.28), true)
+	talents_changed.emit(skill_points, talents)
+
+
+func _emit_active_shrine_status() -> void:
+	if frenzy_timer > 0.0:
+		shrine_buff_changed.emit("⚡ Öfke (+%45 Hasar)", frenzy_timer, Color(1.0, 0.72, 0.16))
+	elif protection_timer > 0.0:
+		shrine_buff_changed.emit("🛡 Koruma (+10 Zırh)", protection_timer, Color(0.36, 0.86, 1.0))
+	elif greed_timer > 0.0:
+		shrine_buff_changed.emit("💰 Servet (Altın Yağmuru)", greed_timer, Color(1.0, 0.90, 0.26))
+	else:
+		shrine_buff_changed.emit("", 0.0, Color.WHITE)
 
 
 func _on_shield_changed(current_shield: int) -> void:
@@ -503,6 +1039,8 @@ func _on_shield_changed(current_shield: int) -> void:
 
 
 func _on_damaged(amount: int, _is_critical: bool) -> void:
+	AudioManager.play_sfx("player_hurt", -7.0)
+	TopDownCamera.shake_active(0.26)
 	if _hero_rig != null:
 		_hero_rig.trigger_hit_flash()
 	VfxHelper.spawn_floating_text(get_parent(), global_position, "-%d" % amount, Color(1.0, 0.35, 0.32), false)
@@ -671,6 +1209,18 @@ func _update_aim_indicators() -> void:
 		_aim_target_ring.global_position = clamped_pos
 		_aim_target_ring.scale = Vector3(target_r, 1.0, target_r)
 		_aim_target_ring.visible = true
+
+
+func _setup_diablo_lantern() -> void:
+	# Klasik Diablo Light Radius: karanlık zindanda kahramanın etrafını sıcak fener ışığı aydınlatır!
+	_lantern_light = OmniLight3D.new()
+	_lantern_light.name = "DiabloLightRadius"
+	_lantern_light.light_color = Color(1.0, 0.72, 0.42)
+	_lantern_light.light_energy = 2.7
+	_lantern_light.omni_range = 16.5
+	_lantern_light.omni_attenuation = 1.35
+	_lantern_light.position = Vector3(0.0, 2.35, 0.0)
+	add_child(_lantern_light)
 
 
 func _setup_click_marker_material() -> void:

@@ -68,6 +68,8 @@ const FOCUS_RELEASE_STOP_DISTANCE: float = 0.5
 
 @onready var _camera: Camera3D = $Camera3D
 
+static var active_camera: TopDownCamera = null
+
 var _target_distance: float = 0.0
 var _current_distance: float = 0.0
 var _is_dragging: bool = false
@@ -75,9 +77,39 @@ var _drag_last_mouse_pos: Vector2 = Vector2.ZERO
 var _returning_to_target: bool = false
 var _window_focused: bool = true
 var _mouse_inside_window: bool = true
+var diablo_follow_mode: bool = false
+var _shake_trauma: float = 0.0
+var _shake_time: float = 0.0
+
+
+static func shake_active(amount: float) -> void:
+	if active_camera != null and is_instance_valid(active_camera):
+		active_camera.add_trauma(amount)
+
+
+func add_trauma(amount: float) -> void:
+	_shake_trauma = clampf(_shake_trauma + amount, 0.0, 1.0)
+
+
+## Diablo tarzı kahramanı yumuşakça takip eden yakın izometrik kamera modunu açar.
+func enable_diablo_follow_mode(bounds_min: Vector2, bounds_max: Vector2) -> void:
+	diablo_follow_mode = true
+	edge_scroll_enabled = false
+	pitch_degrees = 53.0
+	distance = 17.5
+	min_distance = 11.5
+	max_distance = 25.0
+	follow_speed = 7.5
+	_target_distance = distance
+	_current_distance = distance
+	use_map_bounds = true
+	map_bounds_min = bounds_min
+	map_bounds_max = bounds_max
+	_update_camera_offset()
 
 
 func _ready() -> void:
+	active_camera = self
 	_target_distance = _clamp_distance(distance)
 	_current_distance = _target_distance
 	if DisplayServer.get_name() != "headless":
@@ -91,6 +123,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if active_camera == self:
+		active_camera = null
 	_end_drag()
 
 
@@ -163,8 +197,8 @@ func _process(delta: float) -> void:
 	if _is_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		_end_drag()
 
-	var holding_focus: bool = Input.is_action_pressed("camera_focus_hero")
-	if holding_focus:
+	var holding_focus: bool = Input.is_action_pressed("camera_focus_hero") or diablo_follow_mode
+	if holding_focus and not diablo_follow_mode:
 		_end_drag()
 		_returning_to_target = true
 
@@ -174,7 +208,7 @@ func _process(delta: float) -> void:
 		if edge_direction != Vector3.ZERO:
 			_returning_to_target = false
 
-	if (holding_focus or _returning_to_target) and is_instance_valid(target):
+	if (holding_focus or _returning_to_target) and is_instance_valid(target) and not _is_dragging:
 		var goal: Vector3 = _clamp_to_bounds(target.global_position)
 		var follow_weight: float = 1.0 - exp(-follow_speed * delta)
 		global_position = global_position.lerp(goal, follow_weight)
@@ -183,7 +217,7 @@ func _process(delta: float) -> void:
 			_returning_to_target = false
 	elif edge_direction != Vector3.ZERO:
 		global_position += edge_direction * edge_scroll_speed * delta
-	else:
+	elif not diablo_follow_mode:
 		_returning_to_target = false
 
 	global_position = _clamp_to_bounds(global_position)
@@ -192,6 +226,9 @@ func _process(delta: float) -> void:
 	_target_distance = _clamp_distance(_target_distance)
 	var zoom_weight: float = 1.0 - exp(-zoom_speed * delta)
 	_current_distance = lerpf(_current_distance, _target_distance, zoom_weight)
+	if _shake_trauma > 0.0:
+		_shake_trauma = maxf(_shake_trauma - delta * 2.5, 0.0)
+		_shake_time += delta * 46.0
 	_update_camera_offset()
 
 
@@ -290,10 +327,16 @@ func _is_menu_open() -> bool:
 	return false
 
 
-## Camera3D'yi açı ve mesafeye göre hedefin arkasına ve üstüne yerleştirir.
+## Camera3D'yi açı ve mesafeye göre hedefin arkasına ve üstüne yerleştirir (sarsıntı dahil).
 func _update_camera_offset() -> void:
 	var pitch: float = deg_to_rad(pitch_degrees)
-	_camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * _current_distance
+	var base_pos: Vector3 = Vector3(0.0, sin(pitch), cos(pitch)) * _current_distance
+	if _shake_trauma > 0.001:
+		var mag: float = _shake_trauma * _shake_trauma * 0.65
+		base_pos.x += sin(_shake_time * 1.13) * mag
+		base_pos.y += cos(_shake_time * 1.71) * mag * 0.7
+		base_pos.z += sin(_shake_time * 0.89 + 1.4) * mag * 0.5
+	_camera.position = base_pos
 	_camera.rotation = Vector3(-pitch, 0.0, 0.0)
 
 

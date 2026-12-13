@@ -1,0 +1,112 @@
+class_name AudioManager
+extends Node
+## Karanlık gotik arka plan müziği ve savaş ses efektleri (SFX) yöneticisi.
+##
+## İlk çağrıda otomatik olarak sahne ağacı köküne bağlanır; Ana Menü'deki Master
+## ses kapatma düğmesiyle otomatik uyumludur.
+
+const MUSIC_PATHS: Dictionary = {
+	"dread": "res://assets/audio/music/dread.ogg",
+	"boss": "res://assets/audio/music/boss.ogg",
+}
+
+const SFX_PATHS: Dictionary = {
+	"melee_hit": "res://assets/audio/sfx/melee_hit.wav",
+	"swing": "res://assets/audio/sfx/swing.wav",
+	"slam": "res://assets/audio/sfx/slam.wav",
+	"stagger_shatter": "res://assets/audio/sfx/stagger_shatter.wav",
+	"player_hurt": "res://assets/audio/sfx/player_hurt.wav",
+	"minion_die": "res://assets/audio/sfx/minion_die.wav",
+	"victory_sting": "res://assets/audio/sfx/victory_sting.wav",
+	"ui_click": "res://assets/audio/sfx/ui_click.wav",
+}
+
+static var _instance: AudioManager = null
+
+var _music_player: AudioStreamPlayer
+var _current_track: String = ""
+var _sfx_pool: Array[AudioStreamPlayer] = []
+var _sfx_index: int = 0
+var _stream_cache: Dictionary = {}
+
+
+static func _ensure() -> AudioManager:
+	if _instance != null and is_instance_valid(_instance):
+		return _instance
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	_instance = AudioManager.new()
+	_instance.name = "AudioManager"
+	tree.root.add_child(_instance)
+	return _instance
+
+
+func _ready() -> void:
+	_music_player = AudioStreamPlayer.new()
+	_music_player.bus = &"Master"
+	_music_player.volume_db = -12.0
+	add_child(_music_player)
+
+	for i: int in 12:
+		var p := AudioStreamPlayer.new()
+		p.bus = &"Master"
+		add_child(p)
+		_sfx_pool.append(p)
+
+
+func _exit_tree() -> void:
+	_stream_cache.clear()
+	if _instance == self:
+		_instance = null
+
+
+static func play_music(track_id: String) -> void:
+	var mgr: AudioManager = _ensure()
+	if mgr == null or mgr._current_track == track_id:
+		return
+	var path: String = MUSIC_PATHS.get(track_id, "")
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	var stream: AudioStream = mgr._load_stream(path)
+	if stream == null:
+		return
+	var ogg := stream as AudioStreamOggVorbis
+	if ogg != null:
+		ogg.loop = true
+	mgr._current_track = track_id
+	mgr._music_player.stream = stream
+	mgr._music_player.play()
+
+
+static func stop_music() -> void:
+	if _instance != null and is_instance_valid(_instance):
+		_instance._current_track = ""
+		_instance._music_player.stop()
+
+
+static func play_sfx(sfx_id: String, volume_db: float = -6.0) -> void:
+	var mgr: AudioManager = _ensure()
+	if mgr == null or mgr._sfx_pool.is_empty():
+		return
+	var path: String = SFX_PATHS.get(sfx_id, "")
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	var stream: AudioStream = mgr._load_stream(path)
+	if stream == null:
+		return
+	var player: AudioStreamPlayer = mgr._sfx_pool[mgr._sfx_index]
+	mgr._sfx_index = (mgr._sfx_index + 1) % mgr._sfx_pool.size()
+	player.stream = stream
+	player.volume_db = volume_db
+	player.pitch_scale = randf_range(0.94, 1.07)
+	player.play()
+
+
+func _load_stream(path: String) -> AudioStream:
+	if _stream_cache.has(path):
+		return _stream_cache[path] as AudioStream
+	var res: AudioStream = load(path) as AudioStream
+	if res != null:
+		_stream_cache[path] = res
+	return res

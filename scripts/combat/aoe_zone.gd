@@ -96,12 +96,22 @@ func _apply_tick() -> void:
 
 
 func _apply_burst() -> void:
+	TopDownCamera.shake_active(0.34 if spawn_pillar_on_burst else 0.18)
 	if spawn_pillar_on_burst:
 		VfxHelper.spawn_pillar(get_parent(), global_position, radius, color, 0.55)
 	else:
 		VfxHelper.spawn_burst(get_parent(), global_position, radius, color, 0.45)
 	VfxHelper.spawn_ring(get_parent(), global_position, radius * 1.08, color, 0.5)
 	VfxHelper.spawn_sparks(get_parent(), global_position, color, 10, radius * 0.6)
+
+	if target_group == "enemies":
+		for b_node: Node in get_tree().get_nodes_in_group("breakables"):
+			var bp := b_node as BreakableProp
+			if bp != null and is_instance_valid(bp):
+				var bo: Vector3 = bp.global_position - global_position
+				bo.y = 0.0
+				if bo.length() <= radius + 0.8:
+					bp.shatter()
 
 	var dmg: int = burst_damage if burst_damage > 0 else tick_damage
 	for node: Node in get_tree().get_nodes_in_group(target_group):
