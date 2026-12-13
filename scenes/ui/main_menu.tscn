@@ -1,0 +1,338 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="PackedScene" uid="uid://dlhvwclhdrth2" path="res://scenes/test_map.tscn" id="2_map"]
+[ext_resource type="Shader" path="res://scenes/ui/main_menu_sky.gdshader" id="3_sky"]
+[ext_resource type="Texture2D" path="res://assets/ui/main_menu/hero_artwork.jpg" id="4_hero"]
+[ext_resource type="Texture2D" path="res://assets/ui/main_menu/logo.webp" id="5_logo"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/lock.svg" id="6_lock"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/gear.svg" id="7_gear"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/speaker.svg" id="8_speaker"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("3_sky")
+
+[sub_resource type="Gradient" id="Gradient_vignette"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0, 0, 0, 0.9, 0, 0, 0, 0.6, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_vignette"]
+gradient = SubResource("Gradient_vignette")
+width = 256
+height = 4
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_embers"]
+blend_mode = 1
+
+[sub_resource type="Gradient" id="Gradient_ember_dot"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_ember_dot"]
+gradient = SubResource("Gradient_ember_dot")
+width = 32
+height = 32
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Gradient_ember_color"]
+offsets = PackedFloat32Array(0, 0.15, 0.7, 1)
+colors = PackedColorArray(1, 0.8, 0.35, 0, 1, 0.65, 0.22, 1, 1, 0.45, 0.1, 0.8, 0.9, 0.3, 0.05, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_ember_color"]
+gradient = SubResource("Gradient_ember_color")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_embers"]
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(576, 4, 1)
+direction = Vector3(0, -1, 0)
+spread = 20.0
+initial_velocity_min = 30.0
+initial_velocity_max = 80.0
+gravity = Vector3(0, -8, 0)
+scale_min = 0.12
+scale_max = 0.4
+color_ramp = SubResource("GradientTexture1D_ember_color")
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_emblem"]
+atlas = ExtResource("5_logo")
+region = Rect2(330, 140, 840, 810)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_title"]
+atlas = ExtResource("5_logo")
+region = Rect2(20, 975, 1460, 420)
+
+[node name="MainMenu" type="Node"]
+script = ExtResource("1_menu")
+single_player_scene = ExtResource("2_map")
+
+[node name="World" type="Node" parent="."]
+
+[node name="MenuLayer" type="CanvasLayer" parent="."]
+
+[node name="Menu" type="Control" parent="MenuLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BackgroundLayer" type="Control" parent="MenuLayer/Menu"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SkyAndSunRect" type="ColorRect" parent="MenuLayer/Menu/BackgroundLayer"]
+material = SubResource("ShaderMaterial_sky")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HeroArtworkRect" type="TextureRect" parent="MenuLayer/Menu/BackgroundLayer"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -16.0
+offset_top = -16.0
+offset_right = 16.0
+offset_bottom = 16.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("4_hero")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="LeftVignette" type="TextureRect" parent="MenuLayer/Menu/BackgroundLayer"]
+layout_mode = 1
+anchors_preset = 9
+anchor_right = 0.62
+anchor_bottom = 1.0
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_vignette")
+expand_mode = 1
+
+[node name="EmberParticles" type="GPUParticles2D" parent="MenuLayer/Menu/BackgroundLayer"]
+unique_name_in_owner = true
+material = SubResource("CanvasItemMaterial_embers")
+position = Vector2(576, 656)
+amount = 70
+texture = SubResource("GradientTexture2D_ember_dot")
+lifetime = 9.0
+preprocess = 9.0
+visibility_rect = Rect2(-700, -800, 1400, 900)
+process_material = SubResource("ParticleProcessMaterial_embers")
+
+[node name="TacticalFrame" type="Control" parent="MenuLayer/Menu"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="UILayer" type="Control" parent="MenuLayer/Menu"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeftBlock" type="VBoxContainer" parent="MenuLayer/Menu/UILayer"]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 70.0
+offset_top = -290.0
+offset_right = 550.0
+offset_bottom = 290.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="EmblemRect" type="TextureRect" parent="MenuLayer/Menu/UILayer/LeftBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 160)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = SubResource("AtlasTexture_emblem")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleLogo" type="TextureRect" parent="MenuLayer/Menu/UILayer/LeftBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 121)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = SubResource("AtlasTexture_title")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleFallback" type="Label" parent="MenuLayer/Menu/UILayer/LeftBlock"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.76, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.23, 0.12, 0.05, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 44
+text = "OVER THE
+VIOLENT SUN"
+horizontal_alignment = 1
+
+[node name="Spacer" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock"]
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MenuButtons" type="VBoxContainer" parent="MenuLayer/Menu/UILayer/LeftBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="SinglePlayerSlot" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons"]
+custom_minimum_size = Vector2(400, 46)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SinglePlayerButton" type="Button" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons/SinglePlayerSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "TEK OYUNCULU"
+
+[node name="HostSlot" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons"]
+custom_minimum_size = Vector2(400, 46)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="HostButton" type="Button" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons/HostSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+tooltip_text = "Co-op bağlantısı sonraki aşamada eklenecek."
+disabled = true
+text = "HOST (YAKINDA)"
+icon = ExtResource("6_lock")
+icon_alignment = 2
+
+[node name="JoinSlot" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons"]
+custom_minimum_size = Vector2(400, 46)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="JoinButton" type="Button" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons/JoinSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+tooltip_text = "Co-op bağlantısı sonraki aşamada eklenecek."
+disabled = true
+text = "KATIL (YAKINDA)"
+icon = ExtResource("6_lock")
+icon_alignment = 2
+
+[node name="QuitSlot" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons"]
+custom_minimum_size = Vector2(400, 46)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="QuitButton" type="Button" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons/QuitSlot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "ÇIKIŞ"
+
+[node name="VersionLabel" type="Label" parent="MenuLayer/Menu/UILayer"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = -64.0
+offset_right = 168.0
+offset_bottom = -42.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.48, 0.47, 0.5, 0.85)
+theme_override_font_sizes/font_size = 14
+text = "v0.1.0"
+
+[node name="UtilityButtons" type="HBoxContainer" parent="MenuLayer/Menu/UILayer"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -152.0
+offset_top = -92.0
+offset_right = -48.0
+offset_bottom = -48.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="SettingsButton" type="Button" parent="MenuLayer/Menu/UILayer/UtilityButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Ayarlar (yakında)"
+theme_type_variation = &"UtilityButton"
+disabled = true
+icon = ExtResource("7_gear")
+icon_alignment = 1
+
+[node name="SoundButton" type="Button" parent="MenuLayer/Menu/UILayer/UtilityButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Sesi kapat"
+theme_type_variation = &"UtilityButton"
+icon = ExtResource("8_speaker")
+icon_alignment = 1
