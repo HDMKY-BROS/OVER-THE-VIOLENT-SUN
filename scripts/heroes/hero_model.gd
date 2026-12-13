@@ -15,6 +15,8 @@ extends Node3D
 ## dosyalar ve animasyon adları değişir, kod aynı kalır.
 ## Animasyonlar modelle aynı iskelet yollarını kullanmalıdır
 ## (ör. "Rig_Medium/Skeleton3D:hips").
+## Mixamo gibi her dosyada tek animasyon varsa animasyonun adı dosyanın adı olur
+## (ör. "standing_draw_arrow.fbx" -> "standing_draw_arrow").
 ##
 ## Kahramanın alt düğümüdür. Bu düğüm varsa kahraman 2D resmi gizler.
 ##
@@ -30,6 +32,12 @@ extends Node3D
 @export_range(0.1, 5.0, 0.05) var model_scale: float = 0.9
 ## Model +Z yönüne bakıyorsa (glTF varsayılanı) açık kalsın. Kahramanın önü -Z.
 @export var model_faces_positive_z: bool = true
+## Model dosyası farklı birimle geldiyse (ör. Mixamo'dan çok küçük) bu çarpanla büyütülür.
+## Silah bu büyütmeden etkilenmez.
+@export var model_import_scale: float = 1.0
+## Animasyonlardaki ileri kayma (kök hareketi) bu kemikten silinir, karakter yerinde kalır.
+## Kahramanı oyun yürütür. Mixamo için "mixamorig_Hips". Boş: dokunulmaz.
+@export var root_motion_bone: StringName = &""
 
 @export_group("Silah")
 ## Elde tutulan silah (yay).
@@ -39,6 +47,9 @@ extends Node3D
 ## Silahın eldeki dönüşü. KayKit yayı kirişi hedefe bakacak şekilde geliyor,
 ## Z ekseninde 180 derece çevrilince kiriş okçuya döner.
 @export var weapon_rotation_degrees: Vector3 = Vector3(0, 0, 180)
+## Silahın kemiğe göre kayması (metre). Kemik bileğe denk geliyorsa avuca taşımak için.
+@export var weapon_offset: Vector3 = Vector3.ZERO
+@export_range(0.1, 5.0, 0.05) var weapon_scale: float = 1.0
 ## Yayın kirişini geren karışım şekli (blend shape) adı. Yoksa boş bırak.
 @export var weapon_draw_blend_shape: StringName = &"Draw"
 ## Yay gerilirken ele gelen ok.
@@ -82,11 +93,15 @@ var _player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _weapon_mesh: MeshInstance3D
 var _weapon_slot: BoneAttachment3D
+## Yayın tutulduğu nokta (silahın kendisi).
+var _grip: Node3D
 var _hand_slot: BoneAttachment3D
 var _nocked_arrow: Node3D
 
 var _last_position: Vector3
 var _speed: float = 0.0
+## Son karedeki gerçek hareket (yatay).
+var _last_motion: Vector3 = Vector3.ZERO
 var _dead: bool = false
 ## Bu süre bitene kadar yetenek / atış animasyonu yarıda kesilmez (yürüme hariç).
 var _action_lock: float = 0.0
@@ -101,6 +116,7 @@ func _ready() -> void:
 	if _model == null:
 		return
 	add_child(_model)
+	_model.scale = Vector3.ONE * model_import_scale
 	rotation.y = PI if model_faces_positive_z else 0.0
 	scale = Vector3.ONE * model_scale
 
@@ -131,8 +147,8 @@ func is_active() -> bool:
 
 ## Okun çıktığı yer: yayın tutulduğu el. Model yoksa göğüs hizası.
 func get_projectile_origin() -> Vector3:
-	if _weapon_slot != null:
-		return _weapon_slot.global_position
+	if _grip != null:
+		return _grip.global_position
 	return _hero.global_position + Vector3.UP * 1.3
 
 
@@ -153,7 +169,9 @@ func _process(delta: float) -> void:
 	if _action_lock > 0.0:
 		_action_lock -= delta
 		# Dota'daki gibi: yürümeye başlamak atış sonrası / yetenek animasyonunu keser.
-		if not moving:
+		# Sadece yürüme emri keser. Yeteneğin kendi itmesi (ör. Veyra'nın atılması)
+		# kahramanı oynatsa da animasyon sürer.
+		if not _is_walking_by_order():
 			return
 		_action_lock = 0.0
 	if _attack != null and _attack.is_winding_up():
@@ -174,8 +192,21 @@ func _measure_speed(delta: float) -> void:
 	var moved: Vector3 = _hero.global_position - _last_position
 	_last_position = _hero.global_position
 	moved.y = 0.0
+	_last_motion = moved
 	var speed_now: float = moved.length() / maxf(delta, 0.0001)
 	_speed = lerpf(_speed, speed_now, 1.0 - exp(-15.0 * delta))
+
+
+## Kahraman kendi yürüyüşüyle mi gidiyor? Yürürken hızı (velocity) dolu olur ve
+## kahraman o yöne gider. Yetenek itmesinde (tween) ise kahraman başka yöne itilir
+## (yol bulucu onu başladığı yere geri çekmeye çalışır, hız ters yöndedir).
+## Ağ notu: velocity sunucuda hesaplanır. İstemcide boş kalırsa animasyon kesilmez,
+## kısa süre sonra kendiliğinden yürümeye geçer.
+func _is_walking_by_order() -> bool:
+	var walk := Vector3(_hero.velocity.x, 0.0, _hero.velocity.z)
+	if walk.length() < 0.3:
+		return false
+	return _last_motion.dot(walk) > 0.0
 
 
 func _is_in_combat() -> bool:
@@ -202,10 +233,10 @@ func _update_bow() -> void:
 ## Ok, çeken elden (kiriş) yaya doğru uzanır, ucu yayın ötesine taşar.
 ## Ok modelinin ucu +Z yönündedir (KayKit), tüyleri -Z.
 func _place_nocked_arrow() -> void:
-	if _hand_slot == null or _weapon_slot == null:
+	if _hand_slot == null or _grip == null:
 		return
 	var hand: Vector3 = _hand_slot.global_position
-	var grip: Vector3 = _weapon_slot.global_position
+	var grip: Vector3 = _grip.global_position
 	if hand.distance_squared_to(grip) < 0.0001:
 		return
 	var direction: Vector3 = (grip - hand).normalized()
@@ -279,7 +310,7 @@ func _get_library() -> AnimationLibrary:
 	for scene: PackedScene in animation_scenes:
 		if scene != null:
 			key += scene.resource_path + ";"
-	key += "|" + ",".join([idle_animation, combat_idle_animation, walk_animation, run_animation])
+	key += "|" + ",".join([idle_animation, combat_idle_animation, walk_animation, run_animation, root_motion_bone])
 	if _library_cache.has(key):
 		return _library_cache[key]
 
@@ -289,21 +320,52 @@ func _get_library() -> AnimationLibrary:
 		if scene == null:
 			continue
 		var holder: Node = scene.instantiate()
+		var file_name := StringName(scene.resource_path.get_file().get_basename())
 		for found: Node in holder.find_children("*", "AnimationPlayer", true, false):
 			var source := found as AnimationPlayer
 			for lib_name: StringName in source.get_animation_library_list():
 				var source_library: AnimationLibrary = source.get_animation_library(lib_name)
-				for anim_name: StringName in source_library.get_animation_list():
+				var names: Array[StringName] = source_library.get_animation_list()
+				for source_name: StringName in names:
+					# Dosyada tek animasyon varsa (Mixamo: hepsinin adı "mixamo_com") dosya adını kullan.
+					var anim_name: StringName = file_name if names.size() == 1 else source_name
 					if library.has_animation(anim_name):
 						continue
-					var anim: Animation = source_library.get_animation(anim_name)
-					if anim_name in looping:
+					var anim: Animation = source_library.get_animation(source_name)
+					var is_looping: bool = anim_name in looping
+					if is_looping or root_motion_bone != &"":
 						anim = anim.duplicate() as Animation
+					if is_looping:
 						anim.loop_mode = Animation.LOOP_LINEAR
+					if root_motion_bone != &"":
+						_remove_root_drift(anim)
 					library.add_animation(anim_name, anim)
 		holder.free()
 	_library_cache[key] = library
 	return library
+
+
+## Kök kemiğin baştan sona yatay kaymasını (X ve Z) siler. Yürüme sırasındaki
+## doğal sallanma kalır, sadece animasyonun karakteri ileri götürmesi kalkar.
+func _remove_root_drift(anim: Animation) -> void:
+	for track: int in anim.get_track_count():
+		if anim.track_get_type(track) != Animation.TYPE_POSITION_3D:
+			continue
+		if StringName(anim.track_get_path(track).get_concatenated_subnames()) != root_motion_bone:
+			continue
+		var count: int = anim.track_get_key_count(track)
+		if count < 2:
+			return
+		var first: Vector3 = anim.track_get_key_value(track, 0)
+		var last: Vector3 = anim.track_get_key_value(track, count - 1)
+		var end_time: float = maxf(anim.track_get_key_time(track, count - 1), 0.0001)
+		for key: int in count:
+			var value: Vector3 = anim.track_get_key_value(track, key)
+			var t: float = anim.track_get_key_time(track, key) / end_time
+			value.x -= (last.x - first.x) * t
+			value.z -= (last.z - first.z) * t
+			anim.track_set_key_value(track, key, value)
+		return
 
 
 func _attach_weapon() -> void:
@@ -313,10 +375,18 @@ func _attach_weapon() -> void:
 		_weapon_slot = BoneAttachment3D.new()
 		_weapon_slot.bone_name = weapon_bone
 		_skeleton.add_child(_weapon_slot)
+		# Modelin dosya birimi büyütmesi silahı etkilemesin.
+		var holder := Node3D.new()
+		holder.scale = Vector3.ONE / maxf(model_import_scale, 0.0001)
+		_weapon_slot.add_child(holder)
 		var weapon: Node = weapon_scene.instantiate()
-		_weapon_slot.add_child(weapon)
+		holder.add_child(weapon)
 		if weapon is Node3D:
-			(weapon as Node3D).rotation_degrees = weapon_rotation_degrees
+			var weapon_3d := weapon as Node3D
+			_grip = weapon_3d
+			weapon_3d.rotation_degrees = weapon_rotation_degrees
+			weapon_3d.position = weapon_offset
+			weapon_3d.scale = Vector3.ONE * weapon_scale
 		var meshes: Array[Node] = weapon.find_children("*", "MeshInstance3D", true, false)
 		if weapon is MeshInstance3D:
 			meshes.push_front(weapon)
