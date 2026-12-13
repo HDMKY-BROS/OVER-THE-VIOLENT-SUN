@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://jsfndjg6sc4l"]
+
+[ext_resource type="Script" uid="uid://b1vh64bneo1hi" path="res://scripts/enemies/enemy.gd" id="1_6xk8f"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8e3ao"]
+radius = 0.4
+height = 1.5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_38ino"]
+albedo_color = Color(0.9, 0.15, 0.15, 1)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_fcftc"]
+material = SubResource("StandardMaterial3D_38ino")
+radius = 0.4
+height = 1.5
+
+[node name="Enemy" type="CharacterBody3D" unique_id=8042820]
+script = ExtResource("1_6xk8f")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=893045174]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+shape = SubResource("CapsuleShape3D_8e3ao")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1988232614]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+mesh = SubResource("CapsuleMesh_fcftc")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="." unique_id=1818773586]
+path_desired_distance = 0.5
+path_height_offset = 0.5
+avoidance_enabled = true
+height = 1.5
+radius = 0.4
