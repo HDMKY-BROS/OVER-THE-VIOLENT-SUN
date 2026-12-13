@@ -1,19 +1,33 @@
 class_name RangedAttack
 extends MeleeAttack
-## Uzaktan saldırı: MeleeAttack ile aynı hasar, hız ve menzil kuralları,
-## üstüne vuruşta saldırandan hedefe uçan bir ok görüntüsü.
+## Uzaktan saldırı (Dota tarzı): MeleeAttack ile aynı hasar, hız ve menzil
+## kuralları, ama vuruş iki aşamalıdır:
+## 1. Gerilme (attack point): saldıran yayı gerer. Bu sırada yürürse ya da
+##    başka hedef seçerse saldırı iptal olur, ok çıkmaz.
+## 2. Bırakma: ok çıkar, hedefe doğru (hedef kaçsa da) uçar.
+##    Hasar ok değince verilir.
+## Saldırı hızı yine toplam süreyi belirler: gerilme + bekleme = 1 / attack_speed.
 ##
-## Hasar MeleeAttack'taki gibi vuruş anında verilir. Ok sadece görüntüdür.
-## Vuruş ve öldürme sinyalleri kahramanın pasif yeteneği ve XP kazancı için kullanılır.
+## Sinyaller animasyon (HeroModel, HeroAnimator), pasif yetenek ve XP için kullanılır.
 ##
-## Ağ notu: hasar sadece sunucuda verilir (MeleeAttack.try_attack).
-## Ok görüntüsü co-op gelince istemcilerde de çizilmeli, ayrı iş.
+## Ağ notu: gerilme, bırakma ve hasar sadece sunucuda hesaplanır
+## (multiplayer.is_server()). Ok görüntüsü co-op gelince istemcilerde de
+## çizilmeli, ayrı iş.
 
-## Bir vuruş yapıldığında yayılır (sunucuda). Hedef bu vuruşla ölmüş olabilir.
+## Ok hedefe değdiğinde yayılır (sunucuda). Hedef bu vuruşla ölmüş olabilir.
 signal attacked(target: Node3D)
 
-## Hedef bu vuruşla öldüğünde yayılır (sunucuda).
+## Hedef ok ile öldüğünde yayılır (sunucuda).
 signal killed(target: Node3D)
+
+## Yay germe başladığında yayılır (sunucuda). duration: gerilme süresi.
+signal windup_started(target: Node3D, duration: float)
+
+## Gerilme bitmeden saldırı bırakılınca yayılır (sunucuda).
+signal windup_canceled
+
+## Ok yaydan çıktığında yayılır (sunucuda).
+signal released(target: Node3D)
 
 ## Ok görüntüsünün rengi.
 @export var projectile_color: Color = Color(0.6, 0.9, 1.0)
@@ -21,56 +35,132 @@ signal killed(target: Node3D)
 ## Ok görüntüsünün hızı.
 @export_range(1.0, 100.0, 1.0, "suffix:m/s") var projectile_speed: float = 35.0
 
-## Okun çıktığı yükseklik (yerden).
+## Okun çıktığı yükseklik (yerden). Sahibi get_projectile_origin() verirse o kullanılır.
 @export_range(0.0, 5.0, 0.1, "suffix:m") var launch_height: float = 1.3
 
+## Yayın gerilme süresi (Dota: attack point). 0 ise ok hemen çıkar.
+@export_range(0.0, 2.0, 0.05, "suffix:s") var attack_point: float = 0.4
 
-## Sunucuda çalışır: MeleeAttack ile aynı, vuruş olunca ok görüntüsü ve sinyal ekler.
+var _windup_target: Health = null
+var _windup_left: float = 0.0
+## Sahibi bu karede de saldırmaya devam etti mi? Etmediyse gerilme iptal olur.
+var _windup_touched: bool = false
+
+
+## Sunucuda çalışır: bekleme bitmişse yayı germeye başlar, gerilme bitince
+## oku bırakır. Sahibi saldırdığı sürece her karede çağırmalıdır.
+## Ok bırakıldıysa true döner (hasar ok değince verilir).
 func try_attack(target_health: Health) -> bool:
-	if not super(target_health):
+	if not multiplayer.is_server():
 		return false
+	if target_health == null or target_health.is_dead():
+		return false
+	if _windup_target != null and _windup_target != target_health:
+		_cancel_windup()
+	if _windup_target == null:
+		if _cooldown > 0.0:
+			return false
+		if attack_point <= 0.0:
+			return _release(target_health)
+		_windup_target = target_health
+		_windup_left = attack_point
+		windup_started.emit(target_health.get_parent() as Node3D, attack_point)
+	_windup_touched = true
+	if _windup_left > 0.0:
+		return false
+	return _release(target_health)
 
+
+## Sunucuda çalışır: bekleme ve gerilme sürelerini ilerletir.
+func _physics_process(delta: float) -> void:
+	super(delta)
+	if not multiplayer.is_server() or _windup_target == null:
+		return
+	if not _windup_touched or not is_instance_valid(_windup_target) or _windup_target.is_dead():
+		_cancel_windup()
+		return
+	_windup_left -= delta
+	_windup_touched = false
+
+
+## Yay geriliyor mu?
+func is_winding_up() -> bool:
+	return _windup_target != null
+
+
+## Gerilme ne kadar ilerledi (0..1). Gerilmiyorsa 0.
+func get_windup_progress() -> float:
+	if _windup_target == null or attack_point <= 0.0:
+		return 0.0
+	return clampf(1.0 - _windup_left / attack_point, 0.0, 1.0)
+
+
+func _cancel_windup() -> void:
+	_windup_target = null
+	_windup_left = 0.0
+	_windup_touched = false
+	windup_canceled.emit()
+
+
+## Sunucuda çalışır: oku bırakır, bekleme süresini başlatır.
+func _release(target_health: Health) -> bool:
+	_windup_target = null
+	_windup_touched = false
+	_cooldown = maxf(1.0 / attack_speed - attack_point, 0.05)
 	var target := target_health.get_parent() as Node3D
-	if target != null:
-		_spawn_arrow(target.global_position + Vector3.UP * 1.0)
-		attacked.emit(target)
-		if target_health.is_dead():
-			killed.emit(target)
+	released.emit(target)
+	_spawn_arrow(target, target_health)
 	return true
 
 
-## Görüntü: saldırandan hedefe hafif bir kavisle uçan buz oku çizer.
-## Sahibinde get_projectile_origin() varsa (ör. Hero) ok yaydan çıkar.
-func _spawn_arrow(to: Vector3) -> void:
+## Sunucuda çalışır: ok değdi, hasarı ver.
+func _on_arrow_hit(target: Node3D, target_health: Health) -> void:
+	if not is_instance_valid(target_health) or target_health.is_dead():
+		return
+	target_health.take_damage(damage)
+	attacked.emit(target)
+	if target_health.is_dead():
+		killed.emit(target)
+
+
+## Görüntü: yaydan hedefe hafif bir kavisle uçan buz oku. Hedef kaçarsa peşinden gider.
+## Ok değince _on_arrow_hit çağrılır (hasar).
+func _spawn_arrow(target: Node3D, target_health: Health) -> void:
 	var shooter := get_parent() as Node3D
-	if shooter == null or not shooter.is_inside_tree():
+	if shooter == null or not shooter.is_inside_tree() or target == null:
 		return
 	var from: Vector3 = shooter.global_position + Vector3.UP * launch_height
 	if shooter.has_method("get_projectile_origin"):
 		from = shooter.call("get_projectile_origin")
-	if from.distance_to(to) < 0.1:
-		return
+	var aim: Vector3 = target.global_position + Vector3.UP * 1.0
 
 	var arrow := _make_arrow_mesh()
 	# Sahibi silinse bile ok uçuşunu tamamlasın diye haritaya eklenir.
-	shooter.get_parent().add_child(arrow)
+	var world: Node = shooter.get_parent()
+	world.add_child(arrow)
 	arrow.global_position = from
 
-	var distance: float = from.distance_to(to)
+	var distance: float = maxf(from.distance_to(aim), 0.1)
 	var arc_height: float = minf(distance * 0.06, 0.8)
 	var duration: float = distance / projectile_speed
 	var fly := func(t: float) -> void:
 		if not is_instance_valid(arrow):
 			return
-		var point: Vector3 = from.lerp(to, t) + Vector3.UP * arc_height * 4.0 * t * (1.0 - t)
-		var ahead: Vector3 = from.lerp(to, minf(t + 0.02, 1.0)) + Vector3.UP * arc_height * 4.0 * minf(t + 0.02, 1.0) * (1.0 - minf(t + 0.02, 1.0))
+		if is_instance_valid(target):
+			aim = target.global_position + Vector3.UP * 1.0
+		var t2: float = minf(t + 0.02, 1.0)
+		var point: Vector3 = from.lerp(aim, t) + Vector3.UP * arc_height * 4.0 * t * (1.0 - t)
+		var ahead: Vector3 = from.lerp(aim, t2) + Vector3.UP * arc_height * 4.0 * t2 * (1.0 - t2)
 		arrow.global_position = point
 		if point.distance_squared_to(ahead) > 0.000001:
 			arrow.look_at(ahead, Vector3.UP)
+	var hit := func() -> void:
+		_spawn_hit_spark(world, aim)
+		_on_arrow_hit(target, target_health)
 	fly.call(0.0)
 	var tween := arrow.create_tween()
 	tween.tween_method(fly, 0.0, 1.0, duration)
-	tween.tween_callback(_spawn_hit_spark.bind(arrow.get_parent(), to))
+	tween.tween_callback(hit)
 	tween.tween_callback(arrow.queue_free)
 
 

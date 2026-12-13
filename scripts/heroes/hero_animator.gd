@@ -71,7 +71,7 @@ func _ready() -> void:
 
 	var attack := _hero.get_node_or_null("MeleeAttack") as RangedAttack
 	if attack != null:
-		attack.attacked.connect(_on_attacked)
+		attack.released.connect(_on_attacked)
 	_hero.skill_cooldown_started.connect(_on_skill_used)
 	# Not: alt düğümler üstten önce hazır olur, _hero.health henüz boş olabilir.
 	var health := _hero.get_node("Health") as Health
@@ -179,10 +179,9 @@ func _update_draw(delta: float) -> void:
 	var target: Enemy = _hero._attack_target
 	var attacking: bool = (not _dead and target != null and is_instance_valid(target)
 			and not target.health.is_dead() and attack.is_in_range(_hero, target))
-	if attacking:
-		var interval: float = 1.0 / maxf(attack.attack_speed, 0.01)
-		var goal: float = clampf(1.0 - attack._cooldown / interval, 0.0, 1.0)
-		_draw = move_toward(_draw, goal, delta * 6.0)
+	if attacking and attack is RangedAttack:
+		var goal: float = (attack as RangedAttack).get_windup_progress()
+		_draw = move_toward(_draw, goal, delta * 8.0)
 	else:
 		_draw = move_toward(_draw, 0.0, delta * 4.0)
 

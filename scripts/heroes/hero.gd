@@ -102,6 +102,13 @@ func _apply_hero_data() -> void:
 	_cooldowns.resize(hero_data.skills.size())
 	_cooldowns.fill(0.0)
 
+	# 3D model varsa (HeroModel) resim ve kapsül gizlenir, model görünür.
+	var model := get_node_or_null("HeroModel") as HeroModel
+	if model != null and model.is_active():
+		_sprite.visible = false
+		_body_mesh.visible = false
+		return
+
 	var texture: Texture2D = hero_data.get_sprite()
 	if texture == null:
 		# Resim yoksa kapsül görünsün, oyun yine oynanır.
@@ -150,8 +157,11 @@ func _process(_delta: float) -> void:
 
 # --- Okuma fonksiyonları (HUD ve yetenekler kullanır) ---
 
-## Okun çıktığı yer. HeroAnimator varsa yaydan, yoksa göğüs hizasından.
+## Okun çıktığı yer: 3D model varsa yaydan, yoksa resimdeki yaydan, o da yoksa göğüs hizasından.
 func get_projectile_origin() -> Vector3:
+	var model := get_node_or_null("HeroModel") as HeroModel
+	if model != null and model.is_active():
+		return model.get_projectile_origin()
 	var animator := get_node_or_null("HeroAnimator") as HeroAnimator
 	if animator != null:
 		return animator.get_bow_world_position()
