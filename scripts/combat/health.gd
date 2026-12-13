@@ -1,41 +1,126 @@
 class_name Health
 extends Node
-## Can bileşeni. Canı olan her şeye (oyuncu, düşman) alt düğüm olarak eklenir.
+## Can, kalkan ve zırh bileşeni. Canı olan her şeye (oyuncu, düşman) alt düğüm olarak eklenir.
 ##
 ## Canın doğrusu sadece sunucuda değişir (multiplayer.is_server()).
 ## Tek oyunculu modda bu bilgisayar istemcisi olmayan bir host olduğu için
-## is_server() true döner ve her şey yerelde çalışır. İstemcilere can
-## eşitlemesi çok oyunculu iş gelince ayrı olarak eklenecek.
+## is_server() true döner ve her şey yerelde çalışır.
 
 ## Can her değiştiğinde yayılır (sunucuda).
 signal health_changed(current_health: int, max_health: int)
+
+## Kalkan miktarı değiştiğinde yayılır (sunucuda).
+signal shield_changed(current_shield: int)
+
+## Hasar alındığında yayılır (sunucuda). Yüzen hasar yazıları için kullanılır.
+signal damaged(amount: int, is_critical: bool)
+
+## İyileşme olduğunda yayılır (sunucuda).
+signal healed(amount: int)
 
 ## Can sıfıra indiğinde bir kez yayılır (sunucuda).
 signal died
 
 ## En yüksek can. Oyun başında can bu değerle başlar.
-@export_range(1, 10000, 1) var max_health: int = 100
+@export_range(1, 50000, 1) var max_health: int = 100
+
+## Fiziksel zırh. 0 iken hasar değişmez; arttıkça gelen hasarı Dota formülüyle azaltır.
+@export_range(0.0, 100.0, 0.5) var armor: float = 0.0
 
 ## Şu anki can. Sadece sunucu değiştirir, diğerleri sadece okur.
 var current_health: int = 0
 
+## Gelen hasarı candan önce emen geçici kalkan.
+var current_shield: int = 0
+var _shield_timer: float = 0.0
+
 
 func _ready() -> void:
-	current_health = max_health
+	if current_health <= 0:
+		current_health = max_health
+
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server():
+		return
+	if _shield_timer > 0.0:
+		_shield_timer -= delta
+		if _shield_timer <= 0.0 and current_shield > 0:
+			current_shield = 0
+			shield_changed.emit(0)
 
 
 func is_dead() -> bool:
 	return current_health <= 0
 
 
-## Sunucuda çalışır: canı azaltır, sıfıra inerse died yayar.
-func take_damage(amount: int) -> void:
+## Sunucuda çalışır: kahraman veya düşman tipine göre maksimum can ve zırhı ayarlar.
+func configure(new_max_health: int, new_armor: float = 0.0, keep_ratio: bool = false) -> void:
 	if not multiplayer.is_server():
 		return
-	if amount <= 0 or is_dead():
-		return
-
-	current_health = maxi(current_health - amount, 0)
+	var ratio: float = 1.0
+	if keep_ratio and max_health > 0 and current_health > 0:
+		ratio = clampf(float(current_health) / float(max_health), 0.05, 1.0)
+	max_health = maxi(new_max_health, 1)
+	armor = maxf(new_armor, 0.0)
+	current_health = maxi(roundi(float(max_health) * ratio), 1)
+	current_shield = 0
+	_shield_timer = 0.0
 	health_changed.emit(current_health, max_health)
+	shield_changed.emit(0)
+
+
+## Sunucuda çalışır: geçici kalkan ekler veya yeniler.
+func apply_shield(amount: int, duration: float) -> void:
+	if not multiplayer.is_server() or amount <= 0 or is_dead():
+		return
+	current_shield = maxi(current_shield, amount)
+	_shield_timer = maxf(_shield_timer, duration)
+	shield_changed.emit(current_shield)
+
+
+## Sunucuda çalışır: canı yeniler.
+func heal(amount: int) -> int:
+	if not multiplayer.is_server() or amount <= 0 or is_dead():
+		return 0
+	var old_health: int = current_health
+	current_health = mini(current_health + amount, max_health)
+	var gained: int = current_health - old_health
+	if gained > 0:
+		health_changed.emit(current_health, max_health)
+		healed.emit(gained)
+	return gained
+
+
+## Sunucuda çalışır: canı azaltır (önce zırh ve kalkan uygulanır), sıfıra inerse died yayar.
+func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = false) -> int:
+	if not multiplayer.is_server():
+		return 0
+	if amount <= 0 or is_dead():
+		return 0
+
+	var effective: float = float(amount)
+	if not ignore_armor and armor > 0.0:
+		var reduction: float = (0.05 * armor) / (1.0 + 0.05 * armor)
+		effective *= (1.0 - reduction)
+	var final_damage: int = maxi(roundi(effective), 1)
+
+	var remaining: int = final_damage
+	if current_shield > 0:
+		var absorbed: int = mini(current_shield, remaining)
+		current_shield -= absorbed
+		remaining -= absorbed
+		shield_changed.emit(current_shield)
+
+	if remaining > 0:
+		current_health = maxi(current_health - remaining, 0)
+		health_changed.emit(current_health, max_health)
+
+	damaged.emit(final_damage, is_critical)
 	if current_health == 0:
+		current_shield = 0
+		_shield_timer = 0.0
+		shield_changed.emit(0)
 		died.emit()
+
+	return final_damage
