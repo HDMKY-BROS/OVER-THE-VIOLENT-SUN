@@ -8,10 +8,14 @@
 [ext_resource type="Script" path="res://scripts/heroes/veyra/veyra_skills.gd" id="6_skills"]
 [ext_resource type="Script" path="res://scripts/heroes/hero_animator.gd" id="7_anim"]
 [ext_resource type="Script" path="res://scripts/heroes/hero_model.gd" id="8_model"]
-[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/characters/Ranger.glb" id="9_ranger"]
-[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/animations/Rig_Medium_General.glb" id="10_anim_general"]
-[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/animations/Rig_Medium_MovementBasic.glb" id="11_anim_move"]
-[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/animations/Rig_Medium_CombatRanged.glb" id="12_anim_ranged"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/veyra.fbx" id="9_veyra"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_idle_01.fbx" id="20_standing_idle_01"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_walk_forward.fbx" id="21_standing_walk_forward"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_run_forward.fbx" id="22_standing_run_forward"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_draw_arrow.fbx" id="23_standing_draw_arrow"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_aim_recoil.fbx" id="24_standing_aim_recoil"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_death_backward_01.fbx" id="25_standing_death_backward_01"]
+[ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_dive_forward.fbx" id="26_standing_dive_forward"]
 [ext_resource type="PackedScene" path="res://assets/heroes/kaykit/props/bow_withString.gltf" id="13_bow"]
 [ext_resource type="PackedScene" path="res://assets/heroes/kaykit/props/arrow_bow.gltf" id="14_arrow"]
 
@@ -42,10 +46,29 @@ script = ExtResource("7_anim")
 
 [node name="HeroModel" type="Node3D" parent="."]
 script = ExtResource("8_model")
-model_scene = ExtResource("9_ranger")
-animation_scenes = Array[PackedScene]([ExtResource("10_anim_general"), ExtResource("11_anim_move"), ExtResource("12_anim_ranged")])
-weapon_scene = ExtResource("13_bow")
-nocked_arrow_scene = ExtResource("14_arrow")
+model_scene = ExtResource("9_veyra")
+animation_scenes = Array[PackedScene]([ExtResource("20_standing_idle_01"), ExtResource("21_standing_walk_forward"), ExtResource("22_standing_run_forward"), ExtResource("23_standing_draw_arrow"), ExtResource("24_standing_aim_recoil"), ExtResource("25_standing_death_backward_01"), ExtResource("26_standing_dive_forward")])
 model_scale = 1.15
-skill_animations = PackedStringArray("", "Ranged_Bow_Release", "Ranged_Bow_Release_Up", "Jump_Full_Short", "Ranged_Bow_Release")
+model_import_scale = 100.0
+root_motion_bone = &"mixamorig_Hips"
+weapon_scene = ExtResource("13_bow")
+weapon_bone = &"mixamorig_LeftHand"
+weapon_rotation_degrees = Vector3(-5, -155.1, 106.6)
+weapon_offset = Vector3(0, 0.08, 0)
+weapon_scale = 0.8
+nocked_arrow_scene = ExtResource("14_arrow")
+draw_hand_bone = &"mixamorig_RightHand"
+idle_animation = &"standing_idle_01"
+combat_idle_animation = &"standing_idle_01"
+walk_animation = &"standing_walk_forward"
+run_animation = &"standing_run_forward"
+walk_reference_speed = 1.4
+run_reference_speed = 4.5
+draw_animation = &"standing_draw_arrow"
+draw_segment_from_idle = Vector2(0.2, 1.03)
+draw_segment_in_combat = Vector2(0.3, 1.03)
+string_pull_start = 0.6
+release_animation = &"standing_aim_recoil"
+death_animation = &"standing_death_backward_01"
+skill_animations = PackedStringArray("", "standing_aim_recoil", "standing_aim_recoil", "standing_dive_forward", "standing_aim_recoil")
 skill_animation_speeds = PackedFloat32Array(1, 1.4, 1.2, 2.2, 1.1)
