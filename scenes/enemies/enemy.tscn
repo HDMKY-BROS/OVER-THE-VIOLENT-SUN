@@ -1,6 +1,9 @@
 [gd_scene format=3 uid="uid://jsfndjg6sc4l"]
 
-[ext_resource type="Script" uid="uid://b1vh64bneo1hi" path="res://scripts/enemies/enemy.gd" id="1_6xk8f"]
+[ext_resource type="Script" path="res://scripts/enemies/enemy.gd" id="1_6xk8f"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="2_fcftc"]
+[ext_resource type="Script" path="res://scripts/combat/melee_attack.gd" id="3_lu5c6"]
+[ext_resource type="PackedScene" path="res://scenes/ui/health_bar.tscn" id="4_nb6gf"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8e3ao"]
 radius = 0.4
@@ -31,3 +34,16 @@ path_height_offset = 0.5
 avoidance_enabled = true
 height = 1.5
 radius = 0.4
+
+[node name="Health" type="Node" parent="." unique_id=370554180]
+script = ExtResource("2_fcftc")
+
+[node name="MeleeAttack" type="Node" parent="." unique_id=1330670652]
+script = ExtResource("3_lu5c6")
+damage = 5
+attack_range = 1.4
+
+[node name="HealthBar" parent="." unique_id=815117635 node_paths=PackedStringArray("health") instance=ExtResource("4_nb6gf")]
+health = NodePath("../Health")
+height = 1.9
+fill_color = Color(0.9, 0.15, 0.15, 1)

@@ -1,6 +1,9 @@
 [gd_scene format=3 uid="uid://b7rxsxyoujcgq"]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_8afob"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="2_lvxji"]
+[ext_resource type="Script" path="res://scripts/combat/melee_attack.gd" id="3_p47bc"]
+[ext_resource type="PackedScene" path="res://scenes/ui/health_bar.tscn" id="4_75vfm"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_dovo2"]
 radius = 0.4
@@ -23,7 +26,7 @@ material = SubResource("StandardMaterial3D_p47bc")
 inner_radius = 0.35
 outer_radius = 0.5
 
-[node name="Player" type="CharacterBody3D" unique_id=1020766620]
+[node name="Player" type="CharacterBody3D" unique_id=1020766620 groups=["players"]]
 script = ExtResource("1_8afob")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=42821492]
@@ -46,3 +49,17 @@ top_level = true
 visible = false
 cast_shadow = 0
 mesh = SubResource("TorusMesh_75vfm")
+
+[node name="Health" type="Node" parent="." unique_id=145091636]
+script = ExtResource("2_lvxji")
+max_health = 200
+
+[node name="MeleeAttack" type="Node" parent="." unique_id=1956735039]
+script = ExtResource("3_p47bc")
+damage = 25
+attack_speed = 1.5
+attack_range = 1.8
+
+[node name="HealthBar" parent="." unique_id=815117635 node_paths=PackedStringArray("health") instance=ExtResource("4_75vfm")]
+health = NodePath("../Health")
+fill_color = Color(0.2, 0.85, 0.3, 1)

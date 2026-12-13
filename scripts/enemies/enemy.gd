@@ -6,6 +6,8 @@ extends CharacterBody3D
 ## engellerin etrafından dolaşır. Oyuncu yer değiştirdikçe yolu belli
 ## aralıklarla yeniden hesaplar. Düşmanlar NavigationAgent3D'nin kaçınma
 ## (avoidance) özelliğiyle ve çarpışma kapsülleriyle birbirine girmez.
+## Oyuncu menzile girince durur ve otomatik saldırır (hasar, hız, menzil:
+## MeleeAttack düğümü, can: Health düğümü). Canı bitince yok olur.
 ##
 ## Ağ notu: hareketin doğrusu sadece sunucuda hesaplanır (multiplayer.is_server()).
 ## Tek oyunculu modda bu bilgisayar istemcisi olmayan bir host olduğu için
@@ -23,8 +25,10 @@ extends CharacterBody3D
 @export_range(0.05, 2.0, 0.05, "suffix:s") var repath_interval: float = 0.2
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
+@onready var _attack: MeleeAttack = $MeleeAttack
+@onready var health: Health = $Health
 
-var _target: Node3D
+var _target: Player
 var _repath_timer: float = 0.0
 
 
@@ -32,6 +36,7 @@ func _ready() -> void:
 	# Başta hedef düşmanın kendi yeri olsun, yoksa (0,0,0)'a yürümeye kalkar.
 	_nav_agent.target_position = global_position
 	_nav_agent.velocity_computed.connect(_on_velocity_computed)
+	health.died.connect(_on_died)
 
 
 ## Sunucuda çalışır: hedefi günceller ve istenen hızı kaçınma sistemine verir.
@@ -46,8 +51,16 @@ func _physics_process(delta: float) -> void:
 		if _target != null:
 			_nav_agent.target_position = _target.global_position
 
+	# Oyuncu öldüyse ya da silindiyse hedefi bırak.
+	if _target != null and (not is_instance_valid(_target) or _target.health.is_dead()):
+		_target = null
+
 	var desired_velocity: Vector3 = Vector3.ZERO
-	if _target != null and not _nav_agent.is_navigation_finished():
+	if _target != null and _attack.is_in_range(self, _target):
+		# Menzilde: dur, oyuncuya dön ve saldır.
+		_face(_target.global_position - global_position, delta)
+		_attack.try_attack(_target.health)
+	elif _target != null and not _nav_agent.is_navigation_finished():
 		var direction: Vector3 = _nav_agent.get_next_path_position() - global_position
 		direction.y = 0.0
 		if direction.length_squared() > 0.0001:
@@ -71,26 +84,33 @@ func _on_velocity_computed(safe_velocity: Vector3) -> void:
 
 	if safe_velocity.length_squared() < 0.01:
 		return
-	# Düşmanı gittiği yöne yumuşakça çevir. Kapsülün önü -Z yönüdür.
-	var target_yaw: float = atan2(-safe_velocity.x, -safe_velocity.z)
-	var turn_weight: float = 1.0 - exp(-turn_speed * get_physics_process_delta_time())
+	_face(safe_velocity, get_physics_process_delta_time())
+
+
+## Düşmanı verilen yöne yumuşakça çevirir. Kapsülün önü -Z yönüdür.
+func _face(direction: Vector3, delta: float) -> void:
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		return
+	var target_yaw: float = atan2(-direction.x, -direction.z)
+	var turn_weight: float = 1.0 - exp(-turn_speed * delta)
 	rotation.y = lerp_angle(rotation.y, target_yaw, turn_weight)
 
 
-## Sunucuda çalışır: sahnedeki en yakın oyuncuyu döndürür, yoksa null.
-## Not: oyuncular şimdilik sahne ağacında Player sınıfına bakılarak bulunur.
-## Düşman sayısı artınca oyuncuları bir gruba ("players") koyup oradan almak daha hızlı olur.
-func _find_nearest_player() -> Node3D:
-	var scene_root: Node = get_tree().current_scene
-	if scene_root == null:
-		return null
+## Sunucuda çalışır: canı biten düşman sahneden silinir.
+## Co-op gelince silinmenin istemcilere iletilmesi ayrı iş olarak eklenecek.
+func _on_died() -> void:
+	queue_free()
 
-	var nearest: Node3D = null
+
+## Sunucuda çalışır: "players" grubundaki en yakın oyuncuyu döndürür, yoksa null.
+func _find_nearest_player() -> Player:
+	var nearest: Player = null
 	var nearest_distance: float = INF
-	for node: Node in scene_root.find_children("*", "CharacterBody3D", true, false):
-		if not node is Player:
-			continue
+	for node: Node in get_tree().get_nodes_in_group("players"):
 		var player := node as Player
+		if player == null:
+			continue
 		var distance: float = global_position.distance_squared_to(player.global_position)
 		if distance < nearest_distance:
 			nearest_distance = distance

@@ -184,6 +184,17 @@ func _return_to_menu() -> void:
 	_show_menu()
 
 
+## Açık haritayı silip baştan yükler. Oyuncu ölünce DeathScreen çağırır.
+func restart_game() -> void:
+	if _current_game == null:
+		return
+	# Önce ağaçtan çıkar ki eski ve yeni harita bir kare bile üst üste binmesin.
+	_world.remove_child(_current_game)
+	_current_game.queue_free()
+	_current_game = single_player_scene.instantiate()
+	_world.add_child(_current_game)
+
+
 func _show_menu() -> void:
 	_menu_layer.show()
 	_embers.emitting = true
