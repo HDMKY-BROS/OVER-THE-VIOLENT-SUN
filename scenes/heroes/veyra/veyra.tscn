@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/combat/ranged_attack.gd" id="4_ranged"]
 [ext_resource type="Script" path="res://scripts/heroes/skill_caster.gd" id="5_caster"]
 [ext_resource type="Script" path="res://scripts/heroes/veyra/veyra_skills.gd" id="6_skills"]
+[ext_resource type="Script" path="res://scripts/heroes/hero_animator.gd" id="7_anim"]
 
 [node name="Veyra" node_paths=PackedStringArray("skill_executor") instance=ExtResource("1_player")]
 script = ExtResource("2_hero")
@@ -28,3 +29,6 @@ script = ExtResource("5_caster")
 
 [node name="VeyraSkills" type="Node" parent="."]
 script = ExtResource("6_skills")
+
+[node name="HeroAnimator" type="Node" parent="."]
+script = ExtResource("7_anim")

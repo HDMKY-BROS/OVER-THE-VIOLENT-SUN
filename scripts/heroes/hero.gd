@@ -150,6 +150,14 @@ func _process(_delta: float) -> void:
 
 # --- Okuma fonksiyonları (HUD ve yetenekler kullanır) ---
 
+## Okun çıktığı yer. HeroAnimator varsa yaydan, yoksa göğüs hizasından.
+func get_projectile_origin() -> Vector3:
+	var animator := get_node_or_null("HeroAnimator") as HeroAnimator
+	if animator != null:
+		return animator.get_bow_world_position()
+	return global_position + Vector3.UP * 1.3
+
+
 func get_mana() -> int:
 	return int(_mana)
 
