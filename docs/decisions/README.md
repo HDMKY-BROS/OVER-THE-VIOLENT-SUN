@@ -6,3 +6,4 @@ Bir karar değişirse eski dosyayı silme. Yeni kayıt aç ve eskisinin Durum sa
 | No | Karar | Durum |
 |---|---|---|
 | [0001](0001-motor-ag-ve-platform.md) | Motor, ağ modeli ve platform | Kabul edildi |
+| [0002](0002-kahraman-veri-yapisi.md) | Kahraman ve yetenek veri yapısı | Öneri |
