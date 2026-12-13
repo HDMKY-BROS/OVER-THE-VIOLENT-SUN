@@ -22,9 +22,17 @@ signal level_changed(new_level: int)
 signal stats_changed
 ## Bir yetenek kullanılıp bekleme süresi başlayınca yayılır (sunucuda).
 signal skill_cooldown_started(skill_index: int, duration: float)
+## Yetenek hedeflemesi başlayınca/bitince yayılır (yerelde). -1: hedefleme yok.
+signal targeting_changed(skill_index: int)
+## Hazır olmayan bir yeteneğe basılınca yayılır (yerelde). HUD kutuyu yakar.
+signal skill_failed(skill_index: int)
 
 ## Kahramanın verisi (statlar, görseller, yetenekler).
 @export var hero_data: HeroData
+
+## Yeteneklerin ne yaptığını bilen düğüm (ör. VeyraSkills).
+## cast(skill_index: int, target_point: Vector3) -> bool fonksiyonu olmalı.
+@export var skill_executor: Node
 
 ## Sprite resminin oyundaki boyu.
 @export_range(0.5, 6.0, 0.1, "suffix:m") var sprite_height: float = 2.6
@@ -166,6 +174,35 @@ func can_use_skill(skill_index: int) -> bool:
 
 
 # --- Sunucu fonksiyonları ---
+
+## Sunucuda çalışır: yeteneği kullanır (mana, bekleme ve davranış).
+## Kullanılamazsa skill_failed yayar ve false döner.
+## İstemci tarafı (RPC ile sunucuya gönderme) co-op işi gelince eklenecek.
+func request_skill(skill_index: int, target_point: Vector3) -> bool:
+	if not multiplayer.is_server():
+		return false
+	if skill_executor == null or not can_use_skill(skill_index):
+		skill_failed.emit(skill_index)
+		return false
+	if not skill_executor.call("cast", skill_index, target_point):
+		return false
+	return commit_skill_use(skill_index)
+
+
+## Sunucuda çalışır: yürümeyi ve saldırıyı bırakır, olduğu yerde durur.
+func stop_orders() -> void:
+	if not multiplayer.is_server():
+		return
+	_attack_target = null
+	_nav_agent.target_position = global_position
+	velocity = Vector3.ZERO
+
+
+## Kahramanı verilen yöne hemen çevirir (yetenek kullanırken).
+func face_towards(direction: Vector3) -> void:
+	direction.y = 0.0
+	if direction.length_squared() > 0.0001:
+		rotation.y = atan2(-direction.x, -direction.z)
 
 ## Sunucuda çalışır: yeteneğin manasını düşer ve bekleme süresini başlatır.
 ## Kullanılamıyorsa hiçbir şey yapmaz ve false döner.

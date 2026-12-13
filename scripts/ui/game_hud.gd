@@ -60,6 +60,8 @@ func bind_hero(new_hero: Hero) -> void:
 	hero.level_changed.connect(_on_level_changed)
 	hero.stats_changed.connect(_refresh_stats)
 	hero.skill_cooldown_started.connect(_on_skill_cooldown_started)
+	hero.targeting_changed.connect(set_targeting_slot)
+	hero.skill_failed.connect(flash_slot)
 
 	var data: HeroData = hero.hero_data
 	var portrait: Texture2D = data.get_portrait() if data != null else null

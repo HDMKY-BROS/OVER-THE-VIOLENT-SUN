@@ -4,10 +4,13 @@
 [ext_resource type="Script" path="res://scripts/heroes/hero.gd" id="2_hero"]
 [ext_resource type="Resource" path="res://scenes/heroes/veyra/veyra_data.tres" id="3_data"]
 [ext_resource type="Script" path="res://scripts/combat/ranged_attack.gd" id="4_ranged"]
+[ext_resource type="Script" path="res://scripts/heroes/skill_caster.gd" id="5_caster"]
+[ext_resource type="Script" path="res://scripts/heroes/veyra/veyra_skills.gd" id="6_skills"]
 
-[node name="Veyra" instance=ExtResource("1_player")]
+[node name="Veyra" node_paths=PackedStringArray("skill_executor") instance=ExtResource("1_player")]
 script = ExtResource("2_hero")
 hero_data = ExtResource("3_data")
+skill_executor = NodePath("VeyraSkills")
 
 [node name="MeleeAttack" parent="."]
 script = ExtResource("4_ranged")
@@ -19,3 +22,9 @@ height = 3.0
 visible = false
 billboard = 1
 alpha_cut = 2
+
+[node name="SkillCaster" type="Node3D" parent="."]
+script = ExtResource("5_caster")
+
+[node name="VeyraSkills" type="Node" parent="."]
+script = ExtResource("6_skills")
