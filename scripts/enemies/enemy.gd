@@ -33,6 +33,7 @@ var _repath_timer: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("enemies")
 	# Başta hedef düşmanın kendi yeri olsun, yoksa (0,0,0)'a yürümeye kalkar.
 	_nav_agent.target_position = global_position
 	_nav_agent.velocity_computed.connect(_on_velocity_computed)
@@ -100,6 +101,7 @@ func _face(direction: Vector3, delta: float) -> void:
 ## Sunucuda çalışır: canı biten düşman sahneden silinir.
 ## Co-op gelince silinmenin istemcilere iletilmesi ayrı iş olarak eklenecek.
 func _on_died() -> void:
+	remove_from_group("enemies")
 	queue_free()
 
 
