@@ -13,9 +13,9 @@ hero_data = ExtResource("3_data")
 script = ExtResource("4_ranged")
 
 [node name="HealthBar" parent="."]
-height = 2.7
+height = 3.0
 
 [node name="Sprite" type="Sprite3D" parent="."]
 visible = false
-billboard = 2
+billboard = 1
 alpha_cut = 2
