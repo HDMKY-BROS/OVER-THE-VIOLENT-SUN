@@ -6,6 +6,14 @@
 [ext_resource type="Script" path="res://scripts/combat/ranged_attack.gd" id="4_ranged"]
 [ext_resource type="Script" path="res://scripts/heroes/skill_caster.gd" id="5_caster"]
 [ext_resource type="Script" path="res://scripts/heroes/veyra/veyra_skills.gd" id="6_skills"]
+[ext_resource type="Script" path="res://scripts/heroes/hero_animator.gd" id="7_anim"]
+[ext_resource type="Script" path="res://scripts/heroes/hero_model.gd" id="8_model"]
+[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/characters/Ranger.glb" id="9_ranger"]
+[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/animations/Rig_Medium_General.glb" id="10_anim_general"]
+[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/animations/Rig_Medium_MovementBasic.glb" id="11_anim_move"]
+[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/animations/Rig_Medium_CombatRanged.glb" id="12_anim_ranged"]
+[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/props/bow_withString.gltf" id="13_bow"]
+[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/props/arrow_bow.gltf" id="14_arrow"]
 
 [node name="Veyra" node_paths=PackedStringArray("skill_executor") instance=ExtResource("1_player")]
 script = ExtResource("2_hero")
@@ -16,7 +24,7 @@ skill_executor = NodePath("VeyraSkills")
 script = ExtResource("4_ranged")
 
 [node name="HealthBar" parent="."]
-height = 3.0
+height = 3.1
 
 [node name="Sprite" type="Sprite3D" parent="."]
 visible = false
@@ -28,3 +36,16 @@ script = ExtResource("5_caster")
 
 [node name="VeyraSkills" type="Node" parent="."]
 script = ExtResource("6_skills")
+
+[node name="HeroAnimator" type="Node" parent="."]
+script = ExtResource("7_anim")
+
+[node name="HeroModel" type="Node3D" parent="."]
+script = ExtResource("8_model")
+model_scene = ExtResource("9_ranger")
+animation_scenes = Array[PackedScene]([ExtResource("10_anim_general"), ExtResource("11_anim_move"), ExtResource("12_anim_ranged")])
+weapon_scene = ExtResource("13_bow")
+nocked_arrow_scene = ExtResource("14_arrow")
+model_scale = 1.15
+skill_animations = PackedStringArray("", "Ranged_Bow_Release", "Ranged_Bow_Release_Up", "Jump_Full_Short", "Ranged_Bow_Release")
+skill_animation_speeds = PackedFloat32Array(1, 1.4, 1.2, 2.2, 1.1)

@@ -43,6 +43,12 @@ signal skill_failed(skill_index: int)
 ## Bir düşman öldürünce kazanılan XP.
 @export_range(0, 1000, 5) var xp_per_kill: int = 40
 
+## Boşta dururken menzile giren düşmana kendiliğinden saldırsın mı? (Dota: Auto Attack)
+@export var auto_attack_when_idle: bool = true
+
+## A emrinde düşmanı saldırı menzilinden bu kadar uzakta da fark eder.
+@export_range(0.0, 20.0, 0.5, "suffix:m") var attack_move_acquire_bonus: float = 2.0
+
 @export_group("Seviye atlayınca")
 @export_range(0, 500, 5) var health_per_level: int = 40
 @export_range(0, 500, 5) var mana_per_level: int = 20
@@ -57,6 +63,11 @@ var xp: int = 0
 ## Mana küsuratlı dolar, ekranda tam sayı görünür.
 var _mana: float = 0.0
 var _cooldowns: Array[float] = []
+## A ile saldırarak yürüme emri sürüyor mu, nereye?
+var _attack_move_active: bool = false
+var _attack_move_point: Vector3 = Vector3.ZERO
+## A'ya basıldı, sol tık bekleniyor (yerel).
+var _attack_move_armed: bool = false
 
 @onready var _sprite: Sprite3D = $Sprite
 @onready var _body_mesh: MeshInstance3D = $MeshInstance3D
@@ -68,6 +79,10 @@ func _ready() -> void:
 	_apply_hero_data()
 	if _attack is RangedAttack:
 		(_attack as RangedAttack).killed.connect(_on_attack_killed)
+	GameInput.ensure_actions()
+	# Yetenek hedeflemesi başlarsa ya da kahraman ölürse A emri beklemesi biter.
+	targeting_changed.connect(func(_index: int) -> void: _set_attack_move_armed(false))
+	health.died.connect(_set_attack_move_armed.bind(false))
 
 
 ## Statları, görüntüyü ve yetenek listesini HeroData'dan alır.
@@ -87,6 +102,13 @@ func _apply_hero_data() -> void:
 	_cooldowns.resize(hero_data.skills.size())
 	_cooldowns.fill(0.0)
 
+	# 3D model varsa (HeroModel) resim ve kapsül gizlenir, model görünür.
+	var model := get_node_or_null("HeroModel") as HeroModel
+	if model != null and model.is_active():
+		_sprite.visible = false
+		_body_mesh.visible = false
+		return
+
 	var texture: Texture2D = hero_data.get_sprite()
 	if texture == null:
 		# Resim yoksa kapsül görünsün, oyun yine oynanır.
@@ -102,6 +124,8 @@ func _apply_hero_data() -> void:
 
 ## Sunucuda çalışır: Player'ın hareketi + bekleme süreleri ve mana dolumu.
 func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		_update_auto_attack()
 	super(delta)
 	if not multiplayer.is_server():
 		return
@@ -132,6 +156,17 @@ func _process(_delta: float) -> void:
 
 
 # --- Okuma fonksiyonları (HUD ve yetenekler kullanır) ---
+
+## Okun çıktığı yer: 3D model varsa yaydan, yoksa resimdeki yaydan, o da yoksa göğüs hizasından.
+func get_projectile_origin() -> Vector3:
+	var model := get_node_or_null("HeroModel") as HeroModel
+	if model != null and model.is_active():
+		return model.get_projectile_origin()
+	var animator := get_node_or_null("HeroAnimator") as HeroAnimator
+	if animator != null:
+		return animator.get_bow_world_position()
+	return global_position + Vector3.UP * 1.3
+
 
 func get_mana() -> int:
 	return int(_mana)
@@ -194,8 +229,117 @@ func stop_orders() -> void:
 	if not multiplayer.is_server():
 		return
 	_attack_target = null
+	_attack_move_active = false
 	_nav_agent.target_position = global_position
 	velocity = Vector3.ZERO
+
+
+## Sunucuda çalışır: S tuşu. Her emri bırakır.
+## İstemci tarafı (RPC ile sunucuya gönderme) co-op işi gelince eklenecek.
+func request_stop() -> void:
+	stop_orders()
+
+
+## Sunucuda çalışır: A + sol tık. Noktaya yürür, yolda gördüğü düşmana
+## saldırır, öldürünce noktaya yürümeye devam eder.
+## İstemci tarafı (RPC ile sunucuya gönderme) co-op işi gelince eklenecek.
+func request_attack_move(world_position: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	_attack_target = null
+	_attack_move_active = true
+	_attack_move_point = world_position
+	_nav_agent.target_position = world_position
+
+
+# Sağ tık ile yürüme ve düşmana saldırma A emrini iptal eder.
+func _request_move(world_position: Vector3) -> void:
+	_attack_move_active = false
+	super(world_position)
+
+
+func _request_attack(enemy: Enemy) -> void:
+	_attack_move_active = false
+	super(enemy)
+
+
+## Sunucuda çalışır: A emrinde ve boşta dururken menzildeki düşmanı seçer.
+func _update_auto_attack() -> void:
+	if _attack_target != null and is_instance_valid(_attack_target) and not _attack_target.health.is_dead():
+		return
+	_attack_target = null
+	if _attack_move_active:
+		var enemy: Enemy = _find_nearest_enemy(_attack.attack_range + attack_move_acquire_bonus)
+		if enemy != null:
+			_attack_target = enemy
+		elif _flat_distance(global_position, _attack_move_point) < 0.5:
+			_attack_move_active = false
+		else:
+			# Düşman öldü ya da yok: A noktasına yürümeye devam et.
+			_nav_agent.target_position = _attack_move_point
+	elif auto_attack_when_idle and _nav_agent.is_navigation_finished():
+		# Boşta duruyor: menzile giren düşmana kendiliğinden saldır (Dota gibi).
+		_attack_target = _find_nearest_enemy(_attack.attack_range)
+
+
+func _find_nearest_enemy(radius: float) -> Enemy:
+	var nearest: Enemy = null
+	var best: float = INF
+	for enemy: Enemy in CombatQuery.enemies_in_radius(get_tree(), global_position, radius):
+		var distance: float = _flat_distance(global_position, enemy.global_position)
+		if distance < best:
+			best = distance
+			nearest = enemy
+	return nearest
+
+
+func _flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+# --- Yerel girdi: S (dur), A (saldırarak yürü) ---
+
+## Girdi her bilgisayarda yerelde okunur. Sonuç sunucuya gider.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"hero_stop", false, true):
+		get_viewport().set_input_as_handled()
+		_set_attack_move_armed(false)
+		request_stop()
+		return
+	if event.is_action_pressed(&"hero_attack_move", false, true):
+		get_viewport().set_input_as_handled()
+		_set_attack_move_armed(true)
+		return
+
+	if _attack_move_armed:
+		var mouse := event as InputEventMouseButton
+		if mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+			get_viewport().set_input_as_handled()
+			_set_attack_move_armed(false)
+			var hit: Dictionary = _get_click_hit(mouse.position)
+			if hit.is_empty():
+				return
+			var enemy := hit["collider"] as Enemy
+			if enemy != null:
+				_request_attack(enemy)
+			else:
+				_show_click_marker(hit["position"])
+				request_attack_move(hit["position"])
+			return
+		if (mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_RIGHT) or event.is_action_pressed(&"ui_cancel"):
+			# İptal. Sağ tık yine de normal yürüme emri olarak devam etsin.
+			_set_attack_move_armed(false)
+			if mouse == null:
+				get_viewport().set_input_as_handled()
+				return
+
+	super(event)
+
+
+## Görüntü: A basılıyken fare artı (+) şeklini alır.
+func _set_attack_move_armed(value: bool) -> void:
+	_attack_move_armed = value
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if value else Input.CURSOR_ARROW)
 
 
 ## Kahramanı verilen yöne hemen çevirir (yetenek kullanırken).
