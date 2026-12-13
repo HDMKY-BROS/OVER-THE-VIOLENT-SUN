@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dlhvwclhdrth2"]
 
-[ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="1_fn2sa"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/veyra/veyra.tscn" id="1_fn2sa"]
 [ext_resource type="PackedScene" path="res://scenes/camera/top_down_camera.tscn" id="1_topcam"]
 [ext_resource type="PackedScene" uid="uid://jsfndjg6sc4l" path="res://scenes/enemies/enemy.tscn" id="3_57l66"]
 [ext_resource type="PackedScene" uid="uid://dm2cd8ujhmm88" path="res://scenes/ui/death_screen.tscn" id="4_p21b5"]
