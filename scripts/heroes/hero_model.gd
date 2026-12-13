@@ -1,0 +1,331 @@
+class_name HeroModel
+extends Node3D
+## Kahramanın iskeletli 3D modeli ve animasyonları (Dota tarzı).
+##
+## Modeli ve animasyon dosyalarını (glTF/GLB) yükler, silahı (yay) ele takar
+## ve kahramanın durumuna göre doğru animasyonu oynatır:
+## - Boşta: idle_animation, savaşta beklerken: combat_idle_animation
+## - Yürürken / koşarken: walk / run animasyonu, hıza göre hızlanır
+## - Saldırı: yay gerilirken draw_animation (gerilme süresine sığdırılır),
+##   ok çıkınca release_animation. Yayın kirişi de gerilir, ele ok gelir.
+## - Yetenek: skill_animations[yetenek sırası]
+## - Ölüm: death_animation
+##
+## Model değişince (ör. Veyra'nın kendi modeli gelince) sadece Inspector'daki
+## dosyalar ve animasyon adları değişir, kod aynı kalır.
+## Animasyonlar modelle aynı iskelet yollarını kullanmalıdır
+## (ör. "Rig_Medium/Skeleton3D:hips").
+##
+## Kahramanın alt düğümüdür. Bu düğüm varsa kahraman 2D resmi gizler.
+##
+## Ağ notu: sadece görüntüdür, her bilgisayarda yerelde çalışır.
+## Hareketi konum farkından ölçer, saldırıyı RangedAttack sinyallerinden alır.
+
+@export_group("Model")
+## Karakter modeli (glTF/GLB sahnesi).
+@export var model_scene: PackedScene
+## Animasyon dosyaları. İçlerindeki AnimationPlayer'ların animasyonları birleştirilir.
+@export var animation_scenes: Array[PackedScene] = []
+## Modelin boyu ile oynamak için.
+@export_range(0.1, 5.0, 0.05) var model_scale: float = 0.9
+## Model +Z yönüne bakıyorsa (glTF varsayılanı) açık kalsın. Kahramanın önü -Z.
+@export var model_faces_positive_z: bool = true
+
+@export_group("Silah")
+## Elde tutulan silah (yay).
+@export var weapon_scene: PackedScene
+## Silahın takıldığı kemik.
+@export var weapon_bone: StringName = &"handslot.l"
+## Silahın eldeki dönüşü. KayKit yayı kirişi hedefe bakacak şekilde geliyor,
+## Z ekseninde 180 derece çevrilince kiriş okçuya döner.
+@export var weapon_rotation_degrees: Vector3 = Vector3(0, 0, 180)
+## Yayın kirişini geren karışım şekli (blend shape) adı. Yoksa boş bırak.
+@export var weapon_draw_blend_shape: StringName = &"Draw"
+## Yay gerilirken ele gelen ok.
+@export var nocked_arrow_scene: PackedScene
+## Oku tutan elin kemiği.
+@export var draw_hand_bone: StringName = &"handslot.r"
+
+@export_group("Animasyonlar")
+@export var idle_animation: StringName = &"Idle_A"
+@export var combat_idle_animation: StringName = &"Ranged_Bow_Idle"
+@export var walk_animation: StringName = &"Walking_A"
+@export var run_animation: StringName = &"Running_A"
+## Bu hızın üstünde koşu animasyonu oynar.
+@export_range(0.0, 20.0, 0.1, "suffix:m/s") var run_threshold: float = 2.5
+## Yürüme ve koşu animasyonlarının normal hızda karşılık geldiği hareket hızları.
+@export_range(0.1, 20.0, 0.1, "suffix:m/s") var walk_reference_speed: float = 1.8
+@export_range(0.1, 20.0, 0.1, "suffix:m/s") var run_reference_speed: float = 4.2
+@export var draw_animation: StringName = &"Ranged_Bow_Draw"
+## Boştayken saldırıya başlarken gerilme animasyonunun oynatılan bölümü (sn): x'ten y'ye.
+@export var draw_segment_from_idle: Vector2 = Vector2(0.25, 1.25)
+## Art arda atışlarda (yay zaten kalkık) oynatılan bölüm.
+@export var draw_segment_in_combat: Vector2 = Vector2(0.6, 1.25)
+## Animasyonun bu anından sonra kiriş gerilmeye başlar (sn).
+@export var string_pull_start: float = 0.8
+@export var release_animation: StringName = &"Ranged_Bow_Release"
+@export var death_animation: StringName = &"Death_A"
+## Her yetenek için animasyon (sıra HeroData.skills ile aynı). Boş: animasyon yok.
+@export var skill_animations: PackedStringArray = PackedStringArray()
+## Yetenek animasyonlarının oynatma hızları.
+@export var skill_animation_speeds: PackedFloat32Array = PackedFloat32Array()
+
+const BLEND_TIME: float = 0.12
+
+## Aynı dosyalardan birleştirilen animasyonlar bir kez hazırlanır, kahramanlar paylaşır.
+static var _library_cache: Dictionary = {}
+
+var _hero: Hero
+var _attack: RangedAttack
+var _model: Node3D
+var _player: AnimationPlayer
+var _skeleton: Skeleton3D
+var _weapon_mesh: MeshInstance3D
+var _weapon_slot: BoneAttachment3D
+var _hand_slot: BoneAttachment3D
+var _nocked_arrow: Node3D
+
+var _last_position: Vector3
+var _speed: float = 0.0
+var _dead: bool = false
+## Bu süre bitene kadar yetenek / atış animasyonu yarıda kesilmez (yürüme hariç).
+var _action_lock: float = 0.0
+var _draw_segment: Vector2 = Vector2.ZERO
+
+
+func _ready() -> void:
+	_hero = get_parent() as Hero
+	if model_scene == null or _hero == null:
+		return
+	_model = model_scene.instantiate() as Node3D
+	if _model == null:
+		return
+	add_child(_model)
+	rotation.y = PI if model_faces_positive_z else 0.0
+	scale = Vector3.ONE * model_scale
+
+	var skeletons: Array[Node] = _model.find_children("*", "Skeleton3D", true, false)
+	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+	_player = AnimationPlayer.new()
+	_player.name = "AnimationPlayer"
+	_model.add_child(_player)
+	_player.add_animation_library(&"", _get_library())
+	_attach_weapon()
+
+	_last_position = _hero.global_position
+	# Not: alt düğümler üstten önce hazır olur, kahramanın @onready değişkenleri henüz boş.
+	_attack = _hero.get_node_or_null("MeleeAttack") as RangedAttack
+	if _attack != null:
+		_attack.windup_started.connect(_on_windup_started)
+		_attack.windup_canceled.connect(_on_windup_canceled)
+		_attack.released.connect(_on_released)
+	_hero.skill_cooldown_started.connect(_on_skill_used)
+	(_hero.get_node("Health") as Health).died.connect(_on_died)
+	_play(idle_animation, 0.0)
+
+
+## Model yüklendi mi? Yüklenmediyse kahraman 2D resmi gösterir.
+func is_active() -> bool:
+	return _model != null
+
+
+## Okun çıktığı yer: yayın tutulduğu el. Model yoksa göğüs hizası.
+func get_projectile_origin() -> Vector3:
+	if _weapon_slot != null:
+		return _weapon_slot.global_position
+	return _hero.global_position + Vector3.UP * 1.3
+
+
+## Şu an oynayan animasyonun adı (test ve hata ayıklama için).
+func get_current_animation() -> StringName:
+	return _player.current_animation if _player != null else &""
+
+
+func _process(delta: float) -> void:
+	if _model == null:
+		return
+	_measure_speed(delta)
+	_update_bow()
+	if _dead:
+		return
+
+	var moving: bool = _speed > 0.3
+	if _action_lock > 0.0:
+		_action_lock -= delta
+		# Dota'daki gibi: yürümeye başlamak atış sonrası / yetenek animasyonunu keser.
+		if not moving:
+			return
+		_action_lock = 0.0
+	if _attack != null and _attack.is_winding_up():
+		return
+
+	if moving:
+		if _speed > run_threshold:
+			_play(run_animation, BLEND_TIME, _speed / run_reference_speed)
+		else:
+			_play(walk_animation, BLEND_TIME, _speed / walk_reference_speed)
+	elif _is_in_combat():
+		_play(combat_idle_animation, 0.2)
+	else:
+		_play(idle_animation, 0.2)
+
+
+func _measure_speed(delta: float) -> void:
+	var moved: Vector3 = _hero.global_position - _last_position
+	_last_position = _hero.global_position
+	moved.y = 0.0
+	var speed_now: float = moved.length() / maxf(delta, 0.0001)
+	_speed = lerpf(_speed, speed_now, 1.0 - exp(-15.0 * delta))
+
+
+func _is_in_combat() -> bool:
+	var target: Enemy = _hero._attack_target
+	return target != null and is_instance_valid(target) and not target.health.is_dead()
+
+
+## Kiriş ve eldeki ok, gerilme animasyonunun anına göre.
+func _update_bow() -> void:
+	var pull: float = 0.0
+	var drawing: bool = not _dead and _player.current_animation == draw_animation
+	if drawing:
+		pull = clampf((_player.current_animation_position - string_pull_start) / maxf(_draw_segment.y - string_pull_start, 0.01), 0.0, 1.0)
+	if _weapon_mesh != null and weapon_draw_blend_shape != &"":
+		var shape: int = _weapon_mesh.find_blend_shape_by_name(weapon_draw_blend_shape)
+		if shape >= 0:
+			_weapon_mesh.set_blend_shape_value(shape, pull)
+	if _nocked_arrow != null:
+		_nocked_arrow.visible = drawing and _player.current_animation_position > string_pull_start - 0.15
+		if _nocked_arrow.visible:
+			_place_nocked_arrow()
+
+
+## Ok, çeken elden (kiriş) yaya doğru uzanır, ucu yayın ötesine taşar.
+## Ok modelinin ucu +Z yönündedir (KayKit), tüyleri -Z.
+func _place_nocked_arrow() -> void:
+	if _hand_slot == null or _weapon_slot == null:
+		return
+	var hand: Vector3 = _hand_slot.global_position
+	var grip: Vector3 = _weapon_slot.global_position
+	if hand.distance_squared_to(grip) < 0.0001:
+		return
+	var direction: Vector3 = (grip - hand).normalized()
+	var up: Vector3 = Vector3.UP if absf(direction.y) < 0.98 else Vector3.FORWARD
+	var basis := Basis.looking_at(-direction, up).scaled(Vector3.ONE * model_scale)
+	_nocked_arrow.global_transform = Transform3D(basis, hand + direction * 0.55 * model_scale)
+
+
+# --- Sinyaller ---
+
+func _on_windup_started(_target: Node3D, duration: float) -> void:
+	if _dead:
+		return
+	# Yay zaten kalkıksa (art arda atış) baştaki kaldırma kısmını atla.
+	var current: StringName = _player.current_animation
+	var in_combat: bool = current == release_animation or current == combat_idle_animation or current == draw_animation
+	_draw_segment = draw_segment_in_combat if in_combat else draw_segment_from_idle
+	var length: float = maxf(_draw_segment.y - _draw_segment.x, 0.05)
+	_action_lock = 0.0
+	_play(draw_animation, 0.08, length / maxf(duration, 0.05), true)
+	_player.seek(_draw_segment.x, true)
+
+
+func _on_windup_canceled() -> void:
+	_action_lock = 0.0
+
+
+func _on_released(_target: Node3D) -> void:
+	if _dead:
+		return
+	_play(release_animation, 0.05, 1.0, true)
+	# Atış sonrası kısa bir süre kollar inmeden yürümeye kesilebilir, beklemeye kesilmez.
+	_action_lock = 0.45
+
+
+func _on_skill_used(skill_index: int, _duration: float) -> void:
+	if _dead or skill_index < 0 or skill_index >= skill_animations.size():
+		return
+	var anim_name := StringName(skill_animations[skill_index])
+	if anim_name == &"" or not _player.has_animation(anim_name):
+		return
+	var speed: float = skill_animation_speeds[skill_index] if skill_index < skill_animation_speeds.size() else 1.0
+	_play(anim_name, 0.06, speed, true)
+	_action_lock = _player.get_animation(anim_name).length / maxf(speed, 0.05) * 0.8
+
+
+func _on_died() -> void:
+	_dead = true
+	_action_lock = 0.0
+	_play(death_animation, 0.1, 1.0, true)
+
+
+# --- Kurulum ---
+
+## Aynı animasyonu tekrar baştan başlatmadan oynatır (restart: baştan başlat).
+func _play(anim_name: StringName, blend: float, speed: float = 1.0, restart: bool = false) -> void:
+	if not _player.has_animation(anim_name):
+		return
+	if _player.current_animation == anim_name and not restart:
+		_player.speed_scale = clampf(speed, 0.3, 3.0)
+		return
+	_player.speed_scale = 1.0
+	_player.play(anim_name, blend, clampf(speed, 0.05, 10.0))
+	if restart:
+		_player.seek(0.0, true)
+
+
+## Animasyon dosyalarını tek kütüphanede birleştirir. Döngüsü olması gerekenleri döngüye alır.
+func _get_library() -> AnimationLibrary:
+	var key: String = ""
+	for scene: PackedScene in animation_scenes:
+		if scene != null:
+			key += scene.resource_path + ";"
+	key += "|" + ",".join([idle_animation, combat_idle_animation, walk_animation, run_animation])
+	if _library_cache.has(key):
+		return _library_cache[key]
+
+	var library := AnimationLibrary.new()
+	var looping: Array[StringName] = [idle_animation, combat_idle_animation, walk_animation, run_animation]
+	for scene: PackedScene in animation_scenes:
+		if scene == null:
+			continue
+		var holder: Node = scene.instantiate()
+		for found: Node in holder.find_children("*", "AnimationPlayer", true, false):
+			var source := found as AnimationPlayer
+			for lib_name: StringName in source.get_animation_library_list():
+				var source_library: AnimationLibrary = source.get_animation_library(lib_name)
+				for anim_name: StringName in source_library.get_animation_list():
+					if library.has_animation(anim_name):
+						continue
+					var anim: Animation = source_library.get_animation(anim_name)
+					if anim_name in looping:
+						anim = anim.duplicate() as Animation
+						anim.loop_mode = Animation.LOOP_LINEAR
+					library.add_animation(anim_name, anim)
+		holder.free()
+	_library_cache[key] = library
+	return library
+
+
+func _attach_weapon() -> void:
+	if _skeleton == null:
+		return
+	if weapon_scene != null and _skeleton.find_bone(weapon_bone) >= 0:
+		_weapon_slot = BoneAttachment3D.new()
+		_weapon_slot.bone_name = weapon_bone
+		_skeleton.add_child(_weapon_slot)
+		var weapon: Node = weapon_scene.instantiate()
+		_weapon_slot.add_child(weapon)
+		if weapon is Node3D:
+			(weapon as Node3D).rotation_degrees = weapon_rotation_degrees
+		var meshes: Array[Node] = weapon.find_children("*", "MeshInstance3D", true, false)
+		if weapon is MeshInstance3D:
+			meshes.push_front(weapon)
+		_weapon_mesh = meshes[0] as MeshInstance3D if not meshes.is_empty() else null
+	if nocked_arrow_scene != null and _skeleton.find_bone(draw_hand_bone) >= 0:
+		_hand_slot = BoneAttachment3D.new()
+		_hand_slot.bone_name = draw_hand_bone
+		_skeleton.add_child(_hand_slot)
+		_nocked_arrow = nocked_arrow_scene.instantiate() as Node3D
+		_nocked_arrow.top_level = true
+		_nocked_arrow.visible = false
+		add_child(_nocked_arrow)
