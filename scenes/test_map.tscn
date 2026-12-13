@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="1_fn2sa"]
 [ext_resource type="PackedScene" path="res://scenes/camera/top_down_camera.tscn" id="1_topcam"]
+[ext_resource type="PackedScene" uid="uid://jsfndjg6sc4l" path="res://scenes/enemies/enemy.tscn" id="3_57l66"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_iwxtu"]
 albedo_color = Color(0.35, 0.38, 0.33, 1)
@@ -99,6 +100,7 @@ mesh = SubResource("BoxMesh_p21b5")
 shape = SubResource("BoxShape3D_bdpbv")
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="." unique_id=860435384]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.00019788742, 0.04794693, 0)
 navigation_mesh = SubResource("NavigationMesh_57l66")
 
 [node name="Player" parent="." unique_id=1020766620 instance=ExtResource("1_fn2sa")]
@@ -112,3 +114,17 @@ environment = SubResource("Environment_pw728")
 
 [node name="TopDownCamera" parent="." unique_id=1263227277 node_paths=PackedStringArray("target") instance=ExtResource("1_topcam")]
 target = NodePath("../Player")
+
+[node name="Enemies" type="Node3D" parent="." unique_id=1704758396]
+
+[node name="Enemy1" parent="Enemies" unique_id=8042820 instance=ExtResource("3_57l66")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 12)
+
+[node name="Enemy2" parent="Enemies" unique_id=790669024 instance=ExtResource("3_57l66")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -14)
+
+[node name="Enemy3" parent="Enemies" unique_id=1312448523 instance=ExtResource("3_57l66")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -15)
+
+[node name="Enemy4" parent="Enemies" unique_id=1556845875 instance=ExtResource("3_57l66")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 12)
