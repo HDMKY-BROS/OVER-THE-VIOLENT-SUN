@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cn80vywp62s4"]
+
+[ext_resource type="Script" uid="uid://ctws0aqorpcae" path="res://scripts/creatures/ambient_animal.gd" id="1_f15kr"]
+
+[node name="AmbientAnimal" type="Node3D" unique_id=1280484711]
+script = ExtResource("1_f15kr")
