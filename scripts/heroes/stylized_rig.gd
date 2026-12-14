@@ -5,6 +5,12 @@ extends Node3D
 ## ve durum etkisi tonlaması (Ayaz/Donma/Sersem/Yanma) yöneticisi.
 
 const UNIT_SHADER: Shader = preload("res://scenes/shaders/stylized_unit.gdshader")
+## Mixamo modellerinde sürekli dönen animasyon rolleri.
+const MIXAMO_LOOPING_ROLES: PackedStringArray = ["idle", "run"]
+## Mixamo modellerinde yetenek sırası -> animasyon rolü (0 pasif, 1 Q, 2 W, 3 E, 4 R).
+const MIXAMO_SKILL_ROLES: PackedStringArray = ["", "skill_q", "skill_w", "skill_e", "skill_r"]
+## Mixamo iskeletinin kök kemiği. İleri kayması silinir, karakteri oyun yürütür.
+const MIXAMO_ROOT_BONE: StringName = &"mixamorig_Hips"
 
 var shield_dome: MeshInstance3D
 var orbit_pivot: Node3D
@@ -26,6 +32,18 @@ var _hit_flash: float = 0.0
 var _status_tint: Color = Color.WHITE
 var _last_parent_pos: Vector3 = Vector3.ZERO
 var _has_last_pos: bool = false
+
+# Mixamo modelleri (bind_mixamo_model) için:
+var _skeleton: Skeleton3D
+## Yetenek sırası -> klip adı.
+var _skill_anims: Dictionary = {}
+var _death_anim: StringName = &""
+## Klip adı -> Vector3(başlangıç oranı, bitiş oranı, oynama süresi sn). Klibin sadece
+## bu aralığı bu sürede oynar; Mixamo kliplerinin sondaki dinlenmeye dönüş kısmı atlanır.
+var _clip_timing: Dictionary = {}
+## Koşu klibinin normal hızda karşılık geldiği hareket hızı (m/sn). 0: hız ayarı yok.
+var _run_reference_speed: float = 0.0
+var _is_dead: bool = false
 
 
 ## Yüklenen .glb/.gltf karakter sahnesini ölçekler, yönünü -Z'ye hizalar ve animasyonlarını bağlar.
@@ -83,8 +101,108 @@ func bind_glb_model(
 	return holder
 
 
+## Mixamo'dan gelen modeli bağlar: model ve her animasyon ayrı .fbx dosyasıdır.
+## clips: rol -> PackedScene. Roller: idle, run, attack, evade, death,
+## skill_q, skill_w, skill_e, skill_r. Olmayan rol oynatılmaz.
+## timing: rol -> Vector3(başlangıç oranı, bitiş oranı, süre sn), bkz. _clip_timing.
+## Mixamo iskeletinde zemin Y=0'dadır; model sadece boyuna göre ölçeklenir.
+func bind_mixamo_model(
+	model_scene: PackedScene,
+	target_height: float,
+	tint_multiply: Color,
+	clips: Dictionary,
+	timing: Dictionary = {},
+	yaw_offset_deg: float = 180.0
+) -> Node3D:
+	if model_scene == null:
+		return null
+	var inst: Node3D = model_scene.instantiate() as Node3D
+	if inst == null:
+		return null
+
+	var holder := Node3D.new()
+	holder.name = "ModelHolder"
+	holder.rotation_degrees.y = yaw_offset_deg
+	add_child(holder)
+	holder.add_child(inst)
+
+	# Bağlanma (bind) kutusu modelin boyunu verir, yerini değil (yeri iskeletten gelir).
+	var bounds: AABB = _compute_local_bounds(inst)
+	var s: float = target_height / bounds.size.y if bounds.size.y > 0.0001 else 1.0
+	inst.scale = Vector3.ONE * s
+	_collect_and_tune_materials(inst, tint_multiply)
+
+	var skeletons: Array[Node] = inst.find_children("*", "Skeleton3D", true, false)
+	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+
+	var library := AnimationLibrary.new()
+	for role: String in clips:
+		var anim: Animation = _load_mixamo_clip(clips[role] as PackedScene)
+		if anim == null:
+			continue
+		anim.loop_mode = Animation.LOOP_LINEAR if role in MIXAMO_LOOPING_ROLES else Animation.LOOP_NONE
+		var drift: float = _remove_root_drift(anim)
+		if role == "run" and anim.length > 0.0:
+			_run_reference_speed = drift * s / anim.length
+		library.add_animation(StringName(role), anim)
+	_anim_player = AnimationPlayer.new()
+	_anim_player.name = "MixamoAnimations"
+	inst.add_child(_anim_player)
+	_anim_player.add_animation_library(&"", library)
+
+	_idle_anim = _role_clip(library, "idle")
+	_run_anim = _role_clip(library, "run")
+	_attack_anim = _role_clip(library, "attack")
+	_roll_anim = _role_clip(library, "evade")
+	_death_anim = _role_clip(library, "death")
+	for slot: int in MIXAMO_SKILL_ROLES.size():
+		var clip: StringName = _role_clip(library, MIXAMO_SKILL_ROLES[slot])
+		if not clip.is_empty():
+			_skill_anims[slot] = clip
+	for role: String in timing:
+		_clip_timing[StringName(role)] = timing[role]
+
+	if not _idle_anim.is_empty():
+		_anim_player.play(_idle_anim)
+		_current_anim = _idle_anim
+	return holder
+
+
+## Bir parçayı (ör. kılıç, kalkan) iskeletin kemiğine takar, kemikle birlikte hareket eder.
+## rotation_deg ve offset kemiğin kendi eksenindedir; ölçüler metre kalır.
+## Mixamo el kemiği: +Y parmaklara, +X başparmak tarafına doğru.
+func attach_to_bone(bone_name: StringName, item: Node3D, rotation_deg: Vector3, offset: Vector3) -> Node3D:
+	if _skeleton == null or _skeleton.find_bone(bone_name) < 0:
+		item.free()
+		return null
+	var slot := BoneAttachment3D.new()
+	slot.bone_name = bone_name
+	_skeleton.add_child(slot)
+	# Modelin ölçeği parçayı büyütmesin.
+	var holder := Node3D.new()
+	holder.scale = Vector3.ONE / maxf(_get_relative_transform(_skeleton, self).basis.get_scale().x, 0.0001)
+	slot.add_child(holder)
+	item.rotation_degrees = rotation_deg
+	item.position = offset
+	holder.add_child(item)
+	return item
+
+
+## Ölüm animasyonunu oynatır ve son karede bırakır.
+func trigger_death_anim() -> void:
+	if _anim_player == null or _death_anim.is_empty():
+		return
+	_is_dead = true
+	_action_lock_timer = 0.0
+	_current_anim = _death_anim
+	_anim_player.speed_scale = 1.0
+	_anim_player.play(_death_anim, 0.12)
+
+
 func trigger_attack_anim() -> void:
-	if _anim_player == null or _attack_anim.is_empty():
+	if _anim_player == null or _attack_anim.is_empty() or _is_dead:
+		return
+	if _play_timed(_attack_anim):
 		return
 	var anim: Animation = _anim_player.get_animation(_attack_anim)
 	var dur: float = minf(anim.length, 0.52) if anim != null else 0.35
@@ -93,7 +211,14 @@ func trigger_attack_anim() -> void:
 	_anim_player.play(_attack_anim, 0.08, 1.35)
 
 
-func trigger_cast_anim() -> void:
+## slot_index: yeteneğin sırası (1 Q, 2 W, 3 E, 4 R). Kahramanın o yeteneğe özel
+## animasyonu varsa o oynar, yoksa genel büyü animasyonu.
+func trigger_cast_anim(slot_index: int = -1) -> void:
+	if _is_dead:
+		return
+	var skill_clip: StringName = _skill_anims.get(slot_index, &"")
+	if not skill_clip.is_empty() and _play_timed(skill_clip):
+		return
 	var clip: StringName = _cast_anim if not _cast_anim.is_empty() else _attack_anim
 	if _anim_player == null or clip.is_empty():
 		return
@@ -105,7 +230,9 @@ func trigger_cast_anim() -> void:
 
 
 func trigger_roll_anim() -> void:
-	if _anim_player == null or _roll_anim.is_empty():
+	if _anim_player == null or _roll_anim.is_empty() or _is_dead:
+		return
+	if _play_timed(_roll_anim):
 		return
 	_action_lock_timer = 0.34
 	_current_anim = _roll_anim
@@ -156,7 +283,7 @@ func _process(delta: float) -> void:
 		_hit_flash = maxf(_hit_flash - delta * 8.5, 0.0)
 		_refresh_material_effects()
 
-	if _anim_player == null:
+	if _anim_player == null or _is_dead:
 		return
 
 	if _action_lock_timer > 0.0:
@@ -179,6 +306,68 @@ func _process(delta: float) -> void:
 	if not desired.is_empty() and desired != _current_anim:
 		_current_anim = desired
 		_anim_player.play(desired, 0.16, 1.0)
+	# Mixamo: koşu adımları hareket hızına uysun, ayaklar kaymasın.
+	if _run_reference_speed > 0.0:
+		_anim_player.speed_scale = clampf(speed / _run_reference_speed, 0.6, 1.8) if desired == _run_anim else 1.0
+
+
+## Klibi _clip_timing'deki aralık ve süreyle oynatır. Ayarı yoksa false döner.
+func _play_timed(clip: StringName) -> bool:
+	if _anim_player == null or not _clip_timing.has(clip) or not _anim_player.has_animation(clip):
+		return false
+	var timing: Vector3 = _clip_timing[clip]
+	var length: float = _anim_player.get_animation(clip).length
+	var duration: float = maxf(timing.z, 0.05)
+	_action_lock_timer = duration
+	_current_anim = clip
+	_anim_player.speed_scale = 1.0
+	_anim_player.play(clip, 0.08, maxf((timing.y - timing.x) * length / duration, 0.05))
+	_anim_player.seek(timing.x * length, true)
+	return true
+
+
+func _role_clip(library: AnimationLibrary, role: String) -> StringName:
+	return StringName(role) if not role.is_empty() and library.has_animation(StringName(role)) else &""
+
+
+## Mixamo .fbx dosyasındaki tek animasyonun kopyasını döndürür.
+static func _load_mixamo_clip(scene: PackedScene) -> Animation:
+	if scene == null:
+		return null
+	var holder: Node = scene.instantiate()
+	var result: Animation = null
+	for found: Node in holder.find_children("*", "AnimationPlayer", true, false):
+		var source := found as AnimationPlayer
+		var names: PackedStringArray = source.get_animation_list()
+		if not names.is_empty():
+			result = source.get_animation(names[0]).duplicate() as Animation
+			break
+	holder.free()
+	return result
+
+
+## Kök kemiğin baştan sona yatay kaymasını (X ve Z) siler, karakter yerinde kalır.
+## Silinen kaymanın uzunluğunu döndürür (iskelet biriminde).
+static func _remove_root_drift(anim: Animation) -> float:
+	for track: int in anim.get_track_count():
+		if anim.track_get_type(track) != Animation.TYPE_POSITION_3D:
+			continue
+		if StringName(anim.track_get_path(track).get_concatenated_subnames()) != MIXAMO_ROOT_BONE:
+			continue
+		var count: int = anim.track_get_key_count(track)
+		if count < 2:
+			return 0.0
+		var first: Vector3 = anim.track_get_key_value(track, 0)
+		var last: Vector3 = anim.track_get_key_value(track, count - 1)
+		var end_time: float = maxf(anim.track_get_key_time(track, count - 1), 0.0001)
+		for key: int in count:
+			var value: Vector3 = anim.track_get_key_value(track, key)
+			var t: float = anim.track_get_key_time(track, key) / end_time
+			value.x -= (last.x - first.x) * t
+			value.z -= (last.z - first.z) * t
+			anim.track_set_key_value(track, key, value)
+		return Vector2(last.x - first.x, last.z - first.z).length()
+	return 0.0
 
 
 func _refresh_material_effects() -> void:
