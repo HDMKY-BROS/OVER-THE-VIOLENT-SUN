@@ -813,7 +813,7 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	if abilities.execute_skill(slot_index, target_point, dmg_scale):
 		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
 		if _hero_rig != null:
-			_hero_rig.trigger_cast_anim()
+			_hero_rig.trigger_cast_anim(slot_index)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1091,6 +1091,8 @@ func _on_died() -> void:
 	remove_from_group("players")
 	set_physics_process(false)
 	set_process_unhandled_input(false)
+	if _hero_rig != null:
+		_hero_rig.trigger_death_anim()
 	died.emit()
 
 

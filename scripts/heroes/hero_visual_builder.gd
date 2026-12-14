@@ -1,12 +1,40 @@
 class_name HeroVisualBuilder
 extends RefCounted
-## 3 kahraman (Barok, Veyra, Solarion) için gerçek iskeletli ve animasyonlu
-## CC0 Quaternius RPG 3D modellerini yükler ve Diablo karanlık gotik atmosferine uyarlar.
+## 3 kahraman (Barok, Veyra, Solarion) için iskeletli ve animasyonlu 3D modelleri yükler
+## ve Diablo karanlık gotik atmosferine uyarlar. Barok ve Solarion kendi modelleriyle
+## (Meshy + Mixamo, koddan çizilen silahlar), Veyra CC0 Quaternius modeliyle görünür.
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 const WARRIOR_SCENE: PackedScene = preload("res://assets/models/characters/Warrior.gltf")
 const RANGER_SCENE: PackedScene = preload("res://assets/models/characters/Ranger.gltf")
 const WIZARD_SCENE: PackedScene = preload("res://assets/models/characters/Wizard.gltf")
+
+## Kendi modeli olan kahramanlar (Meshy + Mixamo). Klasörde <ad>.fbx ve anims/<rol>.fbx durur.
+## Sadece seçilince yüklenir. Kaynak ve lisans: klasördeki CREDITS.md.
+const BAROK_MODEL_DIR: String = "res://assets/heroes/barok/model/"
+const SOLARION_MODEL_DIR: String = "res://assets/heroes/solarion/model/"
+const MIXAMO_ROLES: PackedStringArray = [
+	"idle", "run", "attack", "evade", "death", "skill_q", "skill_w", "skill_e", "skill_r",
+]
+## Klibin oynayan kısmı ve süresi: Vector3(başlangıç oranı, bitiş oranı, süre sn).
+const BAROK_TIMING: Dictionary = {
+	"attack": Vector3(0.05, 0.7, 0.55),
+	"skill_q": Vector3(0.0, 0.7, 0.6),
+	"skill_w": Vector3(0.0, 1.0, 0.9),
+	"skill_e": Vector3(0.1, 0.75, 0.8),
+	"skill_r": Vector3(0.3, 0.85, 1.0),
+	"evade": Vector3(0.0, 0.75, 0.4),
+}
+const SOLARION_TIMING: Dictionary = {
+	"attack": Vector3(0.15, 0.6, 0.6),
+	"skill_q": Vector3(0.15, 0.6, 0.65),
+	"skill_w": Vector3(0.1, 0.6, 0.8),
+	"skill_e": Vector3(0.1, 0.5, 0.5),
+	"skill_r": Vector3(0.05, 0.6, 1.0),
+	"evade": Vector3(0.0, 0.8, 0.45),
+}
+## Silahın el kemiğine göre yeri: avucun ortası (metre).
+const HAND_GRIP_OFFSET: Vector3 = Vector3(0.0, 0.085, 0.025)
 
 
 static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: ArpgHeroData) -> StylizedRig:
@@ -25,15 +53,25 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 
 	match hero.id:
 		"barok":
-			rig.bind_glb_model(
-				WARRIOR_SCENE,
+			if rig.bind_mixamo_model(
+				load(BAROK_MODEL_DIR + "barok.fbx") as PackedScene,
 				2.15,
-				Color(0.86, 0.84, 0.82),
-				["Idle_Weapon", "Idle"],
-				["Run_Weapon", "Run", "Walk"],
-				["Sword_Attack", "Sword_Attack2", "Punch"],
-				["Sword_Attack2", "Sword_Attack"]
-			)
+				Color(0.95, 0.94, 0.92),
+				_load_mixamo_clips(BAROK_MODEL_DIR),
+				BAROK_TIMING
+			) != null:
+				rig.attach_to_bone(&"mixamorig_RightHand", SwordModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+				rig.attach_to_bone(&"mixamorig_LeftForeArm", ShieldModel.new(), Vector3(0.0, 180.0, -90.0), Vector3(0.0, 0.14, 0.0))
+			else:
+				rig.bind_glb_model(
+					WARRIOR_SCENE,
+					2.15,
+					Color(0.86, 0.84, 0.82),
+					["Idle_Weapon", "Idle"],
+					["Run_Weapon", "Run", "Walk"],
+					["Sword_Attack", "Sword_Attack2", "Punch"],
+					["Sword_Attack2", "Sword_Attack"]
+				)
 		"veyra":
 			rig.bind_glb_model(
 				RANGER_SCENE,
@@ -45,15 +83,24 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				["Bow_Draw", "Bow_Shoot"]
 			)
 		"solarion":
-			rig.bind_glb_model(
-				WIZARD_SCENE,
+			if rig.bind_mixamo_model(
+				load(SOLARION_MODEL_DIR + "solarion.fbx") as PackedScene,
 				2.08,
-				Color(1.0, 0.78, 0.68),
-				["Idle_Weapon", "Idle"],
-				["Run_Weapon", "Run", "Walk"],
-				["Staff_Attack", "Spell1"],
-				["Spell2", "Spell1"]
-			)
+				Color(1.0, 0.97, 0.95),
+				_load_mixamo_clips(SOLARION_MODEL_DIR),
+				SOLARION_TIMING
+			) != null:
+				rig.attach_to_bone(&"mixamorig_RightHand", StaffModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+			else:
+				rig.bind_glb_model(
+					WIZARD_SCENE,
+					2.08,
+					Color(1.0, 0.78, 0.68),
+					["Idle_Weapon", "Idle"],
+					["Run_Weapon", "Run", "Walk"],
+					["Staff_Attack", "Spell1"],
+					["Spell2", "Spell1"]
+				)
 			_add_solar_halo(rig)
 		_:
 			rig.bind_glb_model(
@@ -68,6 +115,16 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 
 	_add_shield_dome(rig)
 	return rig
+
+
+## Klasördeki anims/<rol>.fbx dosyalarını yükler (rol -> PackedScene). Olmayan dosya atlanır.
+static func _load_mixamo_clips(model_dir: String) -> Dictionary:
+	var clips: Dictionary = {}
+	for role: String in MIXAMO_ROLES:
+		var path: String = model_dir + "anims/" + role + ".fbx"
+		if ResourceLoader.exists(path):
+			clips[role] = load(path)
+	return clips
 
 
 static func _add_solar_halo(rig: StylizedRig) -> void:
