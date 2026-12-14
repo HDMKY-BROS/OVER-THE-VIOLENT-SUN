@@ -55,6 +55,14 @@ Bu durumda PR açıklamasındaki **Yanında düzeltilenler** bölümüne ne düz
 
 Yapay zeka böyle bir hata görürse önce sana sorar. Düzeltilip düzeltilmeyeceğine sen karar verirsin.
 
+## Çakışma kontrolü
+Bir işe başlamadan önce, koda dokunmadan:
+1. Hangi dosyaları değiştireceğini listele.
+2. `git fetch` yap. `main`'e henüz merge edilmemiş diğer dalların (`git branch -r`) hangi dosyaları değiştirdiğine bak: `git diff --name-only origin/main...origin/<dal>`.
+3. Açık PR'lara ve panoda "In progress" sütunundaki işlere de bak.
+
+Aynı dosyalardan birine dokunacaksan işe başlamadan dur. Hangi dosya, hangi dal, kimin işi olduğunu not et ve o kişiyle konuş. Yapay zeka bunu senin yerine kontrol eder ve çakışma bulursa seni uyarır. Sen "devam" demeden başlamaz.
+
 ## Godot'ya özel kurallar
 - **Aynı sahneyi aynı anda iki kişi düzenlemesin.** `.tscn` dosyalarında çakışma çözmek zordur. Bir sahne üzerinde çalışacaksan issue'da ya da sohbette "X sahnesindeyim" de.
 - Büyük sahneleri parçala: oyuncu, düşman, arayüz ayrı sahneler olsun ve ana sahneye eklensin.

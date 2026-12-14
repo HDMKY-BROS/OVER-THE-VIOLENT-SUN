@@ -30,6 +30,14 @@ Hata ancak şu şartların hepsi sağlanıyorsa aynı PR'da düzeltilebilir:
 
 Geliştirici onaylarsa düzelt ve PR açıklamasında "Yanında düzeltilenler" başlığı altına yaz. Şartlardan biri bile sağlanmıyorsa düzeltme, geliştiriciye ayrı bir issue açılmasını öner.
 
+## Çakışma kontrolü
+Bir işe başlamadan önce, koda dokunmadan:
+1. Hangi dosyaları değiştireceğini listele.
+2. `git fetch` yap. `main`'e henüz merge edilmemiş diğer dalların (`git branch -r`) hangi dosyaları değiştirdiğine bak: `git diff --name-only origin/main...origin/<dal>`.
+3. Açık PR'lara ve panoda "In progress" sütunundaki işlere de bak.
+
+Aynı dosyalardan birine dokunacaksan işe başlamadan dur ve kullanıcıyı uyar: hangi dosya, hangi dal, kimin işi. Kullanıcı "devam" demeden başlama.
+
 ## Klasör düzeni (hedef)
 ```
 scenes/      Godot sahneleri (.tscn), alt klasörler: player, enemies, levels, ui
