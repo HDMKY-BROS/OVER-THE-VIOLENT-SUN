@@ -1,18 +1,16 @@
 class_name Enemy
 extends CharacterBody3D
-## Greybox düşman (kırmızı kapsül, oyuncudan biraz kısa).
+## Horde düşmanı: yakın dövüş creep, hızlı yaratık, menzilli büyücü, golem veya arena bossu.
 ##
 ## En yakın oyuncuyu bulur ve NavigationAgent3D ile ona doğru yürür,
-## engellerin etrafından dolaşır. Oyuncu yer değiştirdikçe yolu belli
-## aralıklarla yeniden hesaplar. Düşmanlar NavigationAgent3D'nin kaçınma
-## (avoidance) özelliğiyle ve çarpışma kapsülleriyle birbirine girmez.
-## Oyuncu menzile girince durur ve otomatik saldırır (hasar, hız, menzil:
-## MeleeAttack düğümü, can: Health düğümü). Canı bitince yok olur.
+## engellerin etrafından dolaşır. Menzile girince yakın dövüş ya da menzilli
+## saldırı yapar. Boss düşmanlar belirli aralıklarla uyarı halkalı alan darbesi vurur.
 ##
-## Ağ notu: hareketin doğrusu sadece sunucuda hesaplanır (multiplayer.is_server()).
-## Tek oyunculu modda bu bilgisayar istemcisi olmayan bir host olduğu için
-## is_server() true döner ve her şey yerelde çalışır. İstemcilere konum
-## eşitlemesi çok oyunculu iş gelince ayrı olarak eklenecek.
+## Ağ notu: hareket, durum etkileri ve hasar yalnızca sunucuda hesaplanır
+## (multiplayer.is_server()).
+
+signal killed(enemy: Enemy, gold_reward: int, xp_reward: int)
+signal boss_summon_requested(origin: Vector3)
 
 ## Düşmanın yürüme hızı.
 @export_range(0.5, 20.0, 0.1, "suffix:m/s") var move_speed: float = 3.5
@@ -21,50 +19,235 @@ extends CharacterBody3D
 @export_range(1.0, 30.0, 0.5) var turn_speed: float = 10.0
 
 ## Hedef oyuncunun yeri ve en yakın oyuncu bu aralıkla yeniden belirlenir.
-## Küçüldükçe düşman daha çabuk tepki verir ama daha çok işlem yapar.
 @export_range(0.05, 2.0, 0.05, "suffix:s") var repath_interval: float = 0.2
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _attack: MeleeAttack = $MeleeAttack
+@onready var _mesh: MeshInstance3D = $MeshInstance3D
+@onready var _health_bar: HealthBar = get_node_or_null("HealthBar") as HealthBar
 @onready var health: Health = $Health
 
+var status: StatusEffectComponent
+var archetype_id: String = "melee"
+var display_name: String = "Kül Sürüngeni"
+var is_ranged: bool = false
+var is_boss: bool = false
+var is_miniboss: bool = false
+var is_elite: bool = false
+var elite_affix: String = ""
+var zone_tag: String = ""
+var aggro_range: float = 0.0
+var gold_reward: int = 12
+var xp_reward: int = 20
+
+var _base_color: Color = Color(0.9, 0.15, 0.15)
+var _accent_color: Color = Color(1.0, 0.45, 0.2)
+var _rig: StylizedRig
 var _target: Player
 var _repath_timer: float = 0.0
+var _ranged_cooldown: float = 0.0
+var _boss_slam_timer: float = 4.2
+var _boss_phase2: bool = false
+var _is_awake: bool = true
+var _pending_archetype: EnemyArchetype = null
 
 
 func _ready() -> void:
+	add_to_group("enemies")
+	_ensure_status_component()
+
 	# Başta hedef düşmanın kendi yeri olsun, yoksa (0,0,0)'a yürümeye kalkar.
 	_nav_agent.target_position = global_position
 	_nav_agent.velocity_computed.connect(_on_velocity_computed)
 	health.died.connect(_on_died)
+	health.damaged.connect(_on_damaged)
+
+	if _pending_archetype != null:
+		_apply_archetype_internal(_pending_archetype)
+		_pending_archetype = null
+	else:
+		_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, EnemyArchetype.create("melee", 1))
+
+	_is_awake = (aggro_range <= 0.0)
+	if is_elite:
+		_assign_elite_affix()
+		_add_elite_aura()
 
 
-## Sunucuda çalışır: hedefi günceller ve istenen hızı kaçınma sistemine verir.
+## Düşmanı uyandırır ve yakınındaki sürüyü de harekete geçirir.
+func wake_up() -> void:
+	if _is_awake:
+		return
+	_is_awake = true
+	_repath_timer = 0.0
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var other := node as Enemy
+		if other != null and other != self and not other._is_awake and is_instance_valid(other):
+			if global_position.distance_to(other.global_position) <= 8.5:
+				other._is_awake = true
+				other._repath_timer = 0.0
+
+
+## Düşmanı verilen arketipe göre yapılandırır (spawn öncesi veya sonrası çağrılabilir).
+func configure_archetype(archetype: EnemyArchetype) -> void:
+	if not is_node_ready():
+		_pending_archetype = archetype
+		return
+	_apply_archetype_internal(archetype)
+
+
+func _apply_archetype_internal(a: EnemyArchetype) -> void:
+	archetype_id = a.id
+	display_name = a.display_name
+	move_speed = a.move_speed
+	is_ranged = a.is_ranged
+	is_boss = a.is_boss
+	is_miniboss = a.is_miniboss
+	gold_reward = a.gold_reward
+	xp_reward = a.xp_reward
+	_base_color = a.base_color
+	_accent_color = a.accent_color
+
+	scale = Vector3.ONE * a.body_scale
+	_attack.damage = a.damage
+	_attack.attack_speed = a.attack_speed
+	_attack.attack_range = a.attack_range
+	health.configure(a.max_health, a.armor, false)
+
+	_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, a)
+	if is_elite and _rig != null:
+		_rig.scale = Vector3.ONE * 1.18
+
+	if _health_bar != null:
+		match archetype_id:
+			"boss":
+				_health_bar.height = 5.8
+				_health_bar.size = Vector2(118.0, 12.0)
+				_health_bar.fill_color = Color(1.0, 0.36, 0.12)
+			"sun_god_boss":
+				_health_bar.height = 6.6
+				_health_bar.size = Vector2(132.0, 13.0)
+				_health_bar.fill_color = Color(1.0, 0.74, 0.16)
+			"forest_boss":
+				_health_bar.height = 5.1
+				_health_bar.size = Vector2(118.0, 12.0)
+				_health_bar.fill_color = Color(0.24, 0.96, 0.70)
+			"miniboss", "miniboss_witch", "miniboss_flame":
+				_health_bar.height = 4.0
+				_health_bar.size = Vector2(96.0, 10.0)
+				_health_bar.fill_color = Color(0.76, 0.30, 1.0) if archetype_id == "miniboss_witch" else (Color(1.0, 0.56, 0.14) if archetype_id == "miniboss_flame" else Color(0.95, 0.22, 0.38))
+			"golem":
+				_health_bar.height = 3.35
+				_health_bar.size = Vector2(78.0, 9.0)
+			"runner", "spider":
+				_health_bar.height = 1.65
+			_:
+				_health_bar.height = 2.35
+
+
+## Sunucuda çalışır: hedefi günceller, durum etkilerini ve saldırıları yürütür.
 func _physics_process(delta: float) -> void:
+	_update_visual_tint()
+
 	if not multiplayer.is_server():
+		return
+
+	if _ranged_cooldown > 0.0:
+		_ranged_cooldown -= delta
+
+	# Geri itme (knockback) varsa uygula.
+	var kb: Vector3 = status.get_knockback_velocity()
+	if kb.length_squared() > 0.05:
+		velocity = kb
+		move_and_slide()
+		return
+
+	# Donmuş veya sersemlemişse hareket ve saldırı durur.
+	if status.is_immobilized():
+		velocity = Vector3.ZERO
+		if _nav_agent.avoidance_enabled:
+			_nav_agent.velocity = Vector3.ZERO
 		return
 
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
 		_repath_timer = repath_interval
-		_target = _find_nearest_player()
-		if _target != null:
+		var candidate: Player = _find_nearest_player()
+		if not _is_awake:
+			if candidate != null and global_position.distance_to(candidate.global_position) <= aggro_range:
+				wake_up()
+				_target = candidate
+		else:
+			_target = candidate
+		if _is_awake and _target != null:
 			_nav_agent.target_position = _target.global_position
+
+	if not _is_awake:
+		velocity = Vector3.ZERO
+		if _nav_agent.avoidance_enabled:
+			_nav_agent.velocity = Vector3.ZERO
+		return
 
 	# Oyuncu öldüyse ya da silindiyse hedefi bırak.
 	if _target != null and (not is_instance_valid(_target) or _target.health.is_dead()):
 		_target = null
 
+	# Boss özel yeteneği: 1. faz tek darbe, %50 can altında 2. faz (çağırma + çoklu alan darbesi!)
+	if is_boss and _is_awake:
+		if not _boss_phase2 and health.current_health <= int(health.max_health * 0.5):
+			_boss_phase2 = true
+			var p2_col: Color = Color(0.24, 0.98, 0.72) if archetype_id == "forest_boss" else (Color(1.0, 0.76, 0.18) if archetype_id == "sun_god_boss" else Color(1.0, 0.25, 0.10))
+			var p2_txt: String = "ORMANIN GAZABI!" if archetype_id == "forest_boss" else ("TUTULMA ATEŞİ!" if archetype_id == "sun_god_boss" else "GÜNEŞ SİZİ YAKACAK!")
+			VfxHelper.spawn_ring(get_parent(), global_position, 8.0, p2_col, 0.65)
+			VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.8, p2_txt, p2_col, true)
+			boss_summon_requested.emit(global_position)
+		if _target != null:
+			_boss_slam_timer -= delta
+			if _boss_slam_timer <= 0.0 and global_position.distance_to(_target.global_position) <= 13.0:
+				_boss_slam_timer = 3.8 if _boss_phase2 else 5.2
+				_spawn_boss_slam(_target.global_position)
+				if _boss_phase2:
+					_spawn_boss_slam(_target.global_position + Vector3(3.8, 0.0, 2.2))
+					_spawn_boss_slam(_target.global_position + Vector3(-3.8, 0.0, -2.2))
+
+	# Ara Boss (Vaelor / Vespera) özel yeteneği: alan darbesi + %50 altında öfke fazı!
+	if is_miniboss and _is_awake:
+		if not _boss_phase2 and health.current_health <= int(health.max_health * 0.5):
+			_boss_phase2 = true
+			var mb_col: Color = Color(0.76, 0.30, 1.0) if archetype_id == "miniboss_witch" else (Color(1.0, 0.56, 0.14) if archetype_id == "miniboss_flame" else Color(0.92, 0.18, 0.34))
+			var mb_txt: String = "SİSİN LANETİ!" if archetype_id == "miniboss_witch" else ("KÖZ FIRTINASI!" if archetype_id == "miniboss_flame" else "KARANLIK YEMİN!")
+			VfxHelper.spawn_ring(get_parent(), global_position, 6.5, mb_col, 0.6)
+			VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.6, mb_txt, mb_col, true)
+		if _target != null:
+			_boss_slam_timer -= delta
+			if _boss_slam_timer <= 0.0 and global_position.distance_to(_target.global_position) <= 11.5:
+				_boss_slam_timer = 3.4 if _boss_phase2 else 4.6
+				_spawn_miniboss_slam(_target.global_position)
+				if _boss_phase2:
+					var offset_dir: Vector3 = (_target.global_position - global_position).normalized()
+					_spawn_miniboss_slam(_target.global_position + offset_dir * 3.0)
+
 	var desired_velocity: Vector3 = Vector3.ZERO
 	if _target != null and _attack.is_in_range(self, _target):
-		# Menzilde: dur, oyuncuya dön ve saldır.
 		_face(_target.global_position - global_position, delta)
-		_attack.try_attack(_target.health)
+		if is_ranged:
+			_try_ranged_attack(_target)
+		else:
+			if _attack.try_attack(_target.health):
+				if _rig != null:
+					_rig.trigger_attack_anim()
+				if is_elite and elite_affix == "vampiric":
+					var leech: int = maxi(roundi(float(_attack.damage) * 0.40), 5)
+					health.heal(leech)
+					VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, "+%d CAN EMME" % leech, Color(0.95, 0.22, 0.36))
+				elif is_elite and elite_affix == "frost":
+					VfxHelper.spawn_floating_text(get_parent(), _target.global_position + Vector3.UP * 0.4, "BUZLU DARBE!", Color(0.45, 0.88, 1.0))
 	elif _target != null and not _nav_agent.is_navigation_finished():
 		var direction: Vector3 = _nav_agent.get_next_path_position() - global_position
 		direction.y = 0.0
 		if direction.length_squared() > 0.0001:
-			desired_velocity = direction.normalized() * move_speed
+			var current_speed: float = move_speed * status.get_speed_multiplier()
+			desired_velocity = direction.normalized() * current_speed
 
 	# Kaçınma açıksa güvenli hız velocity_computed sinyaliyle gelir.
 	if _nav_agent.avoidance_enabled:
@@ -73,9 +256,78 @@ func _physics_process(delta: float) -> void:
 		_on_velocity_computed(desired_velocity)
 
 
+## Sunucuda çalışır: menzilli büyücü creep mermisi fırlatır.
+func _try_ranged_attack(target_player: Player) -> void:
+	if _ranged_cooldown > 0.0 or target_player == null or target_player.health.is_dead():
+		return
+	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
+	if _rig != null:
+		_rig.trigger_attack_anim()
+	var proj := SpellProjectile.new()
+	proj.speed = 15.0
+	proj.max_range = _attack.attack_range + 4.0
+	proj.hit_radius = 0.75
+	proj.damage = _attack.damage
+	proj.target_group = "players"
+	proj.homing_target = target_player
+	proj.color = _accent_color
+	proj.projectile_scale = 0.85
+	var dir: Vector3 = target_player.global_position - global_position
+	dir.y = 0.0
+	proj.direction = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	get_parent().add_child(proj)
+	proj.global_position = global_position + Vector3.UP * 1.1
+
+
+## Sunucuda çalışır: boss için 1.0 sn uyarı halkalı kaçınılabilir alan darbesi oluşturur.
+func _spawn_boss_slam(target_pos: Vector3) -> void:
+	if _rig != null:
+		_rig.trigger_cast_anim()
+	var zone := AoeZone.new()
+	zone.radius = 4.2
+	zone.delay_before_hit = 1.05
+	zone.burst_damage = roundi(float(_attack.damage) * 1.8)
+	zone.ignore_armor = false
+	zone.target_group = "players"
+	var is_forest: bool = (archetype_id == "forest_boss")
+	var is_sungod: bool = (archetype_id == "sun_god_boss")
+	zone.color = Color(0.20, 0.96, 0.65) if is_forest else (Color(1.0, 0.68, 0.12) if is_sungod else Color(1.0, 0.22, 0.12))
+	zone.is_skill = false
+	zone.spawn_pillar_on_burst = true
+	get_parent().add_child(zone)
+	zone.global_position = Vector3(target_pos.x, 0.0, target_pos.z)
+	var b_txt: String = "ZEHİRLİ KÖK DARBESİ!" if is_forest else ("GÜNEŞ PATLAMASI!" if is_sungod else "GÜNEŞ DARBESİ!")
+	var b_col: Color = Color(0.32, 0.98, 0.70) if is_forest else (Color(1.0, 0.80, 0.22) if is_sungod else Color(1.0, 0.55, 0.15))
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.5, b_txt, b_col, true)
+
+
+## Sunucuda çalışır: ara boss (Vaelor / Vespera / Ignis) için alan darbesi oluşturur.
+func _spawn_miniboss_slam(target_pos: Vector3) -> void:
+	if _rig != null:
+		_rig.trigger_cast_anim()
+	var is_witch: bool = (archetype_id == "miniboss_witch")
+	var is_flame: bool = (archetype_id == "miniboss_flame")
+	var zone := AoeZone.new()
+	zone.radius = 3.5 if is_flame else 3.4
+	zone.delay_before_hit = 0.95
+	zone.burst_damage = roundi(float(_attack.damage) * 1.65)
+	zone.ignore_armor = false
+	zone.target_group = "players"
+	zone.color = Color(0.76, 0.26, 1.0) if is_witch else (Color(1.0, 0.52, 0.12) if is_flame else Color(0.92, 0.16, 0.34))
+	zone.is_skill = false
+	zone.spawn_pillar_on_burst = true
+	get_parent().add_child(zone)
+	zone.global_position = Vector3(target_pos.x, 0.0, target_pos.z)
+	var m_txt: String = "SİS PATLAMASI!" if is_witch else ("ALEV HALKASI!" if is_flame else "KARA YARIK!")
+	var m_col: Color = Color(0.82, 0.42, 1.0) if is_witch else (Color(1.0, 0.68, 0.18) if is_flame else Color(0.98, 0.30, 0.45))
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.4, m_txt, m_col, true)
+
+
 ## Sunucuda çalışır: kaçınmadan gelen güvenli hızla düşmanı yürütür.
 func _on_velocity_computed(safe_velocity: Vector3) -> void:
 	if not multiplayer.is_server():
+		return
+	if status != null and (status.is_immobilized() or status.get_knockback_velocity().length_squared() > 0.05):
 		return
 
 	safe_velocity.y = 0.0
@@ -97,10 +349,129 @@ func _face(direction: Vector3, delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, target_yaw, turn_weight)
 
 
-## Sunucuda çalışır: canı biten düşman sahneden silinir.
-## Co-op gelince silinmenin istemcilere iletilmesi ayrı iş olarak eklenecek.
+## Sunucuda çalışır: canı biten düşman ödül sinyali yayar ve sahneden silinir.
 func _on_died() -> void:
+	remove_from_group("enemies")
+	# Diablo IV [ATEŞLİ] Elit özelliği: ölünce 1.1 sn gecikmeli lav patlaması bırakır!
+	if is_elite and elite_affix == "molten" and get_parent() != null:
+		var blast := AoeZone.new()
+		blast.radius = 3.4
+		blast.delay_before_hit = 1.15
+		blast.burst_damage = roundi(float(_attack.damage) * 2.0)
+		blast.target_group = "players"
+		blast.color = Color(1.0, 0.36, 0.10)
+		blast.is_skill = false
+		blast.spawn_pillar_on_burst = true
+		get_parent().add_child(blast)
+		blast.global_position = Vector3(global_position.x, 0.0, global_position.z)
+		VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.1, "ATEŞLİ PATLAMA!", Color(1.0, 0.46, 0.14), true)
+	if is_boss or is_miniboss:
+		TopDownCamera.shake_active(0.55 if is_boss else 0.38)
+	var burst_r: float = 2.8 if is_boss else (2.1 if is_miniboss else 0.9)
+	var burst_d: float = 0.45 if (is_boss or is_miniboss) else 0.3
+	VfxHelper.spawn_burst(get_parent(), global_position, burst_r, _accent_color, burst_d)
+	killed.emit(self, gold_reward, xp_reward)
 	queue_free()
+
+
+func _on_damaged(amount: int, is_critical: bool) -> void:
+	wake_up()
+	AudioManager.play_sfx("melee_hit", -9.0)
+	if _rig != null:
+		_rig.trigger_hit_flash()
+	var color: Color = Color(1.0, 0.85, 0.25) if is_critical else Color(1.0, 0.96, 0.9)
+	var text: String = "-%d!" % amount if is_critical else "-%d" % amount
+	VfxHelper.spawn_floating_text(get_parent(), global_position, text, color, is_critical)
+
+
+func _assign_elite_affix() -> void:
+	if not elite_affix.is_empty():
+		return
+	var pool: Array[String] = ["molten", "frost", "vampiric", "hasted"]
+	elite_affix = pool[randi() % pool.size()]
+	if elite_affix == "hasted":
+		move_speed *= 1.32
+		_attack.attack_speed *= 1.32
+
+
+func _get_affix_label() -> String:
+	match elite_affix:
+		"molten":
+			return "ATEŞLİ"
+		"frost":
+			return "BUZLU"
+		"vampiric":
+			return "VAMPİRİK"
+		"hasted":
+			return "HIZLI"
+		_:
+			return "ELİT"
+
+
+func _get_affix_color() -> Color:
+	match elite_affix:
+		"molten":
+			return Color(1.0, 0.45, 0.12)
+		"frost":
+			return Color(0.42, 0.88, 1.0)
+		"vampiric":
+			return Color(0.96, 0.18, 0.36)
+		"hasted":
+			return Color(1.0, 0.86, 0.24)
+		_:
+			return Color(1.0, 0.72, 0.18)
+
+
+func _add_elite_aura() -> void:
+	var aff_col: Color = _get_affix_color()
+	var aura := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.82
+	torus.outer_radius = 0.98
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(aff_col.r, aff_col.g, aff_col.b, 0.88)
+	torus.material = mat
+	aura.mesh = torus
+	aura.position = Vector3(0.0, 0.08, 0.0)
+	aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(aura)
+
+	var elite_lbl := Label3D.new()
+	elite_lbl.text = "★ [%s] %s ★" % [_get_affix_label(), display_name]
+	elite_lbl.modulate = aff_col
+	elite_lbl.outline_modulate = Color(0.04, 0.02, 0.05, 0.95)
+	elite_lbl.outline_size = 9
+	elite_lbl.font_size = 28
+	elite_lbl.pixel_size = 0.0085
+	elite_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	elite_lbl.no_depth_test = true
+	elite_lbl.position = Vector3(0.0, 2.55, 0.0)
+	add_child(elite_lbl)
+
+
+## Sunucuda çalışır: donmuş düşman parçalanınca çevredeki düşmanlara buz patlaması vurur.
+func _on_shattered(origin: Vector3, radius: float, shatter_damage: int) -> void:
+	if not multiplayer.is_server():
+		return
+	AudioManager.play_sfx("stagger_shatter", -5.0)
+	VfxHelper.spawn_burst(get_parent(), origin, radius, Color(0.5, 0.92, 1.0), 0.35)
+	VfxHelper.spawn_ring(get_parent(), origin, radius, Color(0.65, 0.96, 1.0), 0.45)
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var other := node as Enemy
+		if other == null or other == self or not is_instance_valid(other) or other.health.is_dead():
+			continue
+		var offset: Vector3 = other.global_position - origin
+		offset.y = 0.0
+		if offset.length() <= radius:
+			other.health.take_damage(shatter_damage, true, true)
+			if other.status != null:
+				other.status.apply_chill(1)
+
+
+func _on_status_popup(text: String, color: Color) -> void:
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, text, color, true)
 
 
 ## Sunucuda çalışır: "players" grubundaki en yakın oyuncuyu döndürür, yoksa null.
@@ -109,10 +480,26 @@ func _find_nearest_player() -> Player:
 	var nearest_distance: float = INF
 	for node: Node in get_tree().get_nodes_in_group("players"):
 		var player := node as Player
-		if player == null:
+		if player == null or player.health.is_dead():
 			continue
 		var distance: float = global_position.distance_squared_to(player.global_position)
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest = player
 	return nearest
+
+
+func _ensure_status_component() -> void:
+	status = get_node_or_null("StatusEffects") as StatusEffectComponent
+	if status == null:
+		status = StatusEffectComponent.new()
+		status.name = "StatusEffects"
+		add_child(status)
+	status.shattered.connect(_on_shattered)
+	status.status_popup.connect(_on_status_popup)
+
+
+func _update_visual_tint() -> void:
+	if _rig == null or status == null:
+		return
+	_rig.set_status_tint(status.get_visual_tint())

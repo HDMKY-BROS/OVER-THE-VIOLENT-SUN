@@ -1,15 +1,19 @@
 class_name TopDownCamera
 extends Node3D
-## Yukarıdan eğik bakan ve bir hedefi yumuşakça takip eden kamera.
+## Yukarıdan eğik bakan Dota 2 tarzı serbest MOBA kamera.
 ##
-## Bu düğüm hedefin konumuna kayar, alt düğümündeki Camera3D ise
-## belirlenen açı ve mesafede geride ve yukarıda durur.
+## - Kenar kaydırma: fare ekran kenarına (scroll_edge_margin px) gelince kamera o yöne akar.
+## - Orta tuşla sürükleme: orta tuş basılıyken harita fareyle 1:1 sürüklenir.
+## - Kahramana odaklanma: Space veya F1 ile kamera yumuşakça hedefe döner;
+##   tuş basılı tutulduğu sürece hedefi takip eder.
+## - Zoom ve sınırlar: fare tekerleğiyle sınırlı zoom yapılır, kamera harita
+##   sınırlarının dışına çıkmaz ve menü açıkken kaymaz.
 ##
 ## Ağ notu: kamera sadece görüntüdür, oyunun doğrusunu etkilemez.
 ## Her bilgisayar (host, istemci veya tek oyunculu) kendi kamerasını
 ## yerelde çalıştırır. Bu yüzden multiplayer.is_server() kontrolü yoktur.
 
-## Takip edilecek düğüm. Boşsa kamera olduğu yerde durur.
+## Odaklanılacak / takip edilecek düğüm (ör. oyuncu kahramanı). Boşsa sadece serbest gezinir.
 @export var target: Node3D
 
 ## Kameranın yere bakış açısı. 90 tam tepeden bakar.
@@ -27,30 +31,151 @@ extends Node3D
 ## Tekerleğin her tıkında mesafe ne kadar değişir.
 @export_range(0.1, 10.0, 0.1, "suffix:m") var zoom_step: float = 2.0
 
-## Hedefi takip hızı. Büyüdükçe kamera hedefe daha çabuk yetişir.
-@export_range(0.1, 30.0, 0.1) var follow_speed: float = 5.0
+## Space / F1 ile hedefe dönüş ve takip hızı. Büyüdükçe daha çabuk yetişir.
+@export_range(0.1, 30.0, 0.1) var follow_speed: float = 8.0
 
 ## Yakınlaştırma hızı. Büyüdükçe mesafe değişimi daha çabuk biter.
 @export_range(0.1, 30.0, 0.1) var zoom_speed: float = 8.0
 
+@export_group("Kenar Kaydırma")
+## Fare ekran kenarına yaklaşınca kameranın kayması açık mı.
+@export var edge_scroll_enabled: bool = true
+
+## Kenar kaydırmanın devreye gireceği ekran kenarı kalınlığı.
+@export_range(1.0, 100.0, 1.0, "suffix:px") var scroll_edge_margin: float = 20.0
+
+## Kenar kaydırma hızı.
+@export_range(1.0, 60.0, 0.5, "suffix:m/s") var edge_scroll_speed: float = 18.0
+
+@export_group("Sürükleme")
+## Orta tuşla sürükleme hassasiyeti. 1.0 = zemin imlecin altında birebir kayar.
+@export_range(0.1, 5.0, 0.1) var drag_sensitivity: float = 1.0
+
+@export_group("Harita Sınırları")
+## Kamera odak noktasını harita sınırları içinde tutar.
+@export var use_map_bounds: bool = true
+
+## Haritanın sol-üst (minimum X, Z) sınırı.
+@export var map_bounds_min: Vector2 = Vector2(-20.0, -20.0)
+
+## Haritanın sağ-alt (maksimum X, Z) sınırı.
+@export var map_bounds_max: Vector2 = Vector2(20.0, 20.0)
+
+## Tek tık odaklanma bu mesafeye inince tamamlanır ve kamera yeniden serbest kalır.
+const FOCUS_ARRIVE_EPSILON: float = 0.05
+## Basılı tutarak takip ederken tuş bırakıldığında hedefe bu kadar yakınsa takip hemen durur.
+const FOCUS_RELEASE_STOP_DISTANCE: float = 0.5
+
 @onready var _camera: Camera3D = $Camera3D
+
+static var active_camera: TopDownCamera = null
 
 var _target_distance: float = 0.0
 var _current_distance: float = 0.0
+var _is_dragging: bool = false
+var _drag_last_mouse_pos: Vector2 = Vector2.ZERO
+var _returning_to_target: bool = false
+var _window_focused: bool = true
+var _mouse_inside_window: bool = true
+var diablo_follow_mode: bool = false
+var _shake_trauma: float = 0.0
+var _shake_time: float = 0.0
 
 
-func _ready() -> void:
-	_target_distance = _clamp_distance(distance)
-	_current_distance = _target_distance
-	# İlk karede kamera hedefin üstünden başlasın, uzaktan kaymasın.
-	if target != null:
-		global_position = target.global_position
+static func shake_active(amount: float) -> void:
+	if active_camera != null and is_instance_valid(active_camera):
+		active_camera.add_trauma(amount)
+
+
+func add_trauma(amount: float) -> void:
+	_shake_trauma = clampf(_shake_trauma + amount, 0.0, 1.0)
+
+
+## Diablo tarzı kahramanı yumuşakça takip eden yakın izometrik kamera modunu açar.
+func enable_diablo_follow_mode(bounds_min: Vector2, bounds_max: Vector2) -> void:
+	diablo_follow_mode = true
+	edge_scroll_enabled = false
+	pitch_degrees = 53.0
+	distance = 17.5
+	min_distance = 11.5
+	max_distance = 25.0
+	follow_speed = 7.5
+	_target_distance = distance
+	_current_distance = distance
+	use_map_bounds = true
+	map_bounds_min = bounds_min
+	map_bounds_max = bounds_max
 	_update_camera_offset()
 
 
+func _ready() -> void:
+	active_camera = self
+	_target_distance = _clamp_distance(distance)
+	_current_distance = _target_distance
+	if DisplayServer.get_name() != "headless":
+		_window_focused = DisplayServer.window_is_focused()
+	# İlk karede kamera hedefin üstünden başlasın, uzaktan kaymasın.
+	if target != null:
+		global_position = _clamp_world_to_bounds(target.global_position)
+	else:
+		global_position = _clamp_world_to_bounds(global_position)
+	_update_camera_offset()
+
+
+func _exit_tree() -> void:
+	if active_camera == self:
+		active_camera = null
+	_end_drag()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_window_focused = true
+		NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_window_focused = false
+			_end_drag()
+		NOTIFICATION_WM_MOUSE_ENTER:
+			_mouse_inside_window = true
+		NOTIFICATION_WM_MOUSE_EXIT:
+			_mouse_inside_window = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_menu_open():
+		return
+
+	if event.is_action_pressed("camera_focus_hero"):
+		_end_drag()
+		_returning_to_target = true
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_released("camera_focus_hero"):
+		if _distance_to_clamped_target() <= FOCUS_RELEASE_STOP_DISTANCE:
+			_returning_to_target = false
+		get_viewport().set_input_as_handled()
+		return
+
+	var motion_event := event as InputEventMouseMotion
+	if motion_event != null and _is_dragging:
+		_handle_drag_motion(motion_event.position)
+		get_viewport().set_input_as_handled()
+		return
+
 	var mouse_event := event as InputEventMouseButton
-	if mouse_event == null or not mouse_event.pressed:
+	if mouse_event == null:
+		return
+
+	if mouse_event.button_index == MOUSE_BUTTON_MIDDLE:
+		if mouse_event.pressed:
+			_begin_drag(mouse_event.position)
+		else:
+			_end_drag()
+		get_viewport().set_input_as_handled()
+		return
+
+	if not mouse_event.pressed:
 		return
 
 	if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -65,24 +190,179 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	# 1 - exp(-hız * delta): kare hızından bağımsız yumuşak geçiş.
-	if target != null:
+	if _is_menu_open():
+		_end_drag()
+		return
+
+	if _is_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		_end_drag()
+
+	var holding_focus: bool = Input.is_action_pressed("camera_focus_hero") or diablo_follow_mode
+	if holding_focus and not diablo_follow_mode:
+		_end_drag()
+		_returning_to_target = true
+
+	var edge_direction: Vector3 = Vector3.ZERO
+	if not holding_focus and not _is_dragging:
+		edge_direction = _get_edge_scroll_direction()
+		if edge_direction != Vector3.ZERO:
+			_returning_to_target = false
+
+	if (holding_focus or _returning_to_target) and is_instance_valid(target) and not _is_dragging:
+		var goal: Vector3 = _clamp_world_to_bounds(target.global_position)
 		var follow_weight: float = 1.0 - exp(-follow_speed * delta)
-		global_position = global_position.lerp(target.global_position, follow_weight)
+		global_position = global_position.lerp(goal, follow_weight)
+		if not holding_focus and _horizontal_distance(global_position, goal) <= FOCUS_ARRIVE_EPSILON:
+			global_position = goal
+			_returning_to_target = false
+	elif edge_direction != Vector3.ZERO:
+		global_position += edge_direction * edge_scroll_speed * delta
+	elif not diablo_follow_mode:
+		_returning_to_target = false
+
+	global_position = _clamp_world_to_bounds(global_position)
 
 	# Sınırlar oyun sırasında Inspector'dan değişirse de uyulsun.
 	_target_distance = _clamp_distance(_target_distance)
 	var zoom_weight: float = 1.0 - exp(-zoom_speed * delta)
 	_current_distance = lerpf(_current_distance, _target_distance, zoom_weight)
+	if _shake_trauma > 0.0:
+		_shake_trauma = maxf(_shake_trauma - delta * 2.5, 0.0)
+		_shake_time += delta * 46.0
 	_update_camera_offset()
 
 
-## Camera3D'yi açı ve mesafeye göre hedefin arkasına ve üstüne yerleştirir.
+## Orta tuş basılınca zemin sürükleme modunu başlatır.
+func _begin_drag(mouse_position: Vector2) -> void:
+	_is_dragging = true
+	_returning_to_target = false
+	_drag_last_mouse_pos = mouse_position
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+
+
+## Sürükleme modunu kapatır ve imleci normale döndürür.
+func _end_drag() -> void:
+	if not _is_dragging:
+		return
+	_is_dragging = false
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+## Fare hareketine göre kamerayı zemin düzleminde birebir sürükler.
+func _handle_drag_motion(mouse_position: Vector2) -> void:
+	var prev_hit: Variant = _screen_to_ground(_drag_last_mouse_pos)
+	var curr_hit: Variant = _screen_to_ground(mouse_position)
+	_drag_last_mouse_pos = mouse_position
+	if prev_hit == null or curr_hit == null:
+		return
+
+	var delta_world: Vector3 = (prev_hit as Vector3) - (curr_hit as Vector3)
+	delta_world.y = 0.0
+	global_position = _clamp_world_to_bounds(global_position + delta_world * drag_sensitivity)
+
+
+## Fare ekran kenarlarındaysa kameranın kayacağı yatay birim yönü döndürür.
+func _get_edge_scroll_direction() -> Vector3:
+	if not edge_scroll_enabled or not _window_focused or not _mouse_inside_window:
+		return Vector3.ZERO
+
+	var viewport: Viewport = get_viewport()
+	if viewport == null:
+		return Vector3.ZERO
+
+	var view_size: Vector2 = viewport.get_visible_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		return Vector3.ZERO
+
+	var mouse_pos: Vector2 = viewport.get_mouse_position()
+	if mouse_pos.x < 0.0 or mouse_pos.y < 0.0 or mouse_pos.x > view_size.x or mouse_pos.y > view_size.y:
+		return Vector3.ZERO
+
+	var direction: Vector3 = Vector3.ZERO
+	if mouse_pos.x <= scroll_edge_margin:
+		direction.x -= 1.0
+	elif mouse_pos.x >= view_size.x - scroll_edge_margin:
+		direction.x += 1.0
+
+	if mouse_pos.y <= scroll_edge_margin:
+		direction.z -= 1.0
+	elif mouse_pos.y >= view_size.y - scroll_edge_margin:
+		direction.z += 1.0
+
+	return direction.normalized() if direction != Vector3.ZERO else Vector3.ZERO
+
+
+## Ekran noktasından zemin yatay düzlemine (y = global_position.y) ışın kesişimi bulur.
+func _screen_to_ground(screen_position: Vector2) -> Variant:
+	if _camera == null:
+		return null
+	var ray_origin: Vector3 = _camera.project_ray_origin(screen_position)
+	var ray_dir: Vector3 = _camera.project_ray_normal(screen_position)
+	var ground_plane := Plane(Vector3.UP, global_position.y)
+	return ground_plane.intersects_ray(ray_origin, ray_dir)
+
+
+## Ana menü, duraklatma ya da ölüm ekranı açıkken kameranın kaymasını engeller.
+func _is_menu_open() -> bool:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return true
+	if tree.paused:
+		return true
+
+	var main_menu := tree.current_scene as MainMenu
+	if main_menu != null:
+		var menu_layer := main_menu.get_node_or_null("MenuLayer") as CanvasLayer
+		if menu_layer != null and menu_layer.visible:
+			return true
+
+	for node: Node in tree.get_nodes_in_group("menus"):
+		var canvas := node as CanvasLayer
+		if canvas != null and canvas.visible:
+			return true
+		var control := node as Control
+		if control != null and control.visible:
+			return true
+
+	return false
+
+
+## Camera3D'yi açı ve mesafeye göre hedefin arkasına ve üstüne yerleştirir (sarsıntı dahil).
 func _update_camera_offset() -> void:
 	var pitch: float = deg_to_rad(pitch_degrees)
-	_camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * _current_distance
+	var base_pos: Vector3 = Vector3(0.0, sin(pitch), cos(pitch)) * _current_distance
+	if _shake_trauma > 0.001:
+		var mag: float = _shake_trauma * _shake_trauma * 0.65
+		base_pos.x += sin(_shake_time * 1.13) * mag
+		base_pos.y += cos(_shake_time * 1.71) * mag * 0.7
+		base_pos.z += sin(_shake_time * 0.89 + 1.4) * mag * 0.5
+	_camera.position = base_pos
 	_camera.rotation = Vector3(-pitch, 0.0, 0.0)
 
 
 func _clamp_distance(value: float) -> float:
 	return clampf(value, min_distance, maxf(min_distance, max_distance))
+
+
+func _clamp_world_to_bounds(world_position: Vector3) -> Vector3:
+	if not use_map_bounds:
+		return world_position
+	var min_x: float = minf(map_bounds_min.x, map_bounds_max.x)
+	var max_x: float = maxf(map_bounds_min.x, map_bounds_max.x)
+	var min_z: float = minf(map_bounds_min.y, map_bounds_max.y)
+	var max_z: float = maxf(map_bounds_min.y, map_bounds_max.y)
+	return Vector3(
+		clampf(world_position.x, min_x, max_x),
+		world_position.y,
+		clampf(world_position.z, min_z, max_z)
+	)
+
+
+func _distance_to_clamped_target() -> float:
+	if not is_instance_valid(target):
+		return INF
+	return _horizontal_distance(global_position, _clamp_world_to_bounds(target.global_position))
+
+
+func _horizontal_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()

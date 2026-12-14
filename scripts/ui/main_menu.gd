@@ -26,8 +26,11 @@ extends Node
 ## aşamasında eklenecek, şimdilik butonları pasif. Menünün geri kalanı sadece
 ## görüntüdür, her bilgisayarda yerelde çalışır.
 
-## "Tek Oyunculu" ile açılacak harita.
+## "Tek Oyunculu" ile açılacak harita (varsayılan: Bölüm I Diablo ARPG hikâye haritası).
 @export var single_player_scene: PackedScene
+const CAMPAIGN_ACT1_PATH: String = "res://scenes/levels/campaign_act1.tscn"
+const CAMPAIGN_ACT2_PATH: String = "res://scenes/levels/campaign_act2.tscn"
+const CAMPAIGN_ACT3_PATH: String = "res://scenes/levels/campaign_act3.tscn"
 
 @export_group("Görünüm")
 ## Kahraman görselinin fareye tepki olarak en fazla kaç piksel kayacağı.
@@ -84,8 +87,9 @@ const SPEAKER_OFF_ICON: Texture2D = preload("res://assets/ui/icons/speaker_off.s
 @onready var _settings_button: Button = %SettingsButton
 @onready var _sound_button: Button = %SoundButton
 
-## Şu an açık olan harita. Menüdeyken null.
+## Şu an açık olan harita ve aktif bölüm numarası. Menüdeyken null.
 var _current_game: Node = null
+var _current_act: int = 1
 ## Kahraman görselinin parallax'sız konumu (offset_left, offset_top, offset_right, offset_bottom).
 var _hero_base_offsets: Vector4
 var _parallax_offset: Vector2 = Vector2.ZERO
@@ -147,17 +151,45 @@ func _process(delta: float) -> void:
 
 # --- Buton sinyalleri ---
 
+func _load_act_scene(act_number: int) -> PackedScene:
+	var path: String = CAMPAIGN_ACT3_PATH if act_number == 3 else (CAMPAIGN_ACT2_PATH if act_number == 2 else CAMPAIGN_ACT1_PATH)
+	var loaded: PackedScene = load(path) as PackedScene
+	if loaded != null:
+		return loaded
+	return single_player_scene
+
+
 func _on_single_player_pressed() -> void:
-	if single_player_scene == null:
-		push_error("MainMenu: single_player_scene boş. Inspector'dan bir harita seçin.")
+	var target_scene: PackedScene = _load_act_scene(1)
+	if target_scene == null:
+		push_error("MainMenu: açılacak harita sahnesi boş.")
 		return
 
 	# İstemcisi olmayan host: ağ açılmaz, multiplayer.is_server() true döner.
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	CampaignState.clear()
+	_current_act = 1
 
-	_current_game = single_player_scene.instantiate()
+	_current_game = target_scene.instantiate()
 	_world.add_child(_current_game)
 	_hide_menu()
+
+
+## Bölüm I <-> II <-> III arası kesintisiz geçiş yapar (kahraman durumu CampaignState üzerinden taşınır).
+func transition_to_act(act_number: int) -> void:
+	var target_scene: PackedScene = _load_act_scene(act_number)
+	if target_scene == null:
+		return
+	AudioManager.stop_music()
+	if _current_game != null:
+		_world.remove_child(_current_game)
+		_current_game.queue_free()
+		_current_game = null
+	_current_act = act_number
+	if act_number == 1:
+		CampaignState.clear()
+	_current_game = target_scene.instantiate()
+	_world.add_child(_current_game)
 
 
 func _on_quit_pressed() -> void:
@@ -175,6 +207,7 @@ func _on_sound_pressed() -> void:
 
 ## Açık haritayı kaldırır ve menüyü geri getirir.
 func _return_to_menu() -> void:
+	AudioManager.stop_music()
 	if _current_game != null:
 		_current_game.queue_free()
 		_current_game = null
@@ -188,10 +221,15 @@ func _return_to_menu() -> void:
 func restart_game() -> void:
 	if _current_game == null:
 		return
+	var target_scene: PackedScene = _load_act_scene(_current_act)
+	if target_scene == null:
+		return
+	if _current_act == 1:
+		CampaignState.clear()
 	# Önce ağaçtan çıkar ki eski ve yeni harita bir kare bile üst üste binmesin.
 	_world.remove_child(_current_game)
 	_current_game.queue_free()
-	_current_game = single_player_scene.instantiate()
+	_current_game = target_scene.instantiate()
 	_world.add_child(_current_game)
 
 

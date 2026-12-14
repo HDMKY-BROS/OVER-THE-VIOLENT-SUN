@@ -58,13 +58,10 @@ signal skill_failed(skill_index: int)
 const DISPLAY_SPEED_FACTOR: float = 50.0
 
 var max_mana: int = 0
-var level: int = 1
-var xp: int = 0
 ## Mana küsuratlı dolar, ekranda tam sayı görünür.
 var _mana: float = 0.0
 var _cooldowns: Array[float] = []
-## A ile saldırarak yürüme emri sürüyor mu, nereye?
-var _attack_move_active: bool = false
+## A ile saldırarak yürüme emri sürüyor mu (_attack_move_active üst sınıf Player'dan miras alınır), nereye?
 var _attack_move_point: Vector3 = Vector3.ZERO
 ## A'ya basıldı, sol tık bekleniyor (yerel).
 var _attack_move_armed: bool = false

@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/campaign_act3.gd" id="1_act3"]
+[ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/camera/top_down_camera.tscn" id="3_camera"]
+[ext_resource type="PackedScene" uid="uid://dm2cd8ujhmm88" path="res://scenes/ui/death_screen.tscn" id="4_death"]
+
+[node name="CampaignAct3" type="Node3D"]
+script = ExtResource("1_act3")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+
+[node name="TopDownCamera" parent="." node_paths=PackedStringArray("target") instance=ExtResource("3_camera")]
+target = NodePath("../Player")
+
+[node name="DeathScreen" parent="." node_paths=PackedStringArray("player") instance=ExtResource("4_death")]
+player = NodePath("../Player")

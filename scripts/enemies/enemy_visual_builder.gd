@@ -1,0 +1,186 @@
+class_name EnemyVisualBuilder
+extends RefCounted
+## Karanlık gotik & karanlık orman düşman arketipleri için gerçek iskeletli/animasyonlu CC0 3D modeller:
+## - melee          -> KayKit Skeleton_Minion.glb (İskelet Sürüngen)
+## - runner         -> Quaternius Wolf.glb (Köz Tazısı / Orman Hayalet Kurdu)
+## - spider         -> Quaternius Spider.glb (Zehirli Orman Örümceği)
+## - stalker        -> KayKit Skeleton_Rogue.glb (Sis Gölgesi)
+## - ranged         -> KayKit Skeleton_Mage.glb (Gölge Büyücüsü / Orman Kâhini)
+## - golem          -> KayKit Skeleton_Warrior.glb (Zırhlı Ağır İskelet Şövalye)
+## - miniboss       -> KayKit Skeleton_Warrior.glb (Ara Boss: Kara Şövalye Vaelor)
+## - miniboss_witch -> KayKit Skeleton_Mage.glb (Ara Boss: Sis Cadısı Vespera)
+## - forest_boss    -> Quaternius Stag.glb (Bölüm II Bossu: Orman Efendisi Sylvarok)
+## - boss           -> Quaternius Dragon.glb (Bölüm I Bossu: Kül Lordu Malakor)
+
+const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
+const SKELETON_MINION: PackedScene = preload("res://assets/models/enemies/Skeleton_Minion.glb")
+const SKELETON_WARRIOR: PackedScene = preload("res://assets/models/enemies/Skeleton_Warrior.glb")
+const SKELETON_ROGUE: PackedScene = preload("res://assets/models/enemies/Skeleton_Rogue.glb")
+const SKELETON_MAGE: PackedScene = preload("res://assets/models/enemies/Skeleton_Mage.glb")
+const WOLF_SCENE: PackedScene = preload("res://assets/models/enemies/Wolf.glb")
+const SPIDER_SCENE: PackedScene = preload("res://assets/models/enemies/Spider.glb")
+const STAG_SCENE: PackedScene = preload("res://assets/models/enemies/Stag.glb")
+const DRAGON_SCENE: PackedScene = preload("res://assets/models/enemies/Dragon.glb")
+
+
+static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, archetype: EnemyArchetype) -> StylizedRig:
+	var old_rig := enemy.get_node_or_null("EnemyRig")
+	if old_rig != null:
+		old_rig.queue_free()
+
+	if default_mesh != null:
+		default_mesh.visible = false
+
+	# Enemy root scale yerine model hedef boyunu kullanmak için root scale'i temizle
+	enemy.scale = Vector3.ONE
+
+	var rig := StylizedRig.new()
+	rig.name = "EnemyRig"
+	enemy.add_child(rig)
+
+	match archetype.id:
+		"runner":
+			rig.bind_glb_model(
+				WOLF_SCENE,
+				1.18,
+				Color(0.55, 0.38, 0.34),
+				["AnimalArmature|Idle", "AnimalArmature|Idle_2"],
+				["AnimalArmature|Gallop", "AnimalArmature|Walk"],
+				["AnimalArmature|Attack"],
+				["AnimalArmature|Attack"]
+			)
+		"spider":
+			rig.bind_glb_model(
+				SPIDER_SCENE,
+				1.05,
+				Color(0.45, 0.78, 0.42),
+				["SpiderArmature|Spider_Idle"],
+				["SpiderArmature|Spider_Walk"],
+				["SpiderArmature|Spider_Attack"],
+				["SpiderArmature|Spider_Jump", "SpiderArmature|Spider_Attack"]
+			)
+		"stalker":
+			rig.bind_glb_model(
+				SKELETON_ROGUE,
+				2.05,
+				Color(0.54, 0.74, 0.84),
+				["Idle_Combat", "Idle"],
+				["Running_A", "Running_B"],
+				["Dualwield_Melee_Attack_Slice", "Dualwield_Melee_Attack_Chop"],
+				["Dualwield_Melee_Attack_Stab"]
+			)
+		"ranged":
+			rig.bind_glb_model(
+				SKELETON_MAGE,
+				2.05,
+				Color(0.86, 0.72, 1.0),
+				["Idle_Combat", "Idle"],
+				["Running_B", "Walking_B"],
+				["Spellcast_Shoot", "Spellcast_Raise"],
+				["Spellcast_Raise", "Spellcast_Shoot"]
+			)
+		"golem":
+			rig.bind_glb_model(
+				SKELETON_WARRIOR,
+				2.95,
+				Color(0.75, 0.56, 0.50),
+				["Idle_Combat", "2H_Melee_Idle", "Idle"],
+				["Walking_D_Skeletons", "Running_A"],
+				["2H_Melee_Attack_Chop", "1H_Melee_Attack_Chop"],
+				["2H_Melee_Attack_Spin", "Taunt"]
+			)
+		"miniboss":
+			rig.bind_glb_model(
+				SKELETON_WARRIOR,
+				3.40,
+				Color(0.62, 0.26, 0.36),
+				["2H_Melee_Idle", "Idle_Combat", "Idle"],
+				["Running_A", "Walking_D_Skeletons"],
+				["2H_Melee_Attack_Chop", "2H_Melee_Attack_Spin"],
+				["2H_Melee_Attack_Spin", "Taunt"]
+			)
+			_add_ground_aura(rig, 4.4, Color(0.92, 0.16, 0.34), 1.6)
+		"miniboss_witch":
+			rig.bind_glb_model(
+				SKELETON_MAGE,
+				3.25,
+				Color(0.68, 0.44, 1.0),
+				["Idle_Combat", "Idle"],
+				["Running_B", "Walking_B"],
+				["Spellcast_Shoot", "Spellcast_Raise"],
+				["Spellcast_Summon", "Spellcast_Raise"]
+			)
+			_add_ground_aura(rig, 4.4, Color(0.76, 0.28, 1.0), -1.7)
+		"miniboss_flame":
+			rig.bind_glb_model(
+				SKELETON_WARRIOR,
+				3.65,
+				Color(1.0, 0.46, 0.18),
+				["2H_Melee_Idle", "Idle_Combat", "Idle"],
+				["Running_A", "Walking_D_Skeletons"],
+				["2H_Melee_Attack_Spin", "2H_Melee_Attack_Chop"],
+				["2H_Melee_Attack_Spin", "Taunt"]
+			)
+			_add_ground_aura(rig, 4.8, Color(1.0, 0.48, 0.10), 1.8)
+		"sun_god_boss":
+			rig.bind_glb_model(
+				DRAGON_SCENE,
+				6.25,
+				Color(1.0, 0.62, 0.20),
+				["Idle"],
+				["Idle"],
+				["DragonArmature|DragonArmature|Dragon_Attack2", "2H_Melee_Attack_Chop"],
+				["2H_Melee_Attack_Chop", "DragonArmature|DragonArmature|Dragon_Attack2"]
+			)
+			_add_ground_aura(rig, 7.6, Color(1.0, 0.72, 0.14), -1.8)
+		"forest_boss":
+			rig.bind_glb_model(
+				STAG_SCENE,
+				4.55,
+				Color(0.36, 0.88, 0.70),
+				["AnimalArmature|Idle", "AnimalArmature|Idle_2"],
+				["AnimalArmature|Gallop", "AnimalArmature|Walk"],
+				["AnimalArmature|Attack_Headbutt", "AnimalArmature|Attack_Kick"],
+				["AnimalArmature|Attack_Kick", "AnimalArmature|Gallop_Jump"]
+			)
+			_add_ground_aura(rig, 6.4, Color(0.22, 0.96, 0.72), -1.5)
+		"boss":
+			rig.bind_glb_model(
+				DRAGON_SCENE,
+				5.4,
+				Color(0.82, 0.36, 0.28),
+				["Idle"],
+				["Idle"],
+				["DragonArmature|DragonArmature|Dragon_Attack2", "2H_Melee_Attack_Chop"],
+				["2H_Melee_Attack_Chop", "DragonArmature|DragonArmature|Dragon_Attack2"]
+			)
+			_add_ground_aura(rig, 6.6, Color(1.0, 0.28, 0.10), -1.4)
+		_:
+			rig.bind_glb_model(
+				SKELETON_MINION,
+				1.88,
+				Color(0.84, 0.78, 0.74),
+				["Idle_Combat", "Idle"],
+				["Running_A", "Walking_A"],
+				["1H_Melee_Attack_Slice_Horizontal", "1H_Melee_Attack_Chop"],
+				["1H_Melee_Attack_Chop"]
+			)
+
+	return rig
+
+
+static func _add_ground_aura(rig: StylizedRig, aura_size: float, aura_color: Color, spin_spd: float) -> void:
+	var plane := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(aura_size, aura_size)
+	var mat := ShaderMaterial.new()
+	mat.shader = SPELL_ZONE_SHADER
+	mat.set_shader_parameter("zone_color", aura_color)
+	mat.set_shader_parameter("fill_progress", 0.0)
+	mat.set_shader_parameter("opacity", 0.85)
+	mat.set_shader_parameter("spin_speed", spin_spd)
+	plane.mesh = q
+	plane.material_override = mat
+	plane.position = Vector3(0.0, 0.06, 0.0)
+	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(plane)
