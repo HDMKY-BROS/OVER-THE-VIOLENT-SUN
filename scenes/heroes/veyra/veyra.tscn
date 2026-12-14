@@ -16,8 +16,8 @@
 [ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_aim_recoil.fbx" id="24_standing_aim_recoil"]
 [ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_death_backward_01.fbx" id="25_standing_death_backward_01"]
 [ext_resource type="PackedScene" path="res://assets/heroes/veyra/model/anims/standing_dive_forward.fbx" id="26_standing_dive_forward"]
-[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/props/bow_withString.gltf" id="13_bow"]
-[ext_resource type="PackedScene" path="res://assets/heroes/kaykit/props/arrow_bow.gltf" id="14_arrow"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/veyra/veyra_bow.tscn" id="13_bow"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/veyra/veyra_arrow.tscn" id="14_arrow"]
 
 [node name="Veyra" node_paths=PackedStringArray("skill_executor") instance=ExtResource("1_player")]
 script = ExtResource("2_hero")
@@ -26,6 +26,7 @@ skill_executor = NodePath("VeyraSkills")
 
 [node name="MeleeAttack" parent="."]
 script = ExtResource("4_ranged")
+projectile_scene = ExtResource("14_arrow")
 
 [node name="HealthBar" parent="."]
 height = 3.1
@@ -53,11 +54,12 @@ model_import_scale = 100.0
 root_motion_bone = &"mixamorig_Hips"
 weapon_scene = ExtResource("13_bow")
 weapon_bone = &"mixamorig_LeftHand"
-weapon_rotation_degrees = Vector3(-5, -155.1, 106.6)
+weapon_rotation_degrees = Vector3(75.4, -97.4, 56.8)
 weapon_offset = Vector3(0, 0.08, 0)
-weapon_scale = 0.8
 nocked_arrow_scene = ExtResource("14_arrow")
 draw_hand_bone = &"mixamorig_RightHand"
+draw_hand_offset = Vector3(0, 0.08, 0)
+carry_limb_direction = Vector3(0.15, 1, 0.35)
 idle_animation = &"standing_idle_01"
 combat_idle_animation = &"standing_idle_01"
 walk_animation = &"standing_walk_forward"
@@ -67,7 +69,7 @@ run_reference_speed = 4.5
 draw_animation = &"standing_draw_arrow"
 draw_segment_from_idle = Vector2(0.2, 1.03)
 draw_segment_in_combat = Vector2(0.3, 1.03)
-string_pull_start = 0.6
+string_pull_start = 0.55
 release_animation = &"standing_aim_recoil"
 death_animation = &"standing_death_backward_01"
 skill_animations = PackedStringArray("", "standing_aim_recoil", "standing_aim_recoil", "standing_dive_forward", "standing_aim_recoil")
