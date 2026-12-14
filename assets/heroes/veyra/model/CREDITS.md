@@ -14,4 +14,6 @@
   (ör. "Standing Draw Arrow" -> `standing_draw_arrow.fbx`). Oyunda animasyonun adı dosyanın adıdır.
 
 ## Yay ve ok
-- Yay ve ok hâlâ KayKit'ten (`assets/heroes/kaykit/props/`, CC0).
+- Yay ve ok koddan çizilir, dış dosya kullanılmaz (lisans gerekmez):
+  `scripts/combat/bow_model.gd`, `scripts/combat/arrow_model.gd`,
+  sahneler `scenes/heroes/veyra/veyra_bow.tscn` ve `veyra_arrow.tscn`.

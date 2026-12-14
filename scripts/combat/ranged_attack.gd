@@ -32,6 +32,10 @@ signal released(target: Node3D)
 ## Ok görüntüsünün rengi.
 @export var projectile_color: Color = Color(0.6, 0.9, 1.0)
 
+## Uçan okun sahnesi (ör. kahramanın elindeki okla aynı ArrowModel). Ucu
+## başlangıç noktasında, -Z yönüne bakmalı. Boşsa koddan basit bir ok çizilir.
+@export var projectile_scene: PackedScene
+
 ## Ok görüntüsünün hızı.
 @export_range(1.0, 100.0, 1.0, "suffix:m/s") var projectile_speed: float = 35.0
 
@@ -134,7 +138,7 @@ func _spawn_arrow(target: Node3D, target_health: Health) -> void:
 		from = shooter.call("get_projectile_origin")
 	var aim: Vector3 = target.global_position + Vector3.UP * 1.0
 
-	var arrow := _make_arrow_mesh()
+	var arrow := _make_arrow()
 	# Sahibi silinse bile ok uçuşunu tamamlasın diye haritaya eklenir.
 	var world: Node = shooter.get_parent()
 	world.add_child(arrow)
@@ -162,6 +166,18 @@ func _spawn_arrow(target: Node3D, target_health: Health) -> void:
 	tween.tween_method(fly, 0.0, 1.0, duration)
 	tween.tween_callback(hit)
 	tween.tween_callback(arrow.queue_free)
+
+
+## Uçan ok: projectile_scene varsa o, yoksa koddan basit ok.
+func _make_arrow() -> Node3D:
+	if projectile_scene != null:
+		var custom: Node = projectile_scene.instantiate()
+		if custom is Node3D:
+			if custom is ArrowModel:
+				(custom as ArrowModel).show_trail = true
+			return custom as Node3D
+		custom.free()
+	return _make_arrow_mesh()
 
 
 ## Ok: ince gövde, parlayan buz ucu ve arkasında soluk bir iz. Ucu -Z yönüne bakar.

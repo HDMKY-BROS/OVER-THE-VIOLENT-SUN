@@ -44,18 +44,28 @@ extends Node3D
 @export var weapon_scene: PackedScene
 ## Silahın takıldığı kemik.
 @export var weapon_bone: StringName = &"handslot.l"
-## Silahın eldeki dönüşü. KayKit yayı kirişi hedefe bakacak şekilde geliyor,
-## Z ekseninde 180 derece çevrilince kiriş okçuya döner.
+## Silahın el kemiğine göre dönüşü. Atışta ve yeteneklerde silah eli böyle izler.
+## BowModel için: yayın +Y ekseni üst kol, -Z ekseni okun gittiği yön.
 @export var weapon_rotation_degrees: Vector3 = Vector3(0, 0, 180)
 ## Silahın kemiğe göre kayması (metre). Kemik bileğe denk geliyorsa avuca taşımak için.
 @export var weapon_offset: Vector3 = Vector3.ZERO
 @export_range(0.1, 5.0, 0.05) var weapon_scale: float = 1.0
 ## Yayın kirişini geren karışım şekli (blend shape) adı. Yoksa boş bırak.
 @export var weapon_draw_blend_shape: StringName = &"Draw"
-## Yay gerilirken ele gelen ok.
+## Yay gerilirken ele gelen ok. Ucu başlangıç noktasında, gövdesi +Z yönünde
+## uzanmalı (ArrowModel gibi).
 @export var nocked_arrow_scene: PackedScene
 ## Oku tutan elin kemiği.
 @export var draw_hand_bone: StringName = &"handslot.r"
+## Kirişi çeken parmakların el kemiğine göre yeri (metre, kemiğin kendi ekseninde).
+## Mixamo'da el kemiği bilektedir, parmaklar kemiğin +Y yönündedir.
+@export var draw_hand_offset: Vector3 = Vector3.ZERO
+## Boştayken (bekleme, yürüme, koşu) silah elin dönüşünü değil, karaktere göre
+## sabit bir duruşu izler. Silahın +Y ekseninin (yayın üst kolu) baktığı yön:
+## x sol, y yukarı, z ileri. Sıfır: silah hep eli izler.
+@export var carry_limb_direction: Vector3 = Vector3.ZERO
+## Taşırken silahın -Z ekseninin (okun yönü) baktığı yön: x sol, y yukarı, z ileri.
+@export var carry_arrow_direction: Vector3 = Vector3(0, 0, 1)
 
 @export_group("Animasyonlar")
 @export var idle_animation: StringName = &"Idle_A"
@@ -82,6 +92,10 @@ extends Node3D
 @export var skill_animation_speeds: PackedFloat32Array = PackedFloat32Array()
 
 const BLEND_TIME: float = 0.12
+## Silahın taşıma ve nişan duruşu arasındaki geçiş süresi.
+const CARRY_BLEND_TIME: float = 0.2
+## Germe başlarken kirişin parmaklara gelme süresi (animasyon saniyesi).
+const STRING_GRAB_TIME: float = 0.08
 
 ## Aynı dosyalardan birleştirilen animasyonlar bir kez hazırlanır, kahramanlar paylaşır.
 static var _library_cache: Dictionary = {}
@@ -97,6 +111,10 @@ var _weapon_slot: BoneAttachment3D
 var _grip: Node3D
 var _hand_slot: BoneAttachment3D
 var _nocked_arrow: Node3D
+## Silah koddan çizilen bir yaysa (kirişi gerilebilir).
+var _bow: BowModel
+## 1: silah taşıma duruşunda, 0: eli izliyor (nişan).
+var _carry_weight: float = 1.0
 
 var _last_position: Vector3
 var _speed: float = 0.0
@@ -161,6 +179,7 @@ func _process(delta: float) -> void:
 	if _model == null:
 		return
 	_measure_speed(delta)
+	_update_weapon_pose(delta)
 	_update_bow()
 	if _dead:
 		return
@@ -218,31 +237,83 @@ func _is_in_combat() -> bool:
 func _update_bow() -> void:
 	var pull: float = 0.0
 	var drawing: bool = not _dead and _player.current_animation == draw_animation
+	var time: float = _player.current_animation_position if drawing else 0.0
+	var on_string: bool = drawing and time > string_pull_start
 	if drawing:
-		pull = clampf((_player.current_animation_position - string_pull_start) / maxf(_draw_segment.y - string_pull_start, 0.01), 0.0, 1.0)
+		pull = clampf((time - string_pull_start) / maxf(_draw_segment.y - string_pull_start, 0.01), 0.0, 1.0)
 	if _weapon_mesh != null and weapon_draw_blend_shape != &"":
 		var shape: int = _weapon_mesh.find_blend_shape_by_name(weapon_draw_blend_shape)
 		if shape >= 0:
 			_weapon_mesh.set_blend_shape_value(shape, pull)
+	var fingers: Vector3 = _get_draw_point()
+	if _bow != null and _hand_slot != null:
+		if on_string:
+			# Kiriş önce parmaklara gelir, sonra elle birlikte geri çekilir.
+			var grab: float = clampf((time - string_pull_start) / STRING_GRAB_TIME, 0.0, 1.0)
+			_bow.pull_string_to(_bow.get_rest_nock_global().lerp(fingers, grab))
+		else:
+			_bow.release_string()
 	if _nocked_arrow != null:
-		_nocked_arrow.visible = drawing and _player.current_animation_position > string_pull_start - 0.15
+		_nocked_arrow.visible = drawing and time > string_pull_start - 0.15
 		if _nocked_arrow.visible:
-			_place_nocked_arrow()
+			_place_nocked_arrow(fingers, on_string)
 
 
-## Ok, çeken elden (kiriş) yaya doğru uzanır, ucu yayın ötesine taşar.
-## Ok modelinin ucu +Z yönündedir (KayKit), tüyleri -Z.
-func _place_nocked_arrow() -> void:
+## Eldeki ok: arka ucu kirişte (germeden önce parmaklarda), ucu yaya doğru.
+## Ok sahnesinin ucu başlangıç noktasındadır, gövdesi +Z yönünde uzanır (ArrowModel).
+func _place_nocked_arrow(fingers: Vector3, on_string: bool) -> void:
 	if _hand_slot == null or _grip == null:
 		return
-	var hand: Vector3 = _hand_slot.global_position
-	var grip: Vector3 = _grip.global_position
-	if hand.distance_squared_to(grip) < 0.0001:
+	var nock: Vector3 = fingers
+	var rest: Vector3 = _grip.global_position
+	if _bow != null:
+		rest = _bow.get_arrow_rest_global()
+		if on_string:
+			nock = _bow.get_nock_global()
+	if nock.distance_squared_to(rest) < 0.0001:
 		return
-	var direction: Vector3 = (grip - hand).normalized()
+	var direction: Vector3 = (rest - nock).normalized()
 	var up: Vector3 = Vector3.UP if absf(direction.y) < 0.98 else Vector3.FORWARD
-	var basis := Basis.looking_at(-direction, up).scaled(Vector3.ONE * model_scale)
-	_nocked_arrow.global_transform = Transform3D(basis, hand + direction * 0.55 * model_scale)
+	var arrow := _nocked_arrow as ArrowModel
+	var length: float = arrow.length if arrow != null else 0.8
+	_nocked_arrow.global_transform = Transform3D(Basis.looking_at(direction, up), nock + direction * length)
+
+
+## Kirişi çeken parmakların yeri (dünya). El kemiği bilekte olduğu için
+## draw_hand_offset eklenir (model dosyasının birim büyütmesi hesaba katılır).
+func _get_draw_point() -> Vector3:
+	if _hand_slot == null:
+		return Vector3.ZERO
+	return _hand_slot.global_transform * (draw_hand_offset / maxf(model_import_scale, 0.0001))
+
+
+## Boştayken (bekleme, yürüme, koşu) silah karaktere göre sabit bir duruşta durur,
+## atışta, yeteneklerde ve ölürken eli izler. Geçiş yumuşaktır.
+func _update_weapon_pose(delta: float) -> void:
+	if _grip == null or carry_limb_direction == Vector3.ZERO:
+		return
+	var current: StringName = _player.current_animation
+	var carrying: bool = not _dead and current in [idle_animation, combat_idle_animation, walk_animation, run_animation]
+	_carry_weight = move_toward(_carry_weight, 1.0 if carrying else 0.0, delta / CARRY_BLEND_TIME)
+	var parent_rotation: Quaternion = _grip.get_parent_node_3d().global_basis.get_rotation_quaternion()
+	var aim: Quaternion = parent_rotation * Basis.from_euler(weapon_rotation_degrees * PI / 180.0).get_rotation_quaternion()
+	var rotation_now: Quaternion = aim.slerp(_carry_rotation(), _carry_weight)
+	_grip.basis = Basis(parent_rotation.inverse() * rotation_now).scaled(Vector3.ONE * weapon_scale)
+
+
+## Taşıma duruşunda silahın dünya dönüşü (carry_limb_direction, carry_arrow_direction).
+func _carry_rotation() -> Quaternion:
+	# Model dosyası +Z'ye bakıyorsa bu düğüm çevrilmiştir, karakterin önü yerelde +Z olur.
+	var forward: Vector3 = Vector3.BACK if model_faces_positive_z else Vector3.FORWARD
+	var left: Vector3 = Vector3.UP.cross(forward)
+	var limb: Vector3 = (left * carry_limb_direction.x + Vector3.UP * carry_limb_direction.y + forward * carry_limb_direction.z).normalized()
+	var aim: Vector3 = left * carry_arrow_direction.x + Vector3.UP * carry_arrow_direction.y + forward * carry_arrow_direction.z
+	aim -= limb * aim.dot(limb)
+	if aim.length_squared() < 0.0001:
+		aim = forward - limb * forward.dot(limb)
+	var z_axis: Vector3 = -aim.normalized()
+	var local := Basis(limb.cross(z_axis), limb, z_axis)
+	return global_basis.get_rotation_quaternion() * local.get_rotation_quaternion()
 
 
 # --- Sinyaller ---
@@ -387,14 +458,18 @@ func _attach_weapon() -> void:
 			weapon_3d.rotation_degrees = weapon_rotation_degrees
 			weapon_3d.position = weapon_offset
 			weapon_3d.scale = Vector3.ONE * weapon_scale
+		_bow = weapon as BowModel
 		var meshes: Array[Node] = weapon.find_children("*", "MeshInstance3D", true, false)
 		if weapon is MeshInstance3D:
 			meshes.push_front(weapon)
-		_weapon_mesh = meshes[0] as MeshInstance3D if not meshes.is_empty() else null
-	if nocked_arrow_scene != null and _skeleton.find_bone(draw_hand_bone) >= 0:
+		# Koddan çizilen yayın kirişi kendisi gerilir, karışım şekline gerek yok.
+		if _bow == null and not meshes.is_empty():
+			_weapon_mesh = meshes[0] as MeshInstance3D
+	if (nocked_arrow_scene != null or _bow != null) and _skeleton.find_bone(draw_hand_bone) >= 0:
 		_hand_slot = BoneAttachment3D.new()
 		_hand_slot.bone_name = draw_hand_bone
 		_skeleton.add_child(_hand_slot)
+	if nocked_arrow_scene != null and _hand_slot != null:
 		_nocked_arrow = nocked_arrow_scene.instantiate() as Node3D
 		_nocked_arrow.top_level = true
 		_nocked_arrow.visible = false
