@@ -40,6 +40,9 @@ const HAND_GRIP_OFFSET: Vector3 = Vector3(0.0, 0.085, 0.025)
 static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: ArpgHeroData) -> StylizedRig:
 	var old_visuals := player.get_node_or_null("HeroVisuals")
 	if old_visuals != null:
+		# Önce ağaçtan çıkar: queue_free kare sonuna kadar bekler. Çıkarılmazsa
+		# yeni rig "HeroVisuals" adını alamaz ve sonraki değişimde eski model kalır (#44).
+		player.remove_child(old_visuals)
 		old_visuals.queue_free()
 
 	if body_mesh != null:
