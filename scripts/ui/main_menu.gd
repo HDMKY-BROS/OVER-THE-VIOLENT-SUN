@@ -66,6 +66,8 @@ const INTRO_STAGGER: float = 0.07
 
 const SPEAKER_ICON: Texture2D = preload("res://assets/ui/icons/speaker.svg")
 const SPEAKER_OFF_ICON: Texture2D = preload("res://assets/ui/icons/speaker_off.svg")
+## "Jenerik" butonuyla açılan ekran (yazıları scripts/ui/credits_list.gd içinde).
+const CREDITS_SCENE: PackedScene = preload("res://scenes/ui/credits.tscn")
 
 @onready var _world: Node = $World
 @onready var _menu_layer: CanvasLayer = $MenuLayer
@@ -81,7 +83,9 @@ const SPEAKER_OFF_ICON: Texture2D = preload("res://assets/ui/icons/speaker_off.s
 @onready var _single_player_button: Button = %SinglePlayerButton
 @onready var _host_button: Button = %HostButton
 @onready var _join_button: Button = %JoinButton
+@onready var _credits_button: Button = %CreditsButton
 @onready var _quit_button: Button = %QuitButton
+@onready var _left_block: Control = $MenuLayer/Menu/UILayer/LeftBlock
 @onready var _version_label: Label = %VersionLabel
 @onready var _utility_buttons: HBoxContainer = %UtilityButtons
 @onready var _settings_button: Button = %SettingsButton
@@ -90,6 +94,8 @@ const SPEAKER_OFF_ICON: Texture2D = preload("res://assets/ui/icons/speaker_off.s
 ## Şu an açık olan harita ve aktif bölüm numarası. Menüdeyken null.
 var _current_game: Node = null
 var _current_act: int = 1
+## Açık jenerik ekranı. Kapalıyken null.
+var _credits_screen: CreditsScreen = null
 ## Kahraman görselinin parallax'sız konumu (offset_left, offset_top, offset_right, offset_bottom).
 var _hero_base_offsets: Vector4
 var _parallax_offset: Vector2 = Vector2.ZERO
@@ -196,6 +202,27 @@ func _on_quit_pressed() -> void:
 	get_tree().quit()
 
 
+## Jenerik: menü butonları gizlenir, yerlerine jenerik paneli açılır.
+func _on_credits_pressed() -> void:
+	if _credits_screen != null:
+		return
+	_credits_screen = CREDITS_SCENE.instantiate() as CreditsScreen
+	_credits_screen.closed.connect(_on_credits_closed)
+	_left_block.hide()
+	_ui_layer.add_child(_credits_screen)
+
+
+## Jenerikten GERİ / Esc: panel kaldırılır, menü butonları geri gelir.
+func _on_credits_closed() -> void:
+	if _credits_screen == null:
+		return
+	_ui_layer.remove_child(_credits_screen)
+	_credits_screen.queue_free()
+	_credits_screen = null
+	_left_block.show()
+	_credits_button.grab_focus()
+
+
 ## Ses butonu: tüm oyunun sesini (Master bus) kapatır / açar.
 func _on_sound_pressed() -> void:
 	var bus: int = AudioServer.get_bus_index("Master")
@@ -256,9 +283,10 @@ func _hide_menu() -> void:
 
 func _setup_menu_buttons() -> void:
 	_single_player_button.pressed.connect(_on_single_player_pressed)
+	_credits_button.pressed.connect(_on_credits_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 
-	for button: Button in [_single_player_button, _host_button, _join_button, _quit_button]:
+	for button: Button in [_single_player_button, _host_button, _join_button, _credits_button, _quit_button]:
 		if button.disabled:
 			# "Yakında" butonları: soluk, klavyeyle seçilemez, hover efekti yok.
 			button.modulate.a = DISABLED_ALPHA
