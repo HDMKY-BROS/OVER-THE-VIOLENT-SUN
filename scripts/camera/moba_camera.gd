@@ -7,6 +7,8 @@ extends TopDownCamera
 ## - Kahramana odaklanma: Space / F1'e basınca kamera kahramana döner,
 ##   basılı tutulursa takip eder.
 ## - Sınırlar: kamera haritanın dışına çıkmaz.
+## - Kilitli mod: oyun kilitli başlar, kamera kahramanı takip eder ve yukarıdaki
+##   kenar kaydırma / sürükleme kapalıdır. Y ile serbest moda geçilir.
 ##
 ## Ağ notu: kamera sadece görüntüdür, her bilgisayar kendi kamerasını
 ## yerelde çalıştırır. Bu yüzden multiplayer.is_server() kontrolü yoktur.
@@ -54,7 +56,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_MIDDLE:
-		_dragging = button.pressed
+		# Kilitli modda sürükleme kapalı.
+		_dragging = button.pressed and not camera_locked
 		get_viewport().set_input_as_handled()
 		return
 
@@ -68,7 +71,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	var holding_focus: bool = Input.is_action_pressed(&"camera_focus_hero")
+	# Kilitli modda (Y) kamera kahramanı sürekli takip eder, kenar kaydırma kapalıdır.
+	var holding_focus: bool = Input.is_action_pressed(&"camera_focus_hero") or camera_locked
+	if camera_locked:
+		_dragging = false
 	if (holding_focus or _focusing) and target != null and is_instance_valid(target):
 		var weight: float = 1.0 - exp(-follow_speed * 2.0 * delta)
 		global_position = global_position.lerp(target.global_position, weight)
