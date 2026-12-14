@@ -20,6 +20,7 @@ Veyra'nın kendi 3D modeli henüz yok.
    - Dosyalar `assets/heroes/kaykit/` altındadır; lisans dosyaları da yanındadır.
    - Lisans CC0'dır: ticari kullanım serbest, isim vermek zorunlu değil.
    - Aynı paketteki Knight ve Mage karakterleri, Tank ve Büyücü sınıfları için de aynı animasyonlarla kullanılabilir.
+   - **Güncelleme (2026-12-14):** Veyra kendi modeline geçti (#36), yay ve ok koddan çiziliyor (#41). KayKit kahraman dosyaları (`assets/heroes/kaykit/`) kullanılmadığı için #39 ile depodan kaldırıldı. Düşmanların KayKit iskeletleri bundan etkilenmez.
 5. **Uzaktan saldırı iki aşamalıdır (Dota'daki "attack point"):**
    - Önce yay gerilir (`RangedAttack.attack_point`, varsayılan 0.4 sn). Bu sırada yürümek saldırıyı iptal eder.
    - Sonra ok bırakılır. Hasar ok hedefe değince verilir.
