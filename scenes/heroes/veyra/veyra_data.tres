@@ -1,0 +1,82 @@
+[gd_resource type="Resource" script_class="HeroData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/hero_data.gd" id="1_nvnvu"]
+[ext_resource type="Script" path="res://scripts/heroes/skill_data.gd" id="2_xs77a"]
+
+[sub_resource type="Resource" id="Resource_rdd5h"]
+script = ExtResource("2_xs77a")
+skill_id = &"kara_kiragi"
+skill_name = "Kara Kırağı"
+hotkey = "P"
+description = "Normal saldırılar ve yetenekler hedefe Ayaz yükü bırakır. Her yük %15 yavaşlatır. 3 yükte hedef 1.5 saniye donar. Donmuş hedef yetenek hasarı alırsa ya da ölürse Parçalanır ve çevresine hasar verir."
+icon_path = "res://assets/heroes/veyra/skills/skill_p_kara_kiragi.jpg"
+target_type = 0
+
+[sub_resource type="Resource" id="Resource_73aru"]
+script = ExtResource("2_xs77a")
+skill_id = &"delici_kiragi"
+skill_name = "Delici Kırağı"
+hotkey = "Q"
+description = "Önündeki tüm düşmanları delip geçen bir buz mızrağı fırlatır. Vurduğu her düşmana 2 Ayaz yükü bırakır."
+icon_path = "res://assets/heroes/veyra/skills/skill_q_delici_kiragi.jpg"
+target_type = 2
+cooldown = 5.0
+mana_cost = 50
+cast_range = 14.0
+area_radius = 0.6
+
+[sub_resource type="Resource" id="Resource_uxv8h"]
+script = ExtResource("2_xs77a")
+skill_id = &"karanlik_tipi"
+skill_name = "Karanlık Tipi"
+hotkey = "W"
+description = "Hedef alana 3 saniye boyunca buz oku yağdırır. Alandaki düşmanlar her saniye hasar ve Ayaz yükü alır."
+icon_path = "res://assets/heroes/veyra/skills/skill_w_karanlik_tipi.jpg"
+target_type = 3
+cooldown = 10.0
+mana_cost = 80
+cast_range = 12.0
+area_radius = 3.5
+
+[sub_resource type="Resource" id="Resource_5xoco"]
+script = ExtResource("2_xs77a")
+skill_id = &"ayaz_sicramasi"
+skill_name = "Ayaz Sıçraması"
+hotkey = "E"
+description = "Hedef yöne hızla sıçrar. Çıktığı yerde bir buz kapanı patlar: yakındaki düşmanları iter ve dondurur."
+icon_path = "res://assets/heroes/veyra/skills/skill_e_ayaz_sicramasi.jpg"
+target_type = 2
+cooldown = 8.0
+mana_cost = 60
+cast_range = 7.0
+area_radius = 0.5
+
+[sub_resource type="Resource" id="Resource_rv6y4"]
+script = ExtResource("2_xs77a")
+skill_id = &"gunes_sonduren"
+skill_name = "Güneş Söndüren"
+hotkey = "R"
+description = "Koni şeklinde 7 kara-buz oku fırlatır. Donmuş düşmanlara %50 fazla hasar verir."
+icon_path = "res://assets/heroes/veyra/skills/skill_r_gunes_sonduren.jpg"
+target_type = 2
+cooldown = 35.0
+mana_cost = 140
+cast_range = 16.0
+cone_angle = 50.0
+
+[resource]
+script = ExtResource("1_nvnvu")
+hero_id = &"veyra"
+hero_name = "Veyra"
+hero_title = "Kara Ayaz"
+short_bio = "Vahşi Güneş'in yaktığı kuzey buzullarından sağ çıkan tek okçu. Yasak gölge ayazıyla mühürlediği oklarıyla sürüleri dondurur ve parçalar."
+portrait_path = "res://assets/heroes/veyra/veyra_portrait.jpg"
+sprite_path = "res://assets/heroes/veyra/veyra_sprite.png"
+max_health = 450
+max_mana = 280
+move_speed = 4.8
+attack_damage = 35
+attacks_per_second = 1.4
+armor = 10
+attack_range = 12.0
+skills = Array[ExtResource("2_xs77a")]([SubResource("Resource_rdd5h"), SubResource("Resource_73aru"), SubResource("Resource_uxv8h"), SubResource("Resource_5xoco"), SubResource("Resource_rv6y4")])

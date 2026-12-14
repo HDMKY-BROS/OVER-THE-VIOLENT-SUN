@@ -85,7 +85,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_hero_confirmed(hero_id: String) -> void:
 	player.apply_hero(HeroCatalog.get_by_id(hero_id), true)
 	player.controls_locked = false
-	VfxHelper.spawn_pillar(self, player.global_position, 2.1, player.hero_data.accent_color, 0.6)
+	VfxHelper.spawn_pillar(self, player.global_position, 2.1, player.arpg_hero_data.accent_color, 0.6)
 	wave_manager.start_horde()
 
 

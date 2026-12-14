@@ -1,9 +1,10 @@
 [gd_scene format=3 uid="uid://dlhvwclhdrth2"]
 
-[ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="1_fn2sa"]
-[ext_resource type="PackedScene" path="res://scenes/camera/top_down_camera.tscn" id="1_topcam"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/veyra/veyra.tscn" id="1_fn2sa"]
+[ext_resource type="PackedScene" path="res://scenes/camera/moba_camera.tscn" id="1_topcam"]
 [ext_resource type="PackedScene" uid="uid://jsfndjg6sc4l" path="res://scenes/enemies/enemy.tscn" id="3_57l66"]
 [ext_resource type="PackedScene" uid="uid://dm2cd8ujhmm88" path="res://scenes/ui/death_screen.tscn" id="4_p21b5"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_hud.tscn" id="5_hud"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_iwxtu"]
 albedo_color = Color(0.35, 0.38, 0.33, 1)
@@ -113,7 +114,7 @@ shadow_enabled = true
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1175917632]
 environment = SubResource("Environment_pw728")
 
-[node name="TopDownCamera" parent="." unique_id=1263227277 node_paths=PackedStringArray("target") instance=ExtResource("1_topcam")]
+[node name="MobaCamera" parent="." unique_id=1263227277 node_paths=PackedStringArray("target") instance=ExtResource("1_topcam")]
 target = NodePath("../Player")
 
 [node name="Enemies" type="Node3D" parent="." unique_id=1704758396]
@@ -132,3 +133,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0, 12)
 
 [node name="DeathScreen" parent="." unique_id=1973106165 node_paths=PackedStringArray("player") instance=ExtResource("4_p21b5")]
 player = NodePath("../Player")
+
+[node name="GameHUD" parent="." node_paths=PackedStringArray("hero") instance=ExtResource("5_hud")]
+hero = NodePath("../Player")

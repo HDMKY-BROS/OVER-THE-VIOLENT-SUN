@@ -1,45 +1,77 @@
 class_name HeroData
 extends Resource
-## Oynanabilir bir kahramanın sınıfı, görünüm renkleri, temel statları ve yetenek listesi.
+## Bir kahramanın sabit verisi: kimliği, sınıfı, görselleri, statları ve yetenekleri.
+##
+## Yeni kahraman eklemek için Inspector'da yeni bir HeroData (.tres) oluştur ve doldur.
+## Sadece başlangıç değerlerini tutar, oyun sırasında değiştirilmez: aynı dosya
+## o kahramanı seçen herkes arasında paylaşılır. Oyun sırasında değişen can, mana
+## gibi değerler kahraman düğümünde tutulur ve sadece sunucuda değişir.
+## Ayrıntı: docs/decisions/0002-kahraman-veri-yapisi.md
 
+## Kahraman sınıfları.
 enum HeroClass {
-	TANK,
-	WARRIOR,
-	MAGE,
+	TANK, ## Önde durur, hasar emer
+	WARRIOR, ## Savaşçı: asıl hasarı verir (yakın veya uzak)
+	MAGE, ## Büyücü: yeteneklerle alan hasarı ve kontrol
 }
 
-@export var id: String = ""
-@export var display_name: String = ""
-@export var title: String = ""
+## Sınıfların oyuncuya görünen Türkçe adları, HeroClass sırasıyla.
+const CLASS_DISPLAY_NAMES: Array[String] = ["Tank", "Savaşçı", "Büyücü"]
+
+@export_group("Kimlik")
+## Kodda kullanılan kısa ad, boşluksuz ve küçük harf (ör. "veyra").
+@export var hero_id: StringName = &""
+@export var hero_name: String = ""
+## Unvan (ör. "Kara Ayaz").
+@export var hero_title: String = ""
 @export var hero_class: HeroClass = HeroClass.WARRIOR
-@export_multiline var summary: String = ""
-@export var portrait_path: String = ""
+## Seçim ekranında görünen kısa hikâye.
+@export_multiline var short_bio: String = ""
 
-@export var primary_color: Color = Color(0.2, 0.4, 0.95)
-@export var secondary_color: Color = Color(0.75, 0.6, 0.35)
-@export var accent_color: Color = Color(1.0, 0.62, 0.18)
+@export_group("Görseller")
+## Portre (HUD ve seçim ekranı). Dosya yoksa get_portrait() null döner.
+@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var portrait_path: String = ""
+## Oyun içi görüntü (3D modeli gelene kadar). Dosya yoksa get_sprite() null döner.
+@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var sprite_path: String = ""
 
-@export var max_health: int = 500
-@export var health_regen: float = 2.5
-@export var max_mana: float = 260.0
-@export var mana_regen: float = 7.0
-@export var move_speed: float = 5.2
-@export var attack_damage: int = 30
-@export var attack_speed: float = 1.3
-@export var attack_range: float = 2.0
-@export var armor: float = 8.0
-@export var is_ranged: bool = false
-@export var projectile_color: Color = Color(0.6, 0.9, 1.0)
+@export_group("Statlar")
+@export_range(1, 10000, 10) var max_health: int = 500
+@export_range(0, 10000, 10) var max_mana: int = 200
+@export_range(0.5, 20.0, 0.1, "suffix:m/s") var move_speed: float = 5.0
+@export_range(0, 1000, 1) var attack_damage: int = 30
+@export_range(0.1, 10.0, 0.05, "suffix:/s") var attacks_per_second: float = 1.0
+@export_range(0, 100, 1) var armor: int = 0
+## Saldırı menzili. Yakın dövüş için ~2 m, okçu için ~12 m.
+@export_range(0.5, 30.0, 0.5, "suffix:m") var attack_range: float = 2.0
 
+@export_group("Yetenekler")
+## Sırasıyla P, Q, W, E, R.
 @export var skills: Array[SkillData] = []
 
 
-func get_class_label() -> String:
-	match hero_class:
-		HeroClass.TANK:
-			return "TANK"
-		HeroClass.WARRIOR:
-			return "SAVAŞÇI"
-		HeroClass.MAGE:
-			return "BÜYÜCÜ"
-	return "KAHRAMAN"
+## Sınıfın oyuncuya görünen adı (ör. "Savaşçı").
+func get_class_display_name() -> String:
+	return CLASS_DISPLAY_NAMES[hero_class]
+
+
+## Uzaktan mı saldırıyor? Yakın dövüş ile ayırmak için basit eşik.
+func is_ranged() -> bool:
+	return attack_range > 3.0
+
+
+## Verilen tuşa ("Q" gibi) atanmış yeteneği bulur, yoksa null döner.
+func get_skill_by_hotkey(key: String) -> SkillData:
+	for skill: SkillData in skills:
+		if skill != null and skill.hotkey == key:
+			return skill
+	return null
+
+
+## Portreyi yükler. Dosya yoksa hata vermeden null döner.
+func get_portrait() -> Texture2D:
+	return SkillData._load_texture_or_null(portrait_path)
+
+
+## Oyun içi görüntüyü yükler. Dosya yoksa hata vermeden null döner.
+func get_sprite() -> Texture2D:
+	return SkillData._load_texture_or_null(sprite_path)

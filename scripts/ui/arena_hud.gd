@@ -76,8 +76,8 @@ func bind(player: Player, wave_manager: WaveManager) -> void:
 			_player.abilities.mana_changed.connect(_on_mana_changed)
 			_player.abilities.cooldowns_changed.connect(_on_cooldowns_changed)
 
-		if _player.hero_data != null:
-			_on_hero_changed(_player.hero_data)
+		if _player.arpg_hero_data != null:
+			_on_hero_changed(_player.arpg_hero_data)
 		_on_health_changed(_player.health.current_health, _player.health.max_health)
 		_on_progression_changed(_player.level, _player.xp, _player.xp_to_next, _player.gold)
 
@@ -160,9 +160,9 @@ func _build_quick_hero_bar() -> void:
 	hbox.add_theme_constant_override("separation", 6)
 	vbox.add_child(hbox)
 
-	var heroes: Array[HeroData] = HeroCatalog.get_all_heroes()
+	var heroes: Array[ArpgHeroData] = HeroCatalog.get_all_heroes()
 	for i: int in heroes.size():
-		var h: HeroData = heroes[i]
+		var h: ArpgHeroData = heroes[i]
 		var btn := Button.new()
 		btn.text = "[%d] %s" % [i + 1, h.display_name]
 		btn.focus_mode = Control.FOCUS_NONE
@@ -410,7 +410,7 @@ func _build_hero_select_overlay() -> void:
 	cards_hbox.add_theme_constant_override("separation", 18)
 	outer_vbox.add_child(cards_hbox)
 
-	for hero: HeroData in HeroCatalog.get_all_heroes():
+	for hero: ArpgHeroData in HeroCatalog.get_all_heroes():
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(315.0, 520.0)
 		card.add_theme_stylebox_override("panel", _make_panel_style(COLOR_CARD_BG, hero.accent_color, 2, 10))
@@ -458,7 +458,7 @@ func _build_hero_select_overlay() -> void:
 		var sep := HSeparator.new()
 		cv.add_child(sep)
 
-		for skill: SkillData in hero.skills:
+		for skill: ArpgSkillData in hero.skills:
 			var s_line := _make_label("[%s] %s" % [skill.key_label, skill.display_name], 12, COLOR_TEXT)
 			s_line.tooltip_text = skill.description
 			cv.add_child(s_line)
@@ -503,7 +503,7 @@ func _on_skip_wave_pressed() -> void:
 		_wave_manager.skip_intermission()
 
 
-func _on_hero_changed(hero: HeroData) -> void:
+func _on_hero_changed(hero: ArpgHeroData) -> void:
 	_hero_name_label.text = hero.display_name
 	_hero_class_label.text = "%s — %s" % [hero.get_class_label(), hero.title]
 	_hero_class_label.add_theme_color_override("font_color", hero.accent_color)
@@ -519,7 +519,7 @@ func _on_hero_changed(hero: HeroData) -> void:
 	_refresh_stats_text()
 
 	for i: int in mini(hero.skills.size(), 5):
-		var s: SkillData = hero.skills[i]
+		var s: ArpgSkillData = hero.skills[i]
 		_skill_name_labels[i].text = s.display_name
 		_skill_mana_labels[i].text = "" if s.mana_cost <= 0.0 else "%d" % int(s.mana_cost)
 		if i < _skill_accent_bars.size():
@@ -590,7 +590,7 @@ func _on_progression_changed(lvl: int, current_xp: int, next_xp: int, total_gold
 
 
 func _refresh_stats_text() -> void:
-	if _player == null or _player.hero_data == null:
+	if _player == null or _player.arpg_hero_data == null:
 		return
 	_stats_label.text = "Hasar: %d  |  Zırh: %.0f  |  Hız: %.1f" % [
 		_player._attack.damage, _player.health.armor, _player.move_speed

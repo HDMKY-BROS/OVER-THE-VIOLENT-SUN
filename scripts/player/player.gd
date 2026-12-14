@@ -33,7 +33,7 @@ extends CharacterBody3D
 
 ## Can sıfıra inince bir kez yayılır (sunucuda). DeathScreen bunu dinler.
 signal died
-signal hero_changed(hero: HeroData)
+signal hero_changed(hero: ArpgHeroData)
 signal targeting_skill_changed(skill_index: int)
 signal progression_changed(level: int, xp: int, xp_to_next: int, gold: int)
 signal potions_changed(current_potions: int, max_potions: int)
@@ -65,7 +65,7 @@ const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdsha
 @onready var health: Health = $Health
 
 var abilities: HeroAbilityController
-var hero_data: HeroData
+var arpg_hero_data: ArpgHeroData
 var level: int = 1
 var xp: int = 0
 var xp_to_next: int = 100
@@ -116,7 +116,8 @@ func _ready() -> void:
 	_click_marker.visible = false
 	_setup_click_marker_material()
 	_setup_aim_indicators()
-	_setup_diablo_lantern()
+	if not (self is Hero):
+		_setup_diablo_lantern()
 
 	abilities = HeroAbilityController.new()
 	abilities.name = "HeroAbilityController"
@@ -126,7 +127,7 @@ func _ready() -> void:
 	health.shield_changed.connect(_on_shield_changed)
 	health.damaged.connect(_on_damaged)
 
-	if hero_data == null:
+	if arpg_hero_data == null and not (self is Hero):
 		apply_hero(HeroCatalog.create_veyra(), true)
 	potions_changed.emit(potions, MAX_POTIONS)
 
@@ -136,10 +137,10 @@ func _exit_tree() -> void:
 
 
 ## Kahramanı uygular (statlar, ekipman bonusları, 3D model, yetenekler).
-func apply_hero(new_hero: HeroData, reset_vitals: bool = true) -> void:
+func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 	if new_hero == null:
 		return
-	hero_data = new_hero
+	arpg_hero_data = new_hero
 	_cancel_all_targeting()
 
 	_recalculate_stats(reset_vitals)
@@ -160,7 +161,7 @@ func apply_hero(new_hero: HeroData, reset_vitals: bool = true) -> void:
 
 
 func _recalculate_stats(reset_vitals: bool) -> void:
-	if hero_data == null:
+	if arpg_hero_data == null:
 		return
 	var t_might: int = int(talents.get("might", 0))
 	var t_vit: int = int(talents.get("vitality", 0))
@@ -184,21 +185,21 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var frenzy_dmg_mult: float = 1.45 if frenzy_timer > 0.0 else 1.0
 	var frenzy_spd_mult: float = 1.35 if frenzy_timer > 0.0 else 1.0
 
-	move_speed = (hero_data.move_speed + gear_speed) * frenzy_spd_mult
-	_attack.damage = roundi(float(roundi(float(hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult)
-	_attack.attack_speed = hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0)
-	_attack.attack_range = hero_data.attack_range
+	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult
+	_attack.damage = roundi(float(roundi(float(arpg_hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult)
+	_attack.attack_speed = arpg_hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0)
+	_attack.attack_range = arpg_hero_data.attack_range
 
 	if abilities != null:
-		abilities.max_mana = hero_data.max_mana + float(t_wis) * 35.0
-		abilities.mana_regen = hero_data.mana_regen + float(t_wis) * 1.5
+		abilities.max_mana = arpg_hero_data.max_mana + float(t_wis) * 35.0
+		abilities.mana_regen = arpg_hero_data.mana_regen + float(t_wis) * 1.5
 		if reset_vitals:
 			abilities.current_mana = abilities.max_mana
 		abilities.mana_changed.emit(abilities.current_mana, abilities.max_mana)
 
 	if multiplayer.is_server():
-		var total_hp: int = roundi(float(hero_data.max_health) * hp_scale) + gear_hp
-		health.configure(total_hp, hero_data.armor + gear_armor, not reset_vitals)
+		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp
+		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
 
 
 ## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
@@ -504,8 +505,8 @@ func apply_wave_clear_recovery() -> void:
 func trigger_skill_slot(slot_index: int) -> void:
 	if controls_locked or health.is_dead() or not is_multiplayer_authority():
 		return
-	var skill: SkillData = abilities.get_skill(slot_index)
-	if skill == null or skill.target_type == SkillData.TargetType.PASSIVE:
+	var skill: ArpgSkillData = abilities.get_skill(slot_index)
+	if skill == null or skill.target_type == ArpgSkillData.TargetType.PASSIVE:
 		return
 	if not abilities.can_cast(slot_index):
 		if abilities.current_mana < skill.mana_cost:
@@ -513,7 +514,7 @@ func trigger_skill_slot(slot_index: int) -> void:
 		return
 
 	# Kendine anında uygulanan yetenek (Barok W, R) doğrudan çalışır.
-	if skill.target_type == SkillData.TargetType.SELF_INSTANT:
+	if skill.target_type == ArpgSkillData.TargetType.SELF_INSTANT:
 		_cancel_all_targeting()
 		_send_cast_skill_order(slot_index, global_position)
 		return
@@ -669,7 +670,7 @@ func _send_move_order(world_position: Vector3) -> void:
 
 
 func _send_attack_order(enemy: Enemy) -> void:
-	_request_attack.rpc_id(1, enemy.get_path())
+	_request_attack_path.rpc_id(1, enemy.get_path())
 
 
 func _send_stop_order() -> void:
@@ -716,8 +717,15 @@ func _request_move(world_position: Vector3) -> void:
 	_nav_agent.target_position = world_position
 
 
+## Alt sınıf Hero ile uyumluluk: düşman düğümüyle doğrudan saldırı emri.
+func _request_attack(enemy: Enemy) -> void:
+	if enemy == null:
+		return
+	_send_attack_order(enemy)
+
+
 @rpc("any_peer", "call_local", "reliable")
-func _request_attack(enemy_path: NodePath) -> void:
+func _request_attack_path(enemy_path: NodePath) -> void:
 	if not _is_valid_order_sender():
 		return
 	var enemy := get_node_or_null(enemy_path) as Enemy
@@ -813,8 +821,8 @@ func _request_switch_hero(hero_id: String) -> void:
 	if not _is_valid_order_sender():
 		return
 	apply_hero(HeroCatalog.get_by_id(hero_id), true)
-	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, hero_data.accent_color, 0.45)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, hero_data.display_name.to_upper(), hero_data.accent_color, true)
+	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, arpg_hero_data.accent_color, 0.45)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, arpg_hero_data.display_name.to_upper(), arpg_hero_data.accent_color, true)
 
 
 func _process(delta: float) -> void:
@@ -946,7 +954,7 @@ func _physics_process(delta: float) -> void:
 				_has_attack_target = false
 				_nav_agent.target_position = _attack_move_destination
 
-	if _has_attack_target and is_instance_valid(_attack_target):
+	if _attack_target != null and is_instance_valid(_attack_target):
 		if _attack.is_in_range(self, _attack_target):
 			velocity = Vector3.ZERO
 			_turn_towards(_attack_target.global_position - global_position, delta)
@@ -977,7 +985,7 @@ func _physics_process(delta: float) -> void:
 
 ## Sunucuda çalışır: kahraman menzilliyse ok/ateş topu fırlatır, yakınsa MeleeAttack kullanır.
 func _perform_auto_attack(target_enemy: Enemy) -> void:
-	if hero_data != null and hero_data.is_ranged:
+	if arpg_hero_data != null and arpg_hero_data.is_ranged:
 		if _ranged_cooldown > 0.0 or target_enemy.health.is_dead():
 			return
 		_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
@@ -994,9 +1002,9 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 			TopDownCamera.shake_active(0.16)
 		proj.target_group = "enemies"
 		proj.homing_target = target_enemy
-		proj.color = hero_data.projectile_color
+		proj.color = arpg_hero_data.projectile_color
 		proj.projectile_scale = 0.75
-		if hero_data.id == "veyra":
+		if arpg_hero_data.id == "veyra":
 			proj.chill_stacks = 1
 		var dir: Vector3 = target_enemy.global_position - global_position
 		dir.y = 0.0
@@ -1012,8 +1020,8 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 
 func _on_level_up() -> void:
 	skill_points += 1
-	if hero_data != null:
-		apply_hero(hero_data, false)
+	if arpg_hero_data != null:
+		apply_hero(arpg_hero_data, false)
 	health.heal(100)
 	abilities.restore_mana(60.0)
 	TopDownCamera.shake_active(0.22)
@@ -1169,7 +1177,7 @@ func _setup_aim_indicators() -> void:
 
 
 func _update_aim_indicators() -> void:
-	var skill: SkillData = abilities.get_skill(_aiming_skill_index)
+	var skill: ArpgSkillData = abilities.get_skill(_aiming_skill_index)
 	if skill == null:
 		return
 	var c: Color = skill.accent_color
@@ -1190,8 +1198,8 @@ func _update_aim_indicators() -> void:
 		offset = dir * r
 	var clamped_pos := Vector3(global_position.x + offset.x, 0.08, global_position.z + offset.z)
 
-	if skill.target_type == SkillData.TargetType.DIRECTION or skill.target_type == SkillData.TargetType.DASH:
-		var line_len: float = r if skill.target_type == SkillData.TargetType.DIRECTION else maxf(offset.length(), 1.2)
+	if skill.target_type == ArpgSkillData.TargetType.DIRECTION or skill.target_type == ArpgSkillData.TargetType.DASH:
+		var line_len: float = r if skill.target_type == ArpgSkillData.TargetType.DIRECTION else maxf(offset.length(), 1.2)
 		var line_width: float = clampf(skill.radius * 0.55, 0.85, 2.6)
 		var mid: Vector3 = global_position + dir * (line_len * 0.5)
 		_aim_line_mesh.global_position = Vector3(mid.x, 0.07, mid.z)
@@ -1264,12 +1272,13 @@ func _get_mouse_ground_point(screen_pos: Vector2 = Vector2(-1.0, -1.0)) -> Vecto
 	return global_position + Vector3.FORWARD * 4.0
 
 
-func _show_click_marker(world_position: Vector3, marker_color: Color) -> void:
+func _show_click_marker(world_position: Vector3, marker_color: Color = Color(-1.0, 0.0, 0.0, 0.0)) -> void:
 	if _marker_tween != null and _marker_tween.is_valid():
 		_marker_tween.kill()
 
+	var resolved_color: Color = move_marker_color if marker_color.r < 0.0 else marker_color
 	if _click_marker_material != null:
-		_click_marker_material.albedo_color = marker_color
+		_click_marker_material.albedo_color = resolved_color
 
 	_click_marker.global_position = world_position + Vector3.UP * 0.02
 	_click_marker.scale = Vector3.ONE

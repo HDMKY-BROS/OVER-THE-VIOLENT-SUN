@@ -28,9 +28,9 @@ extends Node
 
 ## "Tek Oyunculu" ile açılacak harita (varsayılan: Bölüm I Diablo ARPG hikâye haritası).
 @export var single_player_scene: PackedScene
-const CAMPAIGN_SCENE: PackedScene = preload("res://scenes/levels/campaign_act1.tscn")
-const CAMPAIGN_ACT2_SCENE: PackedScene = preload("res://scenes/levels/campaign_act2.tscn")
-const CAMPAIGN_ACT3_SCENE: PackedScene = preload("res://scenes/levels/campaign_act3.tscn")
+const CAMPAIGN_ACT1_PATH: String = "res://scenes/levels/campaign_act1.tscn"
+const CAMPAIGN_ACT2_PATH: String = "res://scenes/levels/campaign_act2.tscn"
+const CAMPAIGN_ACT3_PATH: String = "res://scenes/levels/campaign_act3.tscn"
 
 @export_group("Görünüm")
 ## Kahraman görselinin fareye tepki olarak en fazla kaç piksel kayacağı.
@@ -151,8 +151,16 @@ func _process(delta: float) -> void:
 
 # --- Buton sinyalleri ---
 
+func _load_act_scene(act_number: int) -> PackedScene:
+	var path: String = CAMPAIGN_ACT3_PATH if act_number == 3 else (CAMPAIGN_ACT2_PATH if act_number == 2 else CAMPAIGN_ACT1_PATH)
+	var loaded: PackedScene = load(path) as PackedScene
+	if loaded != null:
+		return loaded
+	return single_player_scene
+
+
 func _on_single_player_pressed() -> void:
-	var target_scene: PackedScene = CAMPAIGN_SCENE if CAMPAIGN_SCENE != null else single_player_scene
+	var target_scene: PackedScene = _load_act_scene(1)
 	if target_scene == null:
 		push_error("MainMenu: açılacak harita sahnesi boş.")
 		return
@@ -169,7 +177,7 @@ func _on_single_player_pressed() -> void:
 
 ## Bölüm I <-> II <-> III arası kesintisiz geçiş yapar (kahraman durumu CampaignState üzerinden taşınır).
 func transition_to_act(act_number: int) -> void:
-	var target_scene: PackedScene = CAMPAIGN_ACT3_SCENE if act_number == 3 else (CAMPAIGN_ACT2_SCENE if act_number == 2 else CAMPAIGN_SCENE)
+	var target_scene: PackedScene = _load_act_scene(act_number)
 	if target_scene == null:
 		return
 	AudioManager.stop_music()
@@ -213,7 +221,7 @@ func _return_to_menu() -> void:
 func restart_game() -> void:
 	if _current_game == null:
 		return
-	var target_scene: PackedScene = CAMPAIGN_ACT3_SCENE if _current_act == 3 else (CAMPAIGN_ACT2_SCENE if _current_act == 2 else (CAMPAIGN_SCENE if CAMPAIGN_SCENE != null else single_player_scene))
+	var target_scene: PackedScene = _load_act_scene(_current_act)
 	if target_scene == null:
 		return
 	if _current_act == 1:

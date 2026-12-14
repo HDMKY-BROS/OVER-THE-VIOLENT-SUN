@@ -2,7 +2,7 @@ class_name TopDownCamera
 extends Node3D
 ## Yukarıdan eğik bakan Dota 2 tarzı serbest MOBA kamera.
 ##
-## - Kenar kaydırma: fare ekran kenarına (edge_margin px) gelince kamera o yöne akar.
+## - Kenar kaydırma: fare ekran kenarına (scroll_edge_margin px) gelince kamera o yöne akar.
 ## - Orta tuşla sürükleme: orta tuş basılıyken harita fareyle 1:1 sürüklenir.
 ## - Kahramana odaklanma: Space veya F1 ile kamera yumuşakça hedefe döner;
 ##   tuş basılı tutulduğu sürece hedefi takip eder.
@@ -42,7 +42,7 @@ extends Node3D
 @export var edge_scroll_enabled: bool = true
 
 ## Kenar kaydırmanın devreye gireceği ekran kenarı kalınlığı.
-@export_range(1.0, 100.0, 1.0, "suffix:px") var edge_margin: float = 20.0
+@export_range(1.0, 100.0, 1.0, "suffix:px") var scroll_edge_margin: float = 20.0
 
 ## Kenar kaydırma hızı.
 @export_range(1.0, 60.0, 0.5, "suffix:m/s") var edge_scroll_speed: float = 18.0
@@ -116,9 +116,9 @@ func _ready() -> void:
 		_window_focused = DisplayServer.window_is_focused()
 	# İlk karede kamera hedefin üstünden başlasın, uzaktan kaymasın.
 	if target != null:
-		global_position = _clamp_to_bounds(target.global_position)
+		global_position = _clamp_world_to_bounds(target.global_position)
 	else:
-		global_position = _clamp_to_bounds(global_position)
+		global_position = _clamp_world_to_bounds(global_position)
 	_update_camera_offset()
 
 
@@ -209,7 +209,7 @@ func _process(delta: float) -> void:
 			_returning_to_target = false
 
 	if (holding_focus or _returning_to_target) and is_instance_valid(target) and not _is_dragging:
-		var goal: Vector3 = _clamp_to_bounds(target.global_position)
+		var goal: Vector3 = _clamp_world_to_bounds(target.global_position)
 		var follow_weight: float = 1.0 - exp(-follow_speed * delta)
 		global_position = global_position.lerp(goal, follow_weight)
 		if not holding_focus and _horizontal_distance(global_position, goal) <= FOCUS_ARRIVE_EPSILON:
@@ -220,7 +220,7 @@ func _process(delta: float) -> void:
 	elif not diablo_follow_mode:
 		_returning_to_target = false
 
-	global_position = _clamp_to_bounds(global_position)
+	global_position = _clamp_world_to_bounds(global_position)
 
 	# Sınırlar oyun sırasında Inspector'dan değişirse de uyulsun.
 	_target_distance = _clamp_distance(_target_distance)
@@ -258,7 +258,7 @@ func _handle_drag_motion(mouse_position: Vector2) -> void:
 
 	var delta_world: Vector3 = (prev_hit as Vector3) - (curr_hit as Vector3)
 	delta_world.y = 0.0
-	global_position = _clamp_to_bounds(global_position + delta_world * drag_sensitivity)
+	global_position = _clamp_world_to_bounds(global_position + delta_world * drag_sensitivity)
 
 
 ## Fare ekran kenarlarındaysa kameranın kayacağı yatay birim yönü döndürür.
@@ -279,14 +279,14 @@ func _get_edge_scroll_direction() -> Vector3:
 		return Vector3.ZERO
 
 	var direction: Vector3 = Vector3.ZERO
-	if mouse_pos.x <= edge_margin:
+	if mouse_pos.x <= scroll_edge_margin:
 		direction.x -= 1.0
-	elif mouse_pos.x >= view_size.x - edge_margin:
+	elif mouse_pos.x >= view_size.x - scroll_edge_margin:
 		direction.x += 1.0
 
-	if mouse_pos.y <= edge_margin:
+	if mouse_pos.y <= scroll_edge_margin:
 		direction.z -= 1.0
-	elif mouse_pos.y >= view_size.y - edge_margin:
+	elif mouse_pos.y >= view_size.y - scroll_edge_margin:
 		direction.z += 1.0
 
 	return direction.normalized() if direction != Vector3.ZERO else Vector3.ZERO
@@ -344,7 +344,7 @@ func _clamp_distance(value: float) -> float:
 	return clampf(value, min_distance, maxf(min_distance, max_distance))
 
 
-func _clamp_to_bounds(world_position: Vector3) -> Vector3:
+func _clamp_world_to_bounds(world_position: Vector3) -> Vector3:
 	if not use_map_bounds:
 		return world_position
 	var min_x: float = minf(map_bounds_min.x, map_bounds_max.x)
@@ -361,7 +361,7 @@ func _clamp_to_bounds(world_position: Vector3) -> Vector3:
 func _distance_to_clamped_target() -> float:
 	if not is_instance_valid(target):
 		return INF
-	return _horizontal_distance(global_position, _clamp_to_bounds(target.global_position))
+	return _horizontal_distance(global_position, _clamp_world_to_bounds(target.global_position))
 
 
 func _horizontal_distance(a: Vector3, b: Vector3) -> float:

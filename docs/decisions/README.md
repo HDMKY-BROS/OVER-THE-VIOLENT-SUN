@@ -6,3 +6,6 @@ Bir karar değişirse eski dosyayı silme. Yeni kayıt aç ve eskisinin Durum sa
 | No | Karar | Durum |
 |---|---|---|
 | [0001](0001-motor-ag-ve-platform.md) | Motor, ağ modeli ve platform | Kabul edildi |
+| [0002](0002-kahraman-veri-yapisi.md) | Kahraman ve yetenek veri yapısı | Öneri |
+| [0003](0003-kahraman-3d-model-ve-animasyon.md) | Kahramanlar iskeletli 3D model ve animasyonla gösterilir | Öneri |
+| [0004](0004-diablo-arpg-yonu.md) | Oyun türü ve görsel dil — Diablo tarzı karanlık gotik hikâyeli ARPG | Taslak |

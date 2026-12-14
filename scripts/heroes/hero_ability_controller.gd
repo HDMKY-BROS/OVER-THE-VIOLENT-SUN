@@ -9,7 +9,7 @@ signal mana_changed(current_mana: float, max_mana: float)
 signal cooldowns_changed(cooldowns: Array[float], max_cooldowns: Array[float])
 signal passive_stacks_changed(stacks: int, max_stacks: int)
 
-var hero: HeroData
+var hero: ArpgHeroData
 var current_mana: float = 250.0
 var max_mana: float = 250.0
 var mana_regen: float = 8.0
@@ -25,7 +25,7 @@ var _health_regen_accum: float = 0.0
 var _cd_emit_timer: float = 0.0
 
 
-func setup(p_player: Player, p_hero: HeroData, level: int = 1, reset_mana: bool = true) -> void:
+func setup(p_player: Player, p_hero: ArpgHeroData, level: int = 1, reset_mana: bool = true) -> void:
 	var same_hero: bool = hero != null and p_hero != null and hero.id == p_hero.id
 	_player = p_player
 	hero = p_hero
@@ -87,15 +87,15 @@ func restore_mana(amount: float) -> void:
 	mana_changed.emit(current_mana, max_mana)
 
 
-func get_skill(slot_index: int) -> SkillData:
+func get_skill(slot_index: int) -> ArpgSkillData:
 	if hero == null or slot_index < 0 or slot_index >= hero.skills.size():
 		return null
 	return hero.skills[slot_index]
 
 
 func can_cast(slot_index: int) -> bool:
-	var skill: SkillData = get_skill(slot_index)
-	if skill == null or skill.target_type == SkillData.TargetType.PASSIVE:
+	var skill: ArpgSkillData = get_skill(slot_index)
+	if skill == null or skill.target_type == ArpgSkillData.TargetType.PASSIVE:
 		return false
 	if cooldowns[slot_index] > 0.0:
 		return false
@@ -127,7 +127,7 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 	if not can_cast(slot_index):
 		return false
 
-	var skill: SkillData = get_skill(slot_index)
+	var skill: ArpgSkillData = get_skill(slot_index)
 	current_mana = maxf(current_mana - skill.mana_cost, 0.0)
 	cooldowns[slot_index] = skill.cooldown
 	max_cooldowns[slot_index] = skill.cooldown

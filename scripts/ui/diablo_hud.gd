@@ -194,8 +194,8 @@ func bind(player: Player, quest_manager: QuestManager) -> void:
 			_player.abilities.mana_changed.connect(_on_mana_changed)
 			_player.abilities.cooldowns_changed.connect(_on_cooldowns_changed)
 
-		if _player.hero_data != null:
-			_on_hero_changed(_player.hero_data)
+		if _player.arpg_hero_data != null:
+			_on_hero_changed(_player.arpg_hero_data)
 		_on_health_changed(_player.health.current_health, _player.health.max_health)
 		_on_progression_changed(_player.level, _player.xp, _player.xp_to_next, _player.gold)
 		_on_potions_changed(_player.potions, Player.MAX_POTIONS)
@@ -403,9 +403,9 @@ func _build_quick_hero_bar() -> void:
 	hbox.add_theme_constant_override("separation", 4)
 	_root.add_child(hbox)
 
-	var heroes: Array[HeroData] = HeroCatalog.get_all_heroes()
+	var heroes: Array[ArpgHeroData] = HeroCatalog.get_all_heroes()
 	for i: int in heroes.size():
-		var h: HeroData = heroes[i]
+		var h: ArpgHeroData = heroes[i]
 		var btn := Button.new()
 		btn.text = "%d:%s" % [i + 1, h.display_name]
 		btn.focus_mode = Control.FOCUS_NONE
@@ -1107,7 +1107,7 @@ func _build_hero_select_overlay() -> void:
 	cards.add_theme_constant_override("separation", 16)
 	outer.add_child(cards)
 
-	for hero: HeroData in HeroCatalog.get_all_heroes():
+	for hero: ArpgHeroData in HeroCatalog.get_all_heroes():
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(290.0, 480.0)
 		card.add_theme_stylebox_override("panel", _make_panel_style(COLOR_CARD, hero.accent_color, 2, 8, 10.0, 8.0))
@@ -1140,7 +1140,7 @@ func _build_hero_select_overlay() -> void:
 		cv.add_child(_make_label("Can: %d | Mana: %d | Zırh: %.0f | Hasar: %d (%s)" % [hero.max_health, int(hero.max_mana), hero.armor, hero.attack_damage, range_txt], 11, COLOR_GOLD))
 		cv.add_child(HSeparator.new())
 
-		for s: SkillData in hero.skills:
+		for s: ArpgSkillData in hero.skills:
 			var sl := _make_label("[%s] %s" % [s.key_label, s.display_name], 11, COLOR_TEXT)
 			sl.tooltip_text = s.description
 			cv.add_child(sl)
@@ -1546,13 +1546,13 @@ func _on_replay_pressed() -> void:
 		get_tree().reload_current_scene()
 
 
-func _on_hero_changed(hero: HeroData) -> void:
+func _on_hero_changed(hero: ArpgHeroData) -> void:
 	if _portrait_rect != null:
 		_portrait_rect.texture = _load_portrait(hero.portrait_path)
 	_refresh_meta()
 
 	for i: int in mini(hero.skills.size(), 5):
-		var s: SkillData = hero.skills[i]
+		var s: ArpgSkillData = hero.skills[i]
 		_skill_name_labels[i].text = s.display_name
 		_skill_mana_labels[i].text = "" if s.mana_cost <= 0.0 else "%d" % int(s.mana_cost)
 		if i < _skill_accent_bars.size():
@@ -1694,10 +1694,10 @@ func _on_shop_gamble() -> void:
 
 
 func _refresh_inventory_panel() -> void:
-	if _player == null or _inventory_panel == null or _player.hero_data == null:
+	if _player == null or _inventory_panel == null or _player.arpg_hero_data == null:
 		return
 	_inv_stats_label.text = "%s (Sv.%d)  |  Altın: %d\nCan: %d/%d  |  Mana: %d/%d\nHasar: %d (Ocak +%d)  |  Zırh: %.1f (Ocak +%d)  |  Hız: %.1f" % [
-		_player.hero_data.display_name, _player.level, _player.gold,
+		_player.arpg_hero_data.display_name, _player.level, _player.gold,
 		_player.health.current_health, _player.health.max_health,
 		int(_player.abilities.current_mana), int(_player.abilities.max_mana),
 		_player._attack.damage, _player.weapon_upgrade_level,
@@ -1758,9 +1758,9 @@ func _refresh_shop_panel() -> void:
 
 
 func _refresh_meta() -> void:
-	if _player == null or _player.hero_data == null:
+	if _player == null or _player.arpg_hero_data == null:
 		return
-	_level_label.text = "Sv.%d %s" % [_player.level, _player.hero_data.display_name]
+	_level_label.text = "Sv.%d %s" % [_player.level, _player.arpg_hero_data.display_name]
 	_stats_label.text = "Hsr:%d Zrh:%.0f Altın:%d" % [
 		_player._attack.damage, _player.health.armor, _player.gold
 	]

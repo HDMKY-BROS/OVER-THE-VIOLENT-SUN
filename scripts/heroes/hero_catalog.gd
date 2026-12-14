@@ -3,7 +3,7 @@ extends RefCounted
 ## Test ve prototip için 3 sınıfın kahramanlarını (Tank, Savaşçı, Büyücü) üretir.
 
 
-static func get_all_heroes() -> Array[HeroData]:
+static func get_all_heroes() -> Array[ArpgHeroData]:
 	return [
 		create_barok(),
 		create_veyra(),
@@ -11,20 +11,20 @@ static func get_all_heroes() -> Array[HeroData]:
 	]
 
 
-static func get_by_id(hero_id: String) -> HeroData:
-	for hero: HeroData in get_all_heroes():
+static func get_by_id(hero_id: String) -> ArpgHeroData:
+	for hero: ArpgHeroData in get_all_heroes():
 		if hero.id == hero_id:
 			return hero
 	return create_veyra()
 
 
 ## 1. TANK — Barok "Demir Siper"
-static func create_barok() -> HeroData:
-	var h := HeroData.new()
+static func create_barok() -> ArpgHeroData:
+	var h := ArpgHeroData.new()
 	h.id = "barok"
 	h.display_name = "Barok"
 	h.title = "Demir Siper"
-	h.hero_class = HeroData.HeroClass.TANK
+	h.hero_class = ArpgHeroData.HeroClass.TANK
 	h.summary = "Yüksek can, zırh, kalkan ve alan sersemletmeleriyle sürüyü omuzlayan ön cephe tankı."
 	h.portrait_path = "res://assets/heroes/barok_portrait.jpg"
 	h.primary_color = Color(0.28, 0.42, 0.58)
@@ -42,42 +42,42 @@ static func create_barok() -> HeroData:
 	h.is_ranged = false
 	h.projectile_color = Color(1.0, 0.82, 0.35)
 	h.skills = [
-		SkillData.create(
+		ArpgSkillData.create(
 			"barok_p", "Çelik Zırh", "P",
 			"Pasif: Yüksek zırh ile hasar azaltır. Her 4. vuruş çevredeki düşmanlara 35 alan hasarı vurur.",
-			0.0, 0.0, 0.0, 2.8, SkillData.TargetType.PASSIVE, Color(0.85, 0.72, 0.4)
+			0.0, 0.0, 0.0, 2.8, ArpgSkillData.TargetType.PASSIVE, Color(0.85, 0.72, 0.4)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"barok_q", "Kalkan Darbesi", "Q",
 			"Önündeki koniye kalkanla vurur: 70 hasar, geri itme ve 1.5 sn Sersemletme.",
-			5.0, 40.0, 5.5, 4.8, SkillData.TargetType.DIRECTION, Color(1.0, 0.76, 0.25)
+			5.0, 40.0, 5.5, 4.8, ArpgSkillData.TargetType.DIRECTION, Color(1.0, 0.76, 0.25)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"barok_w", "Demir Kalkan", "W",
 			"4 sn boyunca 240 hasar emen kalkan açar ve yakındaki düşmanları sarsıp yavaşlatır.",
-			10.0, 55.0, 0.0, 5.5, SkillData.TargetType.SELF_INSTANT, Color(0.45, 0.85, 1.0)
+			10.0, 55.0, 0.0, 5.5, ArpgSkillData.TargetType.SELF_INSTANT, Color(0.45, 0.85, 1.0)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"barok_e", "Hücum Kırıcı", "E",
 			"Hedef yöne atılır, yolundaki düşmanlara 60 hasar verir ve varışta şok dalgası patlatır.",
-			7.5, 50.0, 8.5, 3.0, SkillData.TargetType.DASH, Color(1.0, 0.58, 0.2)
+			7.5, 50.0, 8.5, 3.0, ArpgSkillData.TargetType.DASH, Color(1.0, 0.58, 0.2)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"barok_r", "Güneş Kalesi", "R",
 			"Yere kalkan çakar: 6.5m alanda 145 hasar + 2.2 sn Sersemletme ve 5 sn can yenileyen altın kale alanı.",
-			24.0, 105.0, 0.0, 6.5, SkillData.TargetType.SELF_INSTANT, Color(1.0, 0.82, 0.22)
+			24.0, 105.0, 0.0, 6.5, ArpgSkillData.TargetType.SELF_INSTANT, Color(1.0, 0.82, 0.22)
 		),
 	]
 	return h
 
 
 ## 2. SAVAŞÇI — Veyra "Kara Ayaz" (#17 & #19)
-static func create_veyra() -> HeroData:
-	var h := HeroData.new()
+static func create_veyra() -> ArpgHeroData:
+	var h := ArpgHeroData.new()
 	h.id = "veyra"
 	h.display_name = "Veyra"
 	h.title = "Kara Ayaz"
-	h.hero_class = HeroData.HeroClass.WARRIOR
+	h.hero_class = ArpgHeroData.HeroClass.WARRIOR
 	h.summary = "Buz ve gölge oklarıyla düşmanları Ayazlayıp donduran, Parçalanma zincirleriyle sürüyü eriten menzilli okçu."
 	h.portrait_path = "res://assets/heroes/veyra_portrait.jpg"
 	h.primary_color = Color(0.16, 0.2, 0.34)
@@ -95,42 +95,42 @@ static func create_veyra() -> HeroData:
 	h.is_ranged = true
 	h.projectile_color = Color(0.48, 0.9, 1.0)
 	h.skills = [
-		SkillData.create(
+		ArpgSkillData.create(
 			"veyra_p", "Kara Kırağı", "P",
 			"Pasif: Oklar ve yetenekler Ayaz (%15 yavaşlatma) biriktirir. 3 yük = 1.5 sn Donma. Donmuş hedef yetenekle vurulunca/ölünce Parçalanır (65 AoE).",
-			0.0, 0.0, 0.0, 3.5, SkillData.TargetType.PASSIVE, Color(0.48, 0.9, 1.0)
+			0.0, 0.0, 0.0, 3.5, ArpgSkillData.TargetType.PASSIVE, Color(0.48, 0.9, 1.0)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"veyra_q", "Delici Kırağı", "Q",
 			"Önündeki tüm düşmanları delip geçen buz mızrağı: 80 hasar + 2 Ayaz yükü.",
-			4.5, 45.0, 14.0, 1.2, SkillData.TargetType.DIRECTION, Color(0.45, 0.92, 1.0)
+			4.5, 45.0, 14.0, 1.2, ArpgSkillData.TargetType.DIRECTION, Color(0.45, 0.92, 1.0)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"veyra_w", "Karanlık Tipi", "W",
 			"Hedef 4.5m alana 3 sn buz oku yağmuru: her 0.5 sn'de 26 hasar ve Ayaz yükü.",
-			9.0, 75.0, 13.0, 4.5, SkillData.TargetType.POINT_AOE, Color(0.32, 0.72, 1.0)
+			9.0, 75.0, 13.0, 4.5, ArpgSkillData.TargetType.POINT_AOE, Color(0.32, 0.72, 1.0)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"veyra_e", "Ayaz Sıçraması", "E",
 			"Hedef yöne sıçrar; çıkış noktasında düşmanları iten ve donduran buz kapanı bırakır (55 hasar).",
-			7.0, 55.0, 8.0, 3.6, SkillData.TargetType.DASH, Color(0.62, 0.95, 1.0)
+			7.0, 55.0, 8.0, 3.6, ArpgSkillData.TargetType.DASH, Color(0.62, 0.95, 1.0)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"veyra_r", "Güneş Söndüren", "R",
 			"Koni şeklinde 7 kara-buz oku: 90 hasar + 2 Ayaz. Donmuş düşmanlara %50 ekstra infaz hasarı ve Parçalanma!",
-			22.0, 115.0, 14.0, 5.5, SkillData.TargetType.DIRECTION, Color(0.55, 0.62, 1.0)
+			22.0, 115.0, 14.0, 5.5, ArpgSkillData.TargetType.DIRECTION, Color(0.55, 0.62, 1.0)
 		),
 	]
 	return h
 
 
 ## 3. BÜYÜCÜ — Solarion "Kızıl Güneş"
-static func create_solarion() -> HeroData:
-	var h := HeroData.new()
+static func create_solarion() -> ArpgHeroData:
+	var h := ArpgHeroData.new()
 	h.id = "solarion"
 	h.display_name = "Solarion"
 	h.title = "Kızıl Güneş"
-	h.hero_class = HeroData.HeroClass.MAGE
+	h.hero_class = ArpgHeroData.HeroClass.MAGE
 	h.summary = "Kavurucu güneş büyüleri, ışınlanma ve düşmanları merkeze çeken Kıyamet Güneşi ile yüksek alan hasarı."
 	h.portrait_path = "res://assets/heroes/solarion_portrait.jpg"
 	h.primary_color = Color(0.58, 0.14, 0.12)
@@ -148,30 +148,30 @@ static func create_solarion() -> HeroData:
 	h.is_ranged = true
 	h.projectile_color = Color(1.0, 0.55, 0.15)
 	h.skills = [
-		SkillData.create(
+		ArpgSkillData.create(
 			"solarion_p", "Kavurucu Yankı", "P",
 			"Pasif: Yetenekler 4 sn Yanma (14/sn) uygular. Her 3. yetenek %35 ekstra hasar ve daha geniş patlama kazanır!",
-			0.0, 0.0, 0.0, 0.0, SkillData.TargetType.PASSIVE, Color(1.0, 0.6, 0.15)
+			0.0, 0.0, 0.0, 0.0, ArpgSkillData.TargetType.PASSIVE, Color(1.0, 0.6, 0.15)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"solarion_q", "Alev Küresi", "Q",
 			"İlk çarptığı yerde patlayan ateş topu: 2.8m alanda 85 hasar + Yanma.",
-			3.8, 45.0, 15.0, 2.8, SkillData.TargetType.DIRECTION, Color(1.0, 0.42, 0.12)
+			3.8, 45.0, 15.0, 2.8, ArpgSkillData.TargetType.DIRECTION, Color(1.0, 0.42, 0.12)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"solarion_w", "Güneş Patlaması", "W",
 			"0.45 sn sonra hedef 4.2m alana güneş sütunu indirir: 120 hasar + 0.9 sn Sersemletme + Yanma.",
-			7.5, 70.0, 14.0, 4.2, SkillData.TargetType.POINT_AOE, Color(1.0, 0.72, 0.18)
+			7.5, 70.0, 14.0, 4.2, ArpgSkillData.TargetType.POINT_AOE, Color(1.0, 0.72, 0.18)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"solarion_e", "Kor Sıçraması", "E",
 			"Hedef noktaya anında ışınlanır; hem çıkış hem varış noktasında 3m ateş halkası patlatır (60 hasar).",
-			8.5, 60.0, 9.5, 3.0, SkillData.TargetType.DASH, Color(1.0, 0.35, 0.25)
+			8.5, 60.0, 9.5, 3.0, ArpgSkillData.TargetType.DASH, Color(1.0, 0.35, 0.25)
 		),
-		SkillData.create(
+		ArpgSkillData.create(
 			"solarion_r", "Kıyamet Güneşi", "R",
 			"4 sn boyunca hedef 6m alanda düşmanları merkeze çeken dev bir güneş çağırır (48/tık) ve 140 hasarlık süpernovayla biter!",
-			26.0, 130.0, 13.0, 6.0, SkillData.TargetType.POINT_AOE, Color(1.0, 0.3, 0.08)
+			26.0, 130.0, 13.0, 6.0, ArpgSkillData.TargetType.POINT_AOE, Color(1.0, 0.3, 0.08)
 		),
 	]
 	return h

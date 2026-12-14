@@ -9,7 +9,7 @@ const RANGER_SCENE: PackedScene = preload("res://assets/models/characters/Ranger
 const WIZARD_SCENE: PackedScene = preload("res://assets/models/characters/Wizard.gltf")
 
 
-static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: HeroData) -> StylizedRig:
+static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: ArpgHeroData) -> StylizedRig:
 	var old_visuals := player.get_node_or_null("HeroVisuals")
 	if old_visuals != null:
 		old_visuals.queue_free()

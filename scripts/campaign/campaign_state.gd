@@ -22,10 +22,10 @@ static var carried_lore: int = 0
 
 
 static func save_from_player(player: Player, total_kills: int = 0, lore_count: int = 0) -> void:
-	if player == null or player.hero_data == null:
+	if player == null or player.arpg_hero_data == null:
 		return
 	has_saved_hero = true
-	hero_id = player.hero_data.id
+	hero_id = player.arpg_hero_data.id
 	level = player.level
 	xp = player.xp
 	xp_to_next = player.xp_to_next

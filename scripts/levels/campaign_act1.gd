@@ -174,7 +174,7 @@ func _on_hero_confirmed(hero_id: String) -> void:
 
 func _on_story_intro_finished(accepted_quest: bool) -> void:
 	player.controls_locked = false
-	VfxHelper.spawn_pillar(self, player.global_position, 1.8, player.hero_data.accent_color, 0.55)
+	VfxHelper.spawn_pillar(self, player.global_position, 1.8, player.arpg_hero_data.accent_color, 0.55)
 	if accepted_quest:
 		if _kaelen_npc != null:
 			_kaelen_npc.set_quest_marker_visible(false)
