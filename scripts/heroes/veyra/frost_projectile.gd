@@ -6,7 +6,7 @@ extends Node3D
 ## Delici (pierce) ise yolundaki herkese bir kez vurur, değilse ilk vuruşta söner.
 ##
 ## Ağ notu: hareket görüntüdür, vuruş ve hasar sadece sunucuda hesaplanır
-## (multiplayer.is_server()). Co-op gelince istemcilerde de oluşturulması ayrı iş.
+## (multiplayer.is_server()). İstemcilerde VeyraSkills._show_cast ile sadece görüntü olarak oluşturulur.
 
 var skills: VeyraSkills
 var direction: Vector3 = Vector3.FORWARD
