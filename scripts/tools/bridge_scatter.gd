@@ -36,6 +36,20 @@ const CLIFF_MAX := Vector2(64.2, 20.2)
 # Gizli geçit girişinin önü: buraya çarpışmalı hiçbir şey konmaz.
 const HIDDEN_KEEP_MIN := Vector2(14.5, 6.0)
 const HIDDEN_KEEP_MAX := Vector2(24.0, 16.0)
+# Labirent kayalarının kutudan taşma oranı (issue #64). Eskiden 1.14-1.26 idi;
+# kayalar koridora taşıp geçidi gözle daralttığı için azaltıldı. Çarpışma değişmez.
+const MAZE_ROCK_GROW := Vector2(1.03, 1.09)
+const DEFAULT_ROCK_GROW := Vector2(1.14, 1.26)
+# Gizli geçidin zemin seviyesindeki giriş salonuna açılan küçük cepler (issue #64).
+# [uçurum kutusu, cebin açıldığı yüz, yüz boyunca başlangıç (m), genişlik (m), derinlik (m)]
+# Sadece kutunun kendisinden oyulur, kutu en az 0.6 m kalın kalır: yeni bir yol açılmaz.
+# Patika (Trail) burada zemin seviyesinde; yükselen kısımda cep açmak boşluk/çukur yaratırdı.
+const POCKETS: Array = [
+	["Cliff73", "+z", 25.5, 2.5, 1.4],
+	["Cliff91", "-z", 25.0, 2.5, 1.6],
+]
+## Cep kayaları ayrı bir RNG ile dizilir; ana RNG sırası değişmesin, haritanın geri kalanı aynı kalsın.
+const POCKET_SEED: int = SEED + 64
 
 const M := "res://assets/models/"
 const PINES: Array[String] = [M + "forest/PineTree_1.glb", M + "forest/PineTree_2.glb", M + "forest/PineTree_3.glb"]
@@ -147,7 +161,9 @@ func _run() -> void:
 	_resize_ground_and_river()
 	_rebuild_walls()
 	_move_markers()
+	_carve_pockets()
 	_dress_cliffs()
+	_dress_pockets()
 	_dress_bridge()
 	_build_cart()
 	_build_monument()
@@ -939,13 +955,22 @@ func _dress_cliffs() -> void:
 		if mi:
 			mi.material_override = core_mat
 			mi.scale = Vector3(0.8, 0.94, 0.8)
+		if body.has_meta(&"pocket_piece"):
+			continue  # _dress_pockets diker
+		if body.has_meta(&"pocket_orig_size"):
+			# Cep açılmış kutu: RNG sırası eskisiyle aynı kalsın diye eski boyutla "kuru"
+			# çalıştır (kaya eklemez). Asıl kayaları _dress_pockets diker.
+			_fit_rock(Transform3D.IDENTITY, body.get_meta(&"pocket_orig_size"), MAZE_ROCK_GROW, true)
+			continue
 		var xf: Transform3D = _world_xf(body) * cs.transform
-		_fit_rock(xf, size)
+		var grow: Vector2 = MAZE_ROCK_GROW if body.get_parent().name == &"Cliffs" else DEFAULT_ROCK_GROW
+		_fit_rock(xf, size, grow)
 
 
 ## Kutuyu üst üste kaya katmanlarıyla doldurur. Yassı kayalar dikey uzatılınca
 ## sivri piramide döndüğü için uzun kutular birkaç katmana bölünür.
-func _fit_rock(box_xf: Transform3D, size: Vector3) -> void:
+## dry = true: sadece RNG'yi aynı sayıda ilerletir, kaya eklemez.
+func _fit_rock(box_xf: Transform3D, size: Vector3, grow_range: Vector2 = DEFAULT_ROCK_GROW, dry: bool = false) -> void:
 	var min_xz: float = minf(size.x, size.z)
 	var layers: int = clampi(ceili(size.y / maxf(min_xz * 0.6, 0.5)), 1, 6)
 	var layer_h: float = size.y / float(layers)
@@ -960,7 +985,7 @@ func _fit_rock(box_xf: Transform3D, size: Vector3) -> void:
 		var model_size: Vector3 = a.size
 		if steps % 2 == 1:
 			model_size = Vector3(a.size.z, a.size.y, a.size.x)
-		var grow_xz: float = _rng.randf_range(1.14, 1.26) * (1.0 - 0.06 * float(li) / float(layers))
+		var grow_xz: float = _rng.randf_range(grow_range.x, grow_range.y) * (1.0 - 0.06 * float(li) / float(layers))
 		var h: float = layer_h * _rng.randf_range(1.5, 1.8)
 		var s := Vector3(size.x * grow_xz / model_size.x, h / model_size.y, size.z * grow_xz / model_size.z)
 		if steps % 2 == 1:
@@ -971,7 +996,111 @@ func _fit_rock(box_xf: Transform3D, size: Vector3) -> void:
 		var center_y: float = bottom + layer_h * (float(li) + 0.5) + (layer_h * 0.15 if li == layers - 1 else 0.0)
 		var center: Vector3 = box_xf * Vector3(_rng.randf_range(-0.1, 0.1), center_y, _rng.randf_range(-0.1, 0.1))
 		var origin: Vector3 = center - basis * a.get_center()
-		_add_instance("CliffRocks", model, Transform3D(basis, origin), {})
+		if not dry:
+			_add_instance("CliffRocks", model, Transform3D(basis, origin), {})
+
+
+## Gizli geçidin giriş salonuna POCKETS'taki cepleri oyar (issue #64). Tekrar
+## çalıştırılabilir: önce eski parçaları silip kutuları ilk boyutlarına döndürür.
+## Kutu parçalara bölünür: asıl kutu ilk parça olur, diğerleri "<ad>Pocket<n>" adıyla eklenir.
+func _carve_pockets() -> void:
+	var cliffs: Node3D = _root.get_node("Level/EastBank/Cliffs")
+	for c: Node in cliffs.get_children():
+		if c.has_meta(&"pocket_piece"):
+			cliffs.remove_child(c)
+			c.free()
+	for c: Node in cliffs.get_children():
+		if c.has_meta(&"pocket_orig_size"):
+			_set_cliff_box(c as StaticBody3D, c.get_meta(&"pocket_orig_pos"), c.get_meta(&"pocket_orig_size"))
+			c.remove_meta(&"pocket_orig_size")
+			c.remove_meta(&"pocket_orig_pos")
+	for p: Array in POCKETS:
+		var body := cliffs.get_node(str(p[0])) as StaticBody3D
+		var cs := body.get_node("CollisionShape3D") as CollisionShape3D
+		if not body.transform.basis.is_equal_approx(Basis.IDENTITY) or not cs.transform.is_equal_approx(Transform3D.IDENTITY):
+			push_error("Cep atlandı, kutu döndürülmüş: %s" % p[0])
+			continue
+		var size: Vector3 = (cs.shape as BoxShape3D).size
+		var pos: Vector3 = body.position
+		var box := Rect2(pos.x - size.x * 0.5, pos.z - size.z * 0.5, size.x, size.z)
+		var face: String = p[1]
+		var start: float = p[2]
+		var width: float = p[3]
+		var depth: float = p[4]
+		var hole: Rect2
+		match face:
+			"+z": hole = Rect2(start, box.end.y - depth, width, depth)
+			"-z": hole = Rect2(start, box.position.y, width, depth)
+			"+x": hole = Rect2(box.end.x - depth, start, depth, width)
+			"-x": hole = Rect2(box.position.x, start, depth, width)
+		var thick: float = (size.z if face.ends_with("z") else size.x) - depth
+		if thick < 0.6:
+			push_error("Cep atlandı, kutu çok incelirdi: %s" % p[0])
+			continue
+		body.set_meta(&"pocket_orig_size", size)
+		body.set_meta(&"pocket_orig_pos", pos)
+		var pieces: Array[Rect2] = _rect_subtract(box, hole)
+		for i: int in pieces.size():
+			var r: Rect2 = pieces[i]
+			var center := Vector3(r.get_center().x, pos.y, r.get_center().y)
+			var piece_size := Vector3(r.size.x, size.y, r.size.y)
+			if i == 0:
+				_set_cliff_box(body, center, piece_size)
+				continue
+			var extra: StaticBody3D = _box_body(cliffs, "%sPocket%d" % [p[0], i], center, 0.0, piece_size)
+			extra.set_meta(&"pocket_piece", true)
+			var mi := MeshInstance3D.new()
+			mi.name = "MeshInstance3D"
+			var bm := BoxMesh.new()
+			bm.size = piece_size
+			mi.mesh = bm
+			_own(mi, extra)
+		print("[bridge_scatter] cep: %s %s, %d parça" % [p[0], face, pieces.size()])
+
+
+## Kutunun yerini ve boyutunu (çarpışma ve çekirdek mesh) değiştirir.
+func _set_cliff_box(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
+	body.position = pos
+	var bs := BoxShape3D.new()
+	bs.size = size
+	(body.get_node("CollisionShape3D") as CollisionShape3D).shape = bs
+	var mi := body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if mi != null and mi.mesh is BoxMesh:
+		var bm := (mi.mesh as BoxMesh).duplicate() as BoxMesh
+		bm.size = size
+		mi.mesh = bm
+
+
+## b'den r'yi çıkarınca kalan dikdörtgenler (en fazla 4).
+func _rect_subtract(b: Rect2, r: Rect2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	r = b.intersection(r)
+	if r.has_area() == false:
+		out.append(b)
+		return out
+	if r.position.x > b.position.x:
+		out.append(Rect2(b.position.x, b.position.y, r.position.x - b.position.x, b.size.y))
+	if r.end.x < b.end.x:
+		out.append(Rect2(r.end.x, b.position.y, b.end.x - r.end.x, b.size.y))
+	if r.position.y > b.position.y:
+		out.append(Rect2(r.position.x, b.position.y, r.size.x, r.position.y - b.position.y))
+	if r.end.y < b.end.y:
+		out.append(Rect2(r.position.x, r.end.y, r.size.x, b.end.y - r.end.y))
+	return out
+
+
+## Cep açılmış kutuları ve parçalarını kendi RNG'siyle kayayla giydirir.
+func _dress_pockets() -> void:
+	var main_rng: RandomNumberGenerator = _rng
+	_rng = RandomNumberGenerator.new()
+	_rng.seed = POCKET_SEED
+	for c: Node in _root.get_node("Level/EastBank/Cliffs").get_children():
+		if not (c.has_meta(&"pocket_orig_size") or c.has_meta(&"pocket_piece")):
+			continue
+		var body := c as StaticBody3D
+		var cs := body.get_node("CollisionShape3D") as CollisionShape3D
+		_fit_rock(_world_xf(body) * cs.transform, (cs.shape as BoxShape3D).size, MAZE_ROCK_GROW)
+	_rng = main_rng
 
 
 func _place_glb(parent: Node3D, model: String, pos: Vector3, rot_deg: Vector3, sc: Vector3, node_name: String) -> Node3D:
