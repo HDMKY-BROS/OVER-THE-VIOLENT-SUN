@@ -12,6 +12,9 @@ extends CharacterBody3D
 ##
 ## Ağ notu: istemci sadece emri (tıklanan nokta / hedef / dur / yetenek) sunucuya RPC
 ## ile gönderir; hareket, hedef seçimi, hasar ve yetenekler yalnızca sunucuda hesaplanır.
+## Co-op'ta (karar kaydı 0005) sunucu kahramanın durumunu (konum, dönüş, kahraman, can,
+## mana, ilerleme, bekleme süreleri) NetSync düğümüyle istemcilere gönderir; istemcide
+## net_* özelliklerinin setter'ları bunu bileşenlere uygular ve arayüz sinyallerini yayar.
 
 ## Karakterin yürüme hızı.
 @export_range(0.5, 20.0, 0.1, "suffix:m/s") var move_speed: float = 5.0
@@ -45,6 +48,8 @@ signal shrine_buff_changed(buff_label: String, remaining: float, accent: Color)
 signal massacre_changed(streak: int, time_left: float, max_time: float)
 signal talents_changed(skill_points: int, talents: Dictionary)
 signal legendary_picked_up
+## Co-op'ta ölen kahraman canlandı (sunucuda ve istemcilerde yayılır).
+signal revived
 
 const RAY_LENGTH: float = 1000.0
 const CHASE_REPATH_DISTANCE: float = 0.25
@@ -85,6 +90,38 @@ var greed_timer: float = 0.0
 var massacre_streak: int = 0
 var massacre_timer: float = 0.0
 var controls_locked: bool = false
+
+# --- Co-op eşitleme (karar kaydı 0005) ---
+## Sunucudan istemcilere eşitlenen özellikler (NetSync düğümünün ayarı).
+const NET_SYNC_PROPERTIES: PackedStringArray = [
+	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
+	".:net_mana", ".:net_progress", ".:net_cooldowns",
+]
+## Sunucu _update_net_state ile doldurur; istemcide setter'lar uygular. Boş / -1: henüz gelmedi.
+var net_hero_id: String = "":
+	set(value):
+		net_hero_id = value
+		_apply_net_hero()
+## (can, en yüksek can, kalkan)
+var net_vitals: Vector3i = Vector3i(-1, -1, 0):
+	set(value):
+		net_vitals = value
+		_apply_net_vitals()
+## (mana, en yüksek mana)
+var net_mana: Vector2 = Vector2(-1.0, -1.0):
+	set(value):
+		net_mana = value
+		_apply_net_mana()
+## [seviye, xp, sonraki seviye xp, altın, iksir]
+var net_progress: PackedInt32Array = PackedInt32Array():
+	set(value):
+		net_progress = value
+		_apply_net_progress()
+var net_cooldowns: PackedFloat32Array = PackedFloat32Array():
+	set(value):
+		net_cooldowns = value
+		_apply_net_cooldowns()
+var _net_sync: MultiplayerSynchronizer
 
 var _marker_tween: Tween
 var _click_marker_material: StandardMaterial3D
@@ -130,6 +167,15 @@ func _ready() -> void:
 	if arpg_hero_data == null and not (self is Hero):
 		apply_hero(HeroCatalog.create_veyra(), true)
 	potions_changed.emit(potions, MAX_POTIONS)
+
+	_setup_net_sync()
+	if not multiplayer.is_server():
+		# Durum _ready'den önce geldiyse şimdi uygula.
+		_apply_net_hero()
+		_apply_net_vitals()
+		_apply_net_mana()
+		_apply_net_progress()
+		_apply_net_cooldowns()
 
 
 func _exit_tree() -> void:
@@ -826,6 +872,8 @@ func _request_switch_hero(hero_id: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if multiplayer.is_server():
+		_update_net_state()
 	_lantern_time += delta
 	if _lantern_light != null:
 		_lantern_light.light_energy = 2.7 + sin(_lantern_time * 8.0) * 0.22 + sin(_lantern_time * 15.0) * 0.1
@@ -1094,6 +1142,119 @@ func _on_died() -> void:
 	if _hero_rig != null:
 		_hero_rig.trigger_death_anim()
 	died.emit()
+
+
+# --- Co-op eşitleme ve canlanma (karar kaydı 0005) ---
+
+## NetSync: durumu sunucudan istemcilere gönderen düğüm. Kahramanın yetkisi sahibinde
+## (girdi), NetSync'in yetkisi her zaman sunucuda (peer 1). Kimseye görünmez başlar;
+## ArenaMap haritayı yükleyen oyunculara set_net_visible_for ile açar.
+func _setup_net_sync() -> void:
+	var config := SceneReplicationConfig.new()
+	for prop: String in NET_SYNC_PROPERTIES:
+		var path := NodePath(prop)
+		config.add_property(path)
+		config.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	_net_sync = MultiplayerSynchronizer.new()
+	_net_sync.name = "NetSync"
+	_net_sync.public_visibility = false
+	_net_sync.replication_config = config
+	add_child(_net_sync)
+	_net_sync.set_multiplayer_authority(1)
+
+
+## Sunucuda çalışır: bu kahramanın durumu (ve ilk doğuşu) peer_id'ye gönderilsin mi.
+func set_net_visible_for(peer_id: int, net_visible: bool) -> void:
+	if multiplayer.is_server() and _net_sync != null:
+		_net_sync.set_visibility_for(peer_id, net_visible)
+
+
+## Sunucuda çalışır: eşitlenen özellikleri günceller (NetSync değişeni gönderir).
+func _update_net_state() -> void:
+	if arpg_hero_data != null:
+		net_hero_id = arpg_hero_data.id
+	net_vitals = Vector3i(health.current_health, health.max_health, health.current_shield)
+	if abilities != null:
+		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
+		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
+	net_progress = PackedInt32Array([level, xp, xp_to_next, gold, potions])
+
+
+func _is_net_client() -> bool:
+	return is_node_ready() and not multiplayer.is_server()
+
+
+## İstemcide çalışır: sunucunun seçtiği kahramanı uygular (model ve yetenekler).
+func _apply_net_hero() -> void:
+	if not _is_net_client() or net_hero_id.is_empty():
+		return
+	if arpg_hero_data != null and arpg_hero_data.id == net_hero_id:
+		return
+	apply_hero(HeroCatalog.get_by_id(net_hero_id), false)
+
+
+## İstemcide çalışır: can ve kalkanı uygular. Can sıfıra inerse ölüm, geri gelirse canlanma.
+func _apply_net_vitals() -> void:
+	if not _is_net_client() or net_vitals.x < 0:
+		return
+	var was_dead: bool = health.is_dead()
+	health.max_health = maxi(net_vitals.y, 1)
+	health.current_health = net_vitals.x
+	health.current_shield = net_vitals.z
+	health.health_changed.emit(health.current_health, health.max_health)
+	health.shield_changed.emit(health.current_shield)
+	if not was_dead and health.is_dead():
+		_on_died()
+	elif was_dead and not health.is_dead():
+		apply_hero(arpg_hero_data, false)
+		_on_revived()
+
+
+func _apply_net_mana() -> void:
+	if not _is_net_client() or net_mana.x < 0.0 or abilities == null:
+		return
+	abilities.current_mana = net_mana.x
+	abilities.max_mana = net_mana.y
+	abilities.mana_changed.emit(abilities.current_mana, abilities.max_mana)
+
+
+func _apply_net_progress() -> void:
+	if not _is_net_client() or net_progress.size() < 5:
+		return
+	level = net_progress[0]
+	xp = net_progress[1]
+	xp_to_next = net_progress[2]
+	gold = net_progress[3]
+	potions = net_progress[4]
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	potions_changed.emit(potions, MAX_POTIONS)
+
+
+func _apply_net_cooldowns() -> void:
+	if not _is_net_client() or abilities == null or net_cooldowns.size() != abilities.cooldowns.size():
+		return
+	for i: int in net_cooldowns.size():
+		abilities.cooldowns[i] = net_cooldowns[i]
+	abilities.cooldowns_changed.emit(abilities.cooldowns.duplicate(), abilities.max_cooldowns.duplicate())
+
+
+## Sunucuda çalışır: co-op'ta ölen kahramanı olduğu yerde canlandırır (ArenaMap çağırır).
+## Can ve mana dolar, model yeniden kurulur. İstemciler bunu net_vitals'tan anlar.
+func revive() -> void:
+	if not multiplayer.is_server() or not health.is_dead() or arpg_hero_data == null:
+		return
+	apply_hero(arpg_hero_data, true)
+	_on_revived()
+
+
+func _on_revived() -> void:
+	if not is_in_group("players"):
+		add_to_group("players")
+	set_physics_process(true)
+	set_process_unhandled_input(true)
+	velocity = Vector3.ZERO
+	_nav_agent.target_position = global_position
+	revived.emit()
 
 
 # --- Hedefleme & Görsel Göstergeler ---

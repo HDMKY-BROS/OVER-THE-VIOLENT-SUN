@@ -65,7 +65,8 @@ func skip_intermission() -> void:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server() or not is_running:
 		return
-	if _player == null or not is_instance_valid(_player) or _player.health.is_dead():
+	# Co-op: herkes ölüyse dalga bekler (ölenler "players" grubundan çıkar).
+	if _alive_players().is_empty():
 		return
 
 	if in_intermission:
@@ -128,21 +129,31 @@ func _on_enemy_killed(_enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
 
 	total_kills += 1
 	kills_changed.emit(total_kills)
-	if _player != null and is_instance_valid(_player) and not _player.health.is_dead():
-		_player.add_rewards(gold_reward, xp_reward)
+	for p: Player in _alive_players():
+		p.add_rewards(gold_reward, xp_reward)
 
 	_wave_remaining_enemies = maxi(_wave_remaining_enemies - 1, 0)
 	enemy_count_changed.emit(_wave_remaining_enemies, _wave_total_enemies)
 
 	if _wave_remaining_enemies == 0 and _spawn_queue.is_empty() and is_running:
 		var bonus_gold: int = 50 + current_wave * 25
-		if _player != null and is_instance_valid(_player) and not _player.health.is_dead():
-			_player.add_rewards(bonus_gold, 40 + current_wave * 15)
-			_player.apply_wave_clear_recovery()
+		for p: Player in _alive_players():
+			p.add_rewards(bonus_gold, 40 + current_wave * 15)
+			p.apply_wave_clear_recovery()
 		in_intermission = true
 		_intermission_timer = intermission_duration
 		_last_intermission_sec = -1
 		wave_cleared.emit(current_wave, intermission_duration, bonus_gold)
+
+
+## Sunucuda: yaşayan kahramanlar (co-op'ta hepsi; ölenler "players" grubundan çıkar).
+func _alive_players() -> Array[Player]:
+	var alive: Array[Player] = []
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		var p := node as Player
+		if p != null and is_instance_valid(p) and not p.health.is_dead():
+			alive.append(p)
+	return alive
 
 
 func _build_wave_spec(wave_num: int) -> Dictionary:
