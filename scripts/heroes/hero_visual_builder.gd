@@ -1,8 +1,9 @@
 class_name HeroVisualBuilder
 extends RefCounted
 ## 3 kahraman (Barok, Veyra, Solarion) için iskeletli ve animasyonlu 3D modelleri yükler
-## ve Diablo karanlık gotik atmosferine uyarlar. Barok ve Solarion kendi modelleriyle
-## (Meshy + Mixamo, koddan çizilen silahlar), Veyra CC0 Quaternius modeliyle görünür.
+## ve Diablo karanlık gotik atmosferine uyarlar. Üç kahraman da kendi modelleriyle
+## (Meshy + Mixamo, koddan çizilen silahlar) görünür. Model yüklenemezse CC0 Quaternius
+## modeline düşülür.
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 const WARRIOR_SCENE: PackedScene = preload("res://assets/models/characters/Warrior.gltf")
@@ -13,6 +14,21 @@ const WIZARD_SCENE: PackedScene = preload("res://assets/models/characters/Wizard
 ## Sadece seçilince yüklenir. Kaynak ve lisans: klasördeki CREDITS.md.
 const BAROK_MODEL_DIR: String = "res://assets/heroes/barok/model/"
 const SOLARION_MODEL_DIR: String = "res://assets/heroes/solarion/model/"
+const VEYRA_MODEL_DIR: String = "res://assets/heroes/veyra/model/"
+## Veyra'nın animasyon dosyalarının adları rol adı değil (eski Hero sistemi de kullanıyor,
+## scenes/heroes/veyra/veyra.tscn). Rol -> anims/ altındaki dosya adı.
+## Q/W/R için ayrı klip yok: atış klibi; E (Ayaz Sıçraması) ve kaçış için dalış klibi.
+const VEYRA_CLIP_FILES: Dictionary = {
+	"idle": "standing_idle_01",
+	"run": "standing_run_forward",
+	"attack": "standing_aim_recoil",
+	"evade": "standing_dive_forward",
+	"death": "standing_death_backward_01",
+	"skill_q": "standing_aim_recoil",
+	"skill_w": "standing_draw_arrow",
+	"skill_e": "standing_dive_forward",
+	"skill_r": "standing_aim_recoil",
+}
 const MIXAMO_ROLES: PackedStringArray = [
 	"idle", "run", "attack", "evade", "death", "skill_q", "skill_w", "skill_e", "skill_r",
 ]
@@ -33,6 +49,17 @@ const SOLARION_TIMING: Dictionary = {
 	"skill_r": Vector3(0.05, 0.6, 1.0),
 	"evade": Vector3(0.0, 0.8, 0.45),
 }
+const VEYRA_TIMING: Dictionary = {
+	"attack": Vector3(0.0, 1.0, 0.5),
+	"skill_q": Vector3(0.0, 1.0, 0.5),
+	"skill_w": Vector3(0.0, 1.0, 0.8),
+	"skill_e": Vector3(0.0, 0.7, 0.6),
+	"skill_r": Vector3(0.0, 1.0, 0.7),
+	"evade": Vector3(0.0, 0.7, 0.45),
+}
+## Veyra'nın yayı sol elde; dönüş ve kayma eski sistemle aynı (veyra.tscn > HeroModel).
+const VEYRA_BOW_ROTATION: Vector3 = Vector3(75.4, -97.4, 56.8)
+const VEYRA_BOW_OFFSET: Vector3 = Vector3(0.0, 0.08, 0.0)
 ## Silahın el kemiğine göre yeri: avucun ortası (metre).
 const HAND_GRIP_OFFSET: Vector3 = Vector3(0.0, 0.085, 0.025)
 
@@ -76,15 +103,24 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 					["Sword_Attack2", "Sword_Attack"]
 				)
 		"veyra":
-			rig.bind_glb_model(
-				RANGER_SCENE,
+			if rig.bind_mixamo_model(
+				load(VEYRA_MODEL_DIR + "veyra.fbx") as PackedScene,
 				1.96,
-				Color(0.76, 0.86, 1.0),
-				["Idle_Weapon", "Idle"],
-				["Run_Holding", "Run", "Walk"],
-				["Bow_Shoot", "Bow_Draw"],
-				["Bow_Draw", "Bow_Shoot"]
-			)
+				Color(0.95, 0.96, 1.0),
+				_load_named_clips(VEYRA_MODEL_DIR, VEYRA_CLIP_FILES),
+				VEYRA_TIMING
+			) != null:
+				rig.attach_to_bone(&"mixamorig_LeftHand", BowModel.new(), VEYRA_BOW_ROTATION, VEYRA_BOW_OFFSET)
+			else:
+				rig.bind_glb_model(
+					RANGER_SCENE,
+					1.96,
+					Color(0.76, 0.86, 1.0),
+					["Idle_Weapon", "Idle"],
+					["Run_Holding", "Run", "Walk"],
+					["Bow_Shoot", "Bow_Draw"],
+					["Bow_Draw", "Bow_Shoot"]
+				)
 		"solarion":
 			if rig.bind_mixamo_model(
 				load(SOLARION_MODEL_DIR + "solarion.fbx") as PackedScene,
@@ -125,6 +161,16 @@ static func _load_mixamo_clips(model_dir: String) -> Dictionary:
 	var clips: Dictionary = {}
 	for role: String in MIXAMO_ROLES:
 		var path: String = model_dir + "anims/" + role + ".fbx"
+		if ResourceLoader.exists(path):
+			clips[role] = load(path)
+	return clips
+
+
+## Dosya adları rol adından farklıysa: files rol -> dosya adı (uzantısız). Olmayan atlanır.
+static func _load_named_clips(model_dir: String, files: Dictionary) -> Dictionary:
+	var clips: Dictionary = {}
+	for role: String in files:
+		var path: String = model_dir + "anims/" + str(files[role]) + ".fbx"
 		if ResourceLoader.exists(path):
 			clips[role] = load(path)
 	return clips
