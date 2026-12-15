@@ -8,11 +8,21 @@ extends Node3D
 ## - Dönen enerji girdaplı 4 doğma kapısı (portal_vortex.gdshader)
 ## - 4 taktik taş sütun, stilize yeşillik öbekleri, 4 ateş mangalı ve ortam köz partikülleri
 ## - Açılışta otomatik NavigationMesh fırınlama
+##
+## Co-op (karar kaydı 0005, adım 3): sahnedeki Player host'un (peer 1) kahramanıdır.
+## İstemci haritayı yükleyince _client_arena_ready ile sunucuya haber verir; sunucu
+## PlayerSpawner ile Players altına o oyuncunun kahramanını doğurur (adı peer id, yetkisi
+## o oyuncuda) ve kahramanların NetSync'ini ona açar. Her bilgisayarda kamera, arayüz ve
+## ölüm ekranı sadece kendi kahramanına (local_player) bağlıdır. Co-op'ta ölen kahraman
+## COOP_REVIVE_DELAY saniye sonra sunucuda canlanır. Tek oyunculu mod değişmez.
 
 const FLOOR_SHADER: Shader = preload("res://scenes/shaders/arena_floor.gdshader")
 const PORTAL_SHADER: Shader = preload("res://scenes/shaders/portal_vortex.gdshader")
 const BANNER_SHADER: Shader = preload("res://scenes/shaders/banner_wave.gdshader")
 
+const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+## Co-op'ta ölen kahramanın kaç saniye sonra canlanacağı.
+const COOP_REVIVE_DELAY: float = 6.0
 const ARENA_RADIUS: float = 25.0
 const SPAWN_DISTANCE: float = 21.0
 const PILLAR_POSITIONS: Array[Vector3] = [
@@ -30,11 +40,20 @@ const BRAZIER_POSITIONS: Array[Vector3] = [
 
 @onready var player: Player = $Player
 @onready var camera_rig: TopDownCamera = $TopDownCamera
+@onready var death_screen: DeathScreen = $DeathScreen
 
 var nav_region: NavigationRegion3D
 var enemies_container: Node3D
 var wave_manager: WaveManager
 var arena_hud: ArenaHud
+## Bu bilgisayarın kahramanı. Host'ta sahnedeki Player; istemcide doğunca atanır.
+var local_player: Player
+var players_container: Node3D
+var player_spawner: MultiplayerSpawner
+## Sunucuda: haritayı yüklemiş istemciler.
+var _ready_peers: Array[int] = []
+## İstemcide: kahraman doğmadan seçilen kahraman.
+var _pending_hero_id: String = ""
 var _spawn_points: Array[Vector3] = []
 var _torch_lights: Array[OmniLight3D] = []
 var _time: float = 0.0
@@ -64,8 +83,16 @@ func _ready() -> void:
 	arena_hud = ArenaHud.new()
 	arena_hud.name = "ArenaHud"
 	add_child(arena_hud)
-	arena_hud.bind(player, wave_manager)
 	arena_hud.hero_confirmed.connect(_on_hero_confirmed)
+
+	_setup_coop()
+	if multiplayer.is_server():
+		local_player = player
+		arena_hud.bind(player, wave_manager)
+	else:
+		# İstemci: kendi kahramanı doğana kadar arayüz ve ölüm ekranı kimseye bağlı değil.
+		death_screen.bind_player(null)
+		_notify_arena_ready.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -83,10 +110,116 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_hero_confirmed(hero_id: String) -> void:
+	if not multiplayer.is_server():
+		# İstemci: seçim sunucuya emir olarak gider.
+		_pending_hero_id = hero_id
+		_confirm_client_hero()
+		return
 	player.apply_hero(HeroCatalog.get_by_id(hero_id), true)
 	player.controls_locked = false
 	VfxHelper.spawn_pillar(self, player.global_position, 2.1, player.arpg_hero_data.accent_color, 0.6)
 	wave_manager.start_horde()
+
+
+# --- Co-op (karar kaydı 0005, adım 3) ---
+
+func _setup_coop() -> void:
+	players_container = Node3D.new()
+	players_container.name = "Players"
+	add_child(players_container)
+
+	player_spawner = MultiplayerSpawner.new()
+	player_spawner.name = "PlayerSpawner"
+	player_spawner.spawn_function = _spawn_coop_player
+	add_child(player_spawner)
+	player_spawner.spawn_path = player_spawner.get_path_to(players_container)
+	player_spawner.spawned.connect(_on_coop_player_spawned)
+
+	if multiplayer.is_server():
+		player.died.connect(_on_coop_player_died.bind(player))
+		multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+
+
+## Sunucuda ve istemcilerde çalışır (MultiplayerSpawner): data = oyuncunun peer id'si.
+func _spawn_coop_player(data: Variant) -> Node:
+	var peer_id: int = int(data)
+	var p := PLAYER_SCENE.instantiate() as Player
+	p.name = str(peer_id)
+	p.set_multiplayer_authority(peer_id)
+	var index: int = players_container.get_child_count() + 1
+	p.position = Vector3(cos(index * 2.1) * 2.5, 0.0, sin(index * 2.1) * 2.5)
+	if multiplayer.is_server():
+		p.died.connect(_on_coop_player_died.bind(p))
+	return p
+
+
+## İstemcide çalışır: haritayı yükledi, sunucudan kahramanını ister.
+func _notify_arena_ready() -> void:
+	_client_arena_ready.rpc_id(1)
+
+
+## Sunucuda çalışır: istemci haritayı yükledi. Kahramanını doğurur ve durumları ona açar.
+@rpc("any_peer", "call_remote", "reliable")
+func _client_arena_ready() -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id: int = multiplayer.get_remote_sender_id()
+	if peer_id in _ready_peers:
+		return
+	_ready_peers.append(peer_id)
+	var new_player := player_spawner.spawn(peer_id) as Player
+	for p: Player in _all_players():
+		p.set_net_visible_for(peer_id, true)
+	for other: int in _ready_peers:
+		new_player.set_net_visible_for(other, true)
+
+
+## Sunucuda: oyuncu ayrıldı, kahramanı silinir (istemcilerden de kalkar).
+func _on_peer_disconnected(peer_id: int) -> void:
+	_ready_peers.erase(peer_id)
+	var p := players_container.get_node_or_null(str(peer_id))
+	if p != null:
+		p.queue_free()
+
+
+func _all_players() -> Array[Player]:
+	var list: Array[Player] = [player]
+	for child: Node in players_container.get_children():
+		if child is Player:
+			list.append(child as Player)
+	return list
+
+
+## İstemcide: kendi kahramanı doğunca kamera, arayüz ve ölüm ekranı ona bağlanır.
+func _on_coop_player_spawned(node: Node) -> void:
+	if multiplayer.is_server() or node.name != str(multiplayer.get_unique_id()):
+		return
+	local_player = node as Player
+	local_player.controls_locked = true
+	if camera_rig != null:
+		camera_rig.target = local_player
+	arena_hud.bind(local_player, wave_manager)
+	death_screen.bind_player(local_player)
+	_confirm_client_hero()
+
+
+## İstemcide: seçilen kahramanı sunucuya bildirir ve kontrolleri açar.
+func _confirm_client_hero() -> void:
+	if local_player == null or _pending_hero_id.is_empty():
+		return
+	local_player._send_switch_hero_order(_pending_hero_id)
+	local_player.controls_locked = false
+	_pending_hero_id = ""
+
+
+## Sunucuda: co-op'ta ölen kahraman bir süre sonra canlanır. Tek oyunculuda ölüm ekranı
+## haritayı baştan başlatır, burada bir şey yapılmaz.
+func _on_coop_player_died(p: Player) -> void:
+	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	get_tree().create_timer(COOP_REVIVE_DELAY).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.revive())
 
 
 func _build_environment_and_lighting() -> void:
