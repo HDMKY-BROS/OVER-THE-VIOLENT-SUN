@@ -3,6 +3,8 @@ extends Node3D
 ## Parlayan enerji çekirdekli, iz kuyruklu LoL tarzı 3D mermi ve delici mızrak.
 ##
 ## Ağ notu: çarpışma ve hasar hesabı sadece sunucuda çalışır (multiplayer.is_server()).
+## Co-op'ta istemcide görüntü kopyası oluşur (VfxHelper.relay_node): aynı yolu izler,
+## hasar vermez, hedefe / menzile varınca silinir.
 
 var speed: float = 22.0
 var max_range: float = 15.0
@@ -30,10 +32,14 @@ var _hit_ids: Dictionary = {}
 
 func _ready() -> void:
 	_build_visual()
+	if multiplayer.is_server():
+		# Konum ve yön add_child'dan sonra verilir; aynı karenin sonunda gönder.
+		VfxHelper.relay_node.call_deferred(self, &"projectile")
 
 
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
+		_client_visual_step(delta)
 		return
 
 	if homing_target != null:
@@ -137,6 +143,40 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 
 	VfxHelper.spawn_burst(get_parent(), target_3d.global_position, 0.48 * projectile_scale, color, 0.2)
 	VfxHelper.spawn_sparks(get_parent(), target_3d.global_position + Vector3.UP * 0.8, color, 4, 1.2)
+
+
+## İstemcide çalışır: sadece görüntü, hasar yok.
+func _client_visual_step(delta: float) -> void:
+	if homing_target != null:
+		if not is_instance_valid(homing_target):
+			queue_free()
+			return
+		var to_target: Vector3 = (homing_target.global_position + Vector3.UP * 0.95) - global_position
+		var step: float = speed * delta
+		if to_target.length() <= maxf(step, hit_radius):
+			queue_free()
+			return
+		direction = to_target.normalized()
+		global_position += direction * step
+		_face_direction(direction)
+		return
+	var move_step: float = speed * delta
+	global_position += direction * move_step
+	_traveled += move_step
+	if _traveled >= max_range:
+		queue_free()
+		return
+	if pierce:
+		return
+	for node: Node in get_tree().get_nodes_in_group(target_group):
+		var target_3d := node as Node3D
+		if target_3d == null:
+			continue
+		var offset: Vector3 = target_3d.global_position - global_position
+		offset.y = 0.0
+		if offset.length() <= hit_radius + 0.4:
+			queue_free()
+			return
 
 
 func _build_visual() -> void:

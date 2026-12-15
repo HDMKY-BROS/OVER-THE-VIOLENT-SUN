@@ -193,6 +193,8 @@ func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 
 	abilities.setup(self, new_hero, level, reset_vitals)
 	_hero_rig = HeroVisualBuilder.apply_hero_visuals(self, _mesh, new_hero)
+	if multiplayer.is_server():
+		_hero_rig.action_triggered.connect(_relay_rig_action)
 	_shield_dome = _hero_rig.shield_dome
 	_on_shield_changed(health.current_shield)
 
@@ -1178,6 +1180,23 @@ func _update_net_state() -> void:
 		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
 		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
 	net_progress = PackedInt32Array([level, xp, xp_to_next, gold, potions])
+
+
+## Sunucuda: modelin animasyon tetiklemesini bu kahramanı gören istemcilere iletir.
+func _relay_rig_action(kind: StringName, slot_index: int) -> void:
+	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			_show_rig_action.rpc_id(peer_id, kind, slot_index)
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir: animasyonu oynatır.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _show_rig_action(kind: StringName, slot_index: int) -> void:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1 or _hero_rig == null:
+		return
+	_hero_rig.play_action(kind, slot_index)
 
 
 func _is_net_client() -> bool:

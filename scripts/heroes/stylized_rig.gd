@@ -188,6 +188,24 @@ func attach_to_bone(bone_name: StringName, item: Node3D, rotation_deg: Vector3, 
 	return item
 
 
+## Saldırı / yetenek / kaçış / vurulma tetiklendi (kind: attack, cast, roll, hit).
+## Sunucuda Player ve Enemy bunu dinleyip istemcilere iletir (co-op, karar kaydı 0005 adım 5).
+signal action_triggered(kind: StringName, slot_index: int)
+
+
+## İstemcide çalışır: sunucudan gelen tetiklemeyi oynatır.
+func play_action(kind: StringName, slot_index: int) -> void:
+	match kind:
+		&"attack":
+			trigger_attack_anim()
+		&"cast":
+			trigger_cast_anim(slot_index)
+		&"roll":
+			trigger_roll_anim()
+		&"hit":
+			trigger_hit_flash()
+
+
 ## Ölüm animasyonunu oynatır ve son karede bırakır.
 func trigger_death_anim() -> void:
 	if _anim_player == null or _death_anim.is_empty():
@@ -200,6 +218,7 @@ func trigger_death_anim() -> void:
 
 
 func trigger_attack_anim() -> void:
+	action_triggered.emit(&"attack", -1)
 	if _anim_player == null or _attack_anim.is_empty() or _is_dead:
 		return
 	if _play_timed(_attack_anim):
@@ -214,6 +233,7 @@ func trigger_attack_anim() -> void:
 ## slot_index: yeteneğin sırası (1 Q, 2 W, 3 E, 4 R). Kahramanın o yeteneğe özel
 ## animasyonu varsa o oynar, yoksa genel büyü animasyonu.
 func trigger_cast_anim(slot_index: int = -1) -> void:
+	action_triggered.emit(&"cast", slot_index)
 	if _is_dead:
 		return
 	var skill_clip: StringName = _skill_anims.get(slot_index, &"")
@@ -230,6 +250,7 @@ func trigger_cast_anim(slot_index: int = -1) -> void:
 
 
 func trigger_roll_anim() -> void:
+	action_triggered.emit(&"roll", -1)
 	if _anim_player == null or _roll_anim.is_empty() or _is_dead:
 		return
 	if _play_timed(_roll_anim):
@@ -240,6 +261,7 @@ func trigger_roll_anim() -> void:
 
 
 func trigger_hit_flash() -> void:
+	action_triggered.emit(&"hit", -1)
 	_hit_flash = 1.0
 	_refresh_material_effects()
 

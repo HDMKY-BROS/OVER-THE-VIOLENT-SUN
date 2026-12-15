@@ -2,11 +2,77 @@ class_name VfxHelper
 extends RefCounted
 ## LoL tarzı katmanlı 3D efektler (toplamalı enerji halkası, kıvılcım parçacıkları,
 ## güneş sütunu, keskin ışın izi ve okunaklı yüzen hasar/durum yazıları).
+##
+## Ağ notu (co-op, karar kaydı 0005 adım 5): efektler sadece görüntüdür. Sunucuda oluşan
+## efekt, mermi (SpellProjectile) ve alan (AoeZone), RELAY_GROUP'taki ArenaMap üzerinden
+## haritayı yüklemiş istemcilere de gönderilir. Tek oyunculuda ve istemcide bir şey gönderilmez.
+
+const RELAY_GROUP: StringName = &"coop_vfx_relay"
+
+
+## Sunucuda: bu ağa bağlı ArenaMap (iletici). Tek oyunculuda, istemcide veya yoksa null.
+static func _relay_hub(node: Node) -> Node:
+	if node == null or not node.is_inside_tree():
+		return null
+	var api: MultiplayerAPI = node.multiplayer
+	if not api.is_server() or api.multiplayer_peer is OfflineMultiplayerPeer:
+		return null
+	for hub: Node in node.get_tree().get_nodes_in_group(RELAY_GROUP):
+		if hub.multiplayer == api:
+			return hub
+	return null
+
+
+static func _relay(parent: Node, method: StringName, args: Array) -> void:
+	var hub: Node = _relay_hub(parent)
+	if hub != null:
+		hub.relay_effect(method, args)
+
+
+## İstemcide: sunucudan gelen efekti oluşturur (sadece izinli adlar).
+static func play_relayed(parent: Node, method: StringName, args: Array) -> void:
+	match method:
+		&"spawn_ring":
+			spawn_ring.callv([parent] + args)
+		&"spawn_burst":
+			spawn_burst.callv([parent] + args)
+		&"spawn_sparks":
+			spawn_sparks.callv([parent] + args)
+		&"spawn_pillar":
+			spawn_pillar.callv([parent] + args)
+		&"spawn_beam":
+			spawn_beam.callv([parent] + args)
+		&"spawn_floating_text":
+			spawn_floating_text.callv([parent] + args)
+
+
+## Sunucuda: mermi / alan düğümünün görüntü kopyası istemcilerde de oluşsun.
+## Basit değerli değişkenleri gönderilir; düğüm gösteren değişkenler harita içi yol olarak gider.
+static func relay_node(node: Node3D, kind: StringName) -> void:
+	var hub: Node = _relay_hub(node)
+	if hub == null or not is_instance_valid(node):
+		return
+	var props: Dictionary = {}
+	for info: Dictionary in node.get_property_list():
+		if not (int(info["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var prop_name: String = info["name"]
+		if prop_name.begins_with("_"):
+			continue
+		var value: Variant = node.get(prop_name)
+		if value is Object:
+			if value is Node and is_instance_valid(value) and hub.is_ancestor_of(value):
+				props["@path:" + prop_name] = hub.get_path_to(value)
+			continue
+		props[prop_name] = value
+	props["@transform"] = node.global_transform
+	hub.relay_node_spawn(kind, props)
 
 
 static func spawn_ring(parent: Node, pos: Vector3, radius: float, color: Color, duration: float = 0.45) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_relay(parent, &"spawn_ring", [pos, radius, color, duration])
 	var mesh_instance := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = maxf(radius * 0.84, 0.15)
@@ -28,6 +94,7 @@ static func spawn_ring(parent: Node, pos: Vector3, radius: float, color: Color, 
 static func spawn_burst(parent: Node, pos: Vector3, radius: float, color: Color, duration: float = 0.35) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_relay(parent, &"spawn_burst", [pos, radius, color, duration])
 	var mesh_instance := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = radius
@@ -50,6 +117,7 @@ static func spawn_burst(parent: Node, pos: Vector3, radius: float, color: Color,
 static func spawn_sparks(parent: Node, pos: Vector3, color: Color, count: int = 7, spread: float = 2.0) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_relay(parent, &"spawn_sparks", [pos, color, count, spread])
 	for i: int in count:
 		var shard := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -77,6 +145,7 @@ static func spawn_sparks(parent: Node, pos: Vector3, color: Color, count: int = 
 static func spawn_pillar(parent: Node, pos: Vector3, radius: float, color: Color, duration: float = 0.5) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_relay(parent, &"spawn_pillar", [pos, radius, color, duration])
 	var mesh_instance := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = radius * 0.82
@@ -99,6 +168,7 @@ static func spawn_pillar(parent: Node, pos: Vector3, radius: float, color: Color
 static func spawn_beam(parent: Node, from_pos: Vector3, to_pos: Vector3, width: float, color: Color, duration: float = 0.28) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_relay(parent, &"spawn_beam", [from_pos, to_pos, width, color, duration])
 	var diff: Vector3 = to_pos - from_pos
 	var length: float = diff.length()
 	if length < 0.05:
@@ -123,6 +193,7 @@ static func spawn_beam(parent: Node, from_pos: Vector3, to_pos: Vector3, width: 
 static func spawn_floating_text(parent: Node, pos: Vector3, text: String, color: Color, big: bool = false) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	_relay(parent, &"spawn_floating_text", [pos, text, color, big])
 	var label := Label3D.new()
 	label.text = text
 	label.modulate = color
