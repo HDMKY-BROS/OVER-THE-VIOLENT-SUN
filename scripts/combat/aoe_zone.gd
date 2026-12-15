@@ -3,6 +3,7 @@ extends Node3D
 ## LoL tarzı dönen rün halkalı, süreli veya gecikmeli 3D alan büyüsü.
 ##
 ## Ağ notu: hasar, çekme, sersemletme ve iyileştirme yalnızca sunucuda hesaplanır.
+## Co-op'ta istemcide görüntü kopyası oluşur (VfxHelper.relay_node), süresi bitince silinir.
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 
@@ -37,6 +38,8 @@ var _sun_halo: MeshInstance3D
 
 func _ready() -> void:
 	_build_visual()
+	if multiplayer.is_server():
+		VfxHelper.relay_node.call_deferred(self, &"aoe")
 	if delay_before_hit <= 0.0 and tick_damage > 0:
 		_tick_accum = tick_interval
 
@@ -46,6 +49,9 @@ func _physics_process(delta: float) -> void:
 	_animate_visual(delta)
 
 	if not multiplayer.is_server():
+		# İstemci: sadece görüntü; sunucudaki süre dolunca silinir.
+		if _elapsed >= (delay_before_hit if delay_before_hit > 0.0 else duration):
+			queue_free()
 		return
 
 	if delay_before_hit > 0.0:

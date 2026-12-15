@@ -17,6 +17,8 @@ extends Node3D
 ## COOP_REVIVE_DELAY saniye sonra sunucuda canlanır. Tek oyunculu mod değişmez.
 ## Adım 4: EnemySpawner, Enemies altındaki düşmanları haritayı yüklemiş istemcilere
 ## doğurur (Enemy.NetSync görünürlüğüyle); dalga bilgisi _relay_wave_signal ile gider.
+## Adım 5: VfxHelper efektleri, mermiler ve alanlar bu düğüm üzerinden istemcilere
+## gider (relay_effect, relay_node_spawn); istemcide sadece görüntü olarak oluşur.
 
 const FLOOR_SHADER: Shader = preload("res://scenes/shaders/arena_floor.gdshader")
 const PORTAL_SHADER: Shader = preload("res://scenes/shaders/portal_vortex.gdshader")
@@ -143,6 +145,8 @@ func _setup_coop() -> void:
 	player_spawner.spawn_path = player_spawner.get_path_to(players_container)
 	player_spawner.spawned.connect(_on_coop_player_spawned)
 
+	add_to_group(VfxHelper.RELAY_GROUP)
+
 	enemy_spawner = MultiplayerSpawner.new()
 	enemy_spawner.name = "EnemySpawner"
 	enemy_spawner.add_spawnable_scene(ENEMY_SCENE_PATH)
@@ -223,10 +227,63 @@ func _forward_wave_signal(a0: Variant = null, a1: Variant = null, a2: Variant = 
 		return
 	var signal_name: StringName = raw[name_index]
 	var args: Array = raw.slice(0, name_index)
+	for peer_id: int in _relay_peers():
+		_relay_wave_signal.rpc_id(peer_id, signal_name, args)
+
+
+## Sunucuda: haritayı yüklemiş ve hâlâ bağlı oyuncular.
+func _relay_peers() -> Array[int]:
 	var connected: PackedInt32Array = multiplayer.get_peers()
+	var list: Array[int] = []
 	for peer_id: int in _ready_peers:
 		if peer_id in connected:
-			_relay_wave_signal.rpc_id(peer_id, signal_name, args)
+			list.append(peer_id)
+	return list
+
+
+## Sunucuda: VfxHelper efektini istemcilere iletir.
+func relay_effect(method: StringName, args: Array) -> void:
+	for peer_id: int in _relay_peers():
+		_show_effect.rpc_id(peer_id, method, args)
+
+
+## Sunucuda: mermi / alan görüntüsünü istemcilere iletir (kind: projectile, aoe).
+func relay_node_spawn(kind: StringName, props: Dictionary) -> void:
+	for peer_id: int in _relay_peers():
+		_show_node_spawn.rpc_id(peer_id, kind, props)
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir: efekti oluşturur.
+@rpc("authority", "call_remote", "unreliable")
+func _show_effect(method: StringName, args: Array) -> void:
+	if multiplayer.is_server():
+		return
+	VfxHelper.play_relayed(self, method, args)
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir: merminin / alanın görüntü kopyasını oluşturur.
+## Kopya hasar vermez (SpellProjectile / AoeZone hasarı sadece sunucuda hesaplar).
+@rpc("authority", "call_remote", "reliable")
+func _show_node_spawn(kind: StringName, props: Dictionary) -> void:
+	if multiplayer.is_server():
+		return
+	var node: Node3D
+	match kind:
+		&"projectile":
+			node = SpellProjectile.new()
+		&"aoe":
+			node = AoeZone.new()
+		_:
+			return
+	for key: Variant in props:
+		var key_text: String = str(key)
+		if key_text.begins_with("@path:"):
+			node.set(key_text.trim_prefix("@path:"), get_node_or_null(props[key] as NodePath))
+		elif not key_text.begins_with("@"):
+			node.set(key_text, props[key])
+	add_child(node)
+	if props.has("@transform"):
+		node.global_transform = props["@transform"]
 
 
 ## İstemcide çalışır, sadece sunucu çağırabilir: dalga sinyalini yerelde yayar (arayüz için).

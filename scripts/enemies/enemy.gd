@@ -96,6 +96,7 @@ func _ready() -> void:
 		_pending_archetype = null
 	else:
 		_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, EnemyArchetype.create("melee", 1))
+		_connect_rig_relay()
 
 	if not multiplayer.is_server() and net_vitals.x >= 0:
 		net_vitals = net_vitals
@@ -147,6 +148,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	health.configure(a.max_health, a.armor, false)
 
 	_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, a)
+	_connect_rig_relay()
 	if is_elite and _rig != null:
 		_rig.scale = Vector3.ONE * 1.18
 
@@ -542,6 +544,28 @@ func _setup_net_sync() -> void:
 func set_net_visible_for(peer_id: int, net_visible: bool) -> void:
 	if multiplayer.is_server() and _net_sync != null:
 		_net_sync.set_visibility_for(peer_id, net_visible)
+
+
+## Sunucuda: modelin animasyon tetiklemesi (saldırı, büyü, vurulma) istemcilere gider.
+func _connect_rig_relay() -> void:
+	if _rig != null and multiplayer.is_server():
+		_rig.action_triggered.connect(_relay_rig_action)
+
+
+func _relay_rig_action(kind: StringName, slot_index: int) -> void:
+	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			_show_rig_action.rpc_id(peer_id, kind, slot_index)
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir: animasyonu oynatır.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _show_rig_action(kind: StringName, slot_index: int) -> void:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1 or _rig == null:
+		return
+	_rig.play_action(kind, slot_index)
 
 
 func _archetype_from_net() -> EnemyArchetype:
