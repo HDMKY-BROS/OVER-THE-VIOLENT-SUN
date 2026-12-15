@@ -5,7 +5,6 @@
 [ext_resource type="Shader" path="res://scenes/ui/main_menu_sky.gdshader" id="3_sky"]
 [ext_resource type="Texture2D" path="res://assets/ui/main_menu/hero_artwork.jpg" id="4_hero"]
 [ext_resource type="Texture2D" path="res://assets/ui/main_menu/logo.webp" id="5_logo"]
-[ext_resource type="Texture2D" path="res://assets/ui/icons/lock.svg" id="6_lock"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/gear.svg" id="7_gear"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/speaker.svg" id="8_speaker"]
 
@@ -244,11 +243,8 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-tooltip_text = "Co-op bağlantısı sonraki aşamada eklenecek."
-disabled = true
-text = "HOST (YAKINDA)"
-icon = ExtResource("6_lock")
-icon_alignment = 2
+tooltip_text = "Co-op oyunu aç (Arena). Arkadaşların KATIL ile bağlanır."
+text = "HOST"
 
 [node name="JoinSlot" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons"]
 custom_minimum_size = Vector2(400, 46)
@@ -263,11 +259,8 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-tooltip_text = "Co-op bağlantısı sonraki aşamada eklenecek."
-disabled = true
-text = "KATIL (YAKINDA)"
-icon = ExtResource("6_lock")
-icon_alignment = 2
+tooltip_text = "Host'un IP adresini yazıp co-op oyununa bağlan."
+text = "KATIL"
 
 [node name="CreditsSlot" type="Control" parent="MenuLayer/Menu/UILayer/LeftBlock/MenuButtons"]
 custom_minimum_size = Vector2(400, 46)

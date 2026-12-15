@@ -22,15 +22,27 @@ extends Node
 ## Ağ notu: tek oyunculu mod, istemcisi olmayan bir host olarak başlar.
 ## Bunun için OfflineMultiplayerPeer kullanılır: ağ bağlantısı açmaz ama
 ## multiplayer.is_server() true döner, yani sunucu kodu (ör. oyuncu hareketi)
-## bu bilgisayarda çalışır. Host ve Katıl (gerçek ağ bağlantısı) co-op
-## aşamasında eklenecek, şimdilik butonları pasif. Menünün geri kalanı sadece
-## görüntüdür, her bilgisayarda yerelde çalışır.
+## bu bilgisayarda çalışır. Menünün geri kalanı sadece görüntüdür, her
+## bilgisayarda yerelde çalışır.
+##
+## Co-op (karar kaydı 0005): HOST, ENet sunucusu açar (port COOP_PORT) ve Arena'yı
+## yükler. KATIL, IP adresiyle host'a bağlanır; bağlanınca host, açık haritanın
+## yolunu _client_load_map RPC'siyle gönderir ve istemci aynı sahneyi yükler.
+## Harita düğümünün adı iki tarafta da GAME_NODE_NAME olur, böylece haritanın
+## içindeki RPC yolları eşleşir. Host çıkarsa istemci menüye döner.
 
 ## "Tek Oyunculu" ile açılacak harita (varsayılan: Bölüm I Diablo ARPG hikâye haritası).
 @export var single_player_scene: PackedScene
 const CAMPAIGN_ACT1_PATH: String = "res://scenes/levels/campaign_act1.tscn"
 const CAMPAIGN_ACT2_PATH: String = "res://scenes/levels/campaign_act2.tscn"
 const CAMPAIGN_ACT3_PATH: String = "res://scenes/levels/campaign_act3.tscn"
+## Co-op'ta açılan harita (karar kaydı 0005: co-op önce Arena'da).
+const COOP_MAP_PATH: String = "res://scenes/levels/arena_map.tscn"
+const COOP_PORT: int = 7777
+## Host hariç en fazla kaç oyuncu bağlanabilir (toplam 4 oyuncu).
+const COOP_MAX_CLIENTS: int = 3
+## Haritanın World altındaki adı. Co-op'ta iki tarafta da aynı olmalı (RPC yolları).
+const GAME_NODE_NAME: String = "Game"
 
 @export_group("Görünüm")
 ## Kahraman görselinin fareye tepki olarak en fazla kaç piksel kayacağı.
@@ -96,6 +108,12 @@ var _current_game: Node = null
 var _current_act: int = 1
 ## Açık jenerik ekranı. Kapalıyken null.
 var _credits_screen: CreditsScreen = null
+## Açık KATIL paneli. Kapalıyken null.
+var _join_panel: CoopJoinPanel = null
+## Açık haritanın sahne yolu. Host, bağlanan istemciye bunu gönderir.
+var _current_scene_path: String = ""
+## Menünün altında çıkan uyarı (ör. "Host ile bağlantı koptu").
+var _notice_label: Label
 ## Kahraman görselinin parallax'sız konumu (offset_left, offset_top, offset_right, offset_bottom).
 var _hero_base_offsets: Vector4
 var _parallax_offset: Vector2 = Vector2.ZERO
@@ -110,6 +128,8 @@ func _ready() -> void:
 	_setup_menu_buttons()
 	_setup_utility_buttons()
 	_setup_fallbacks()
+	_setup_notice_label()
+	_setup_network_signals()
 
 	_hero_base_offsets = Vector4(_hero_artwork.offset_left, _hero_artwork.offset_top,
 			_hero_artwork.offset_right, _hero_artwork.offset_bottom)
@@ -176,8 +196,16 @@ func _on_single_player_pressed() -> void:
 	CampaignState.clear()
 	_current_act = 1
 
+	_start_game(target_scene)
+
+
+## Haritayı World altına yükler ve menüyü gizler.
+func _start_game(target_scene: PackedScene) -> void:
+	_current_scene_path = target_scene.resource_path
 	_current_game = target_scene.instantiate()
+	_current_game.name = GAME_NODE_NAME
 	_world.add_child(_current_game)
+	_show_notice("")
 	_hide_menu()
 
 
@@ -194,7 +222,9 @@ func transition_to_act(act_number: int) -> void:
 	_current_act = act_number
 	if act_number == 1:
 		CampaignState.clear()
+	_current_scene_path = target_scene.resource_path
 	_current_game = target_scene.instantiate()
+	_current_game.name = GAME_NODE_NAME
 	_world.add_child(_current_game)
 
 
@@ -230,6 +260,147 @@ func _on_sound_pressed() -> void:
 	_update_sound_button()
 
 
+# --- Co-op bağlantısı (karar kaydı 0005) ---
+
+## HOST: ENet sunucusu açılır ve Arena yüklenir. Bu bilgisayar sunucudur.
+func _on_host_pressed() -> void:
+	var target_scene := load(COOP_MAP_PATH) as PackedScene
+	if target_scene == null:
+		push_error("MainMenu: co-op haritası yüklenemedi: " + COOP_MAP_PATH)
+		return
+	var peer := ENetMultiplayerPeer.new()
+	var error: Error = peer.create_server(COOP_PORT, COOP_MAX_CLIENTS)
+	if error != OK:
+		_show_notice("Host açılamadı. %d portu başka bir program tarafından kullanılıyor olabilir." % COOP_PORT)
+		return
+	multiplayer.multiplayer_peer = peer
+	CampaignState.clear()
+	_current_act = 1
+	_start_game(target_scene)
+
+
+## KATIL: IP paneli açılır, menü butonları gizlenir.
+func _on_join_pressed() -> void:
+	if _join_panel != null:
+		return
+	_show_notice("")
+	_join_panel = CoopJoinPanel.new()
+	_join_panel.join_requested.connect(_on_join_requested)
+	_join_panel.closed.connect(_on_join_closed)
+	_left_block.hide()
+	_ui_layer.add_child(_join_panel)
+
+
+## Paneldeki BAĞLAN: istemci olarak host'a bağlanmayı dener.
+## Sonuç connected_to_server ya da connection_failed sinyaliyle gelir.
+func _on_join_requested(address: String) -> void:
+	var peer := ENetMultiplayerPeer.new()
+	var error: Error = peer.create_client(address, COOP_PORT)
+	if error != OK:
+		_join_panel.set_status("Bağlantı başlatılamadı. Adresi kontrol et.", true)
+		return
+	multiplayer.multiplayer_peer = peer
+	_join_panel.set_busy(true)
+	_join_panel.set_status("%s adresine bağlanılıyor..." % address)
+
+
+## Paneldeki GERİ / Esc: süren bağlantı iptal edilir, menü butonları geri gelir.
+func _on_join_closed() -> void:
+	_close_network()
+	_close_join_panel()
+	_join_button.grab_focus()
+
+
+func _close_join_panel() -> void:
+	if _join_panel == null:
+		return
+	_ui_layer.remove_child(_join_panel)
+	_join_panel.queue_free()
+	_join_panel = null
+	_left_block.show()
+
+
+## Ağ bağlantısını kapatır, tek oyunculu duruma (istemcisi olmayan host) döner.
+func _close_network() -> void:
+	var peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	if peer != null and not peer is OfflineMultiplayerPeer:
+		peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+
+func _setup_network_signals() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+
+## Sunucuda: yeni oyuncuya açık haritayı söyler.
+func _on_peer_connected(peer_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	if _current_game == null or _current_scene_path.is_empty():
+		return
+	print("Co-op: oyuncu bağlandı (", peer_id, ")")
+	_client_load_map.rpc_id(peer_id, _current_scene_path)
+
+
+## Sunucuda: oyuncu ayrıldı. Kahramanının silinmesi oyuncu eşitleme işinde (0005, adım 3).
+func _on_peer_disconnected(peer_id: int) -> void:
+	if multiplayer.is_server():
+		print("Co-op: oyuncu ayrıldı (", peer_id, ")")
+
+
+## İstemcide: bağlantı kuruldu, host haritayı gönderecek.
+func _on_connected_to_server() -> void:
+	if _join_panel != null:
+		_join_panel.set_status("Bağlandı. Harita bekleniyor...")
+
+
+## İstemcide: host'a ulaşılamadı.
+func _on_connection_failed() -> void:
+	_close_network()
+	if _join_panel != null:
+		_join_panel.set_busy(false)
+		_join_panel.set_status("Bağlanılamadı. IP doğru mu, host oyunu açtı mı?", true)
+
+
+## İstemcide: host oyunu kapattı ya da bağlantı koptu. Menüye dönülür.
+func _on_server_disconnected() -> void:
+	# Sinyal ağ işlenirken gelir; bağlantıyı o iş bittikten sonra kapat.
+	call_deferred("_after_server_disconnected")
+
+
+func _after_server_disconnected() -> void:
+	if _current_game != null:
+		_return_to_menu()
+	else:
+		_close_network()
+	if _join_panel != null:
+		_join_panel.set_busy(false)
+		_join_panel.set_status("Host ile bağlantı koptu.", true)
+	else:
+		_show_notice("Host ile bağlantı koptu.")
+
+
+## İstemcide çalışır, sadece sunucu (peer 1) çağırabilir: host'un açık haritasını yükler.
+@rpc("authority", "call_remote", "reliable")
+func _client_load_map(scene_path: String) -> void:
+	if multiplayer.is_server():
+		return
+	if scene_path != COOP_MAP_PATH:
+		push_warning("MainMenu: host bilinmeyen bir harita istedi: " + scene_path)
+		return
+	var target_scene := load(scene_path) as PackedScene
+	if target_scene == null or _current_game != null:
+		return
+	_close_join_panel()
+	CampaignState.clear()
+	_current_act = 1
+	_start_game(target_scene)
+
+
 # --- Menü göster / gizle ---
 
 ## Açık haritayı kaldırır ve menüyü geri getirir.
@@ -239,8 +410,8 @@ func _return_to_menu() -> void:
 		_current_game.queue_free()
 		_current_game = null
 
-	# Co-op gelince burada ağ bağlantısı da kapatılacak.
-	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	_current_scene_path = ""
+	_close_network()
 	_show_menu()
 
 
@@ -257,6 +428,7 @@ func restart_game() -> void:
 	_world.remove_child(_current_game)
 	_current_game.queue_free()
 	_current_game = target_scene.instantiate()
+	_current_game.name = GAME_NODE_NAME
 	_world.add_child(_current_game)
 
 
@@ -283,6 +455,8 @@ func _hide_menu() -> void:
 
 func _setup_menu_buttons() -> void:
 	_single_player_button.pressed.connect(_on_single_player_pressed)
+	_host_button.pressed.connect(_on_host_pressed)
+	_join_button.pressed.connect(_on_join_pressed)
 	_credits_button.pressed.connect(_on_credits_pressed)
 	_quit_button.pressed.connect(_on_quit_pressed)
 
@@ -296,6 +470,28 @@ func _setup_menu_buttons() -> void:
 		button.mouse_entered.connect(button.grab_focus)
 		button.focus_entered.connect(_set_button_highlight.bind(button, true))
 		button.focus_exited.connect(_set_button_highlight.bind(button, false))
+
+
+## Ekranın üstünde ortada duran uyarı yazısı. Boşken görünmez.
+func _setup_notice_label() -> void:
+	_notice_label = Label.new()
+	_notice_label.name = "NoticeLabel"
+	_notice_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_notice_label.offset_left = -360.0
+	_notice_label.offset_right = 360.0
+	_notice_label.offset_top = 40.0
+	_notice_label.offset_bottom = 72.0
+	_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice_label.add_theme_color_override("font_color", COLOR_ACCENT)
+	_notice_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_notice_label.add_theme_constant_override("outline_size", 6)
+	_notice_label.add_theme_font_size_override("font_size", 20)
+	_notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_layer.add_child(_notice_label)
+
+
+func _show_notice(text: String) -> void:
+	_notice_label.text = text
 
 
 func _setup_utility_buttons() -> void:
