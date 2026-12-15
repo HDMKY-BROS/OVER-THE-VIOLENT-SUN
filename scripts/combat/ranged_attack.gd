@@ -11,22 +11,24 @@ extends MeleeAttack
 ## Sinyaller animasyon (HeroModel, HeroAnimator), pasif yetenek ve XP için kullanılır.
 ##
 ## Ağ notu: gerilme, bırakma ve hasar sadece sunucuda hesaplanır
-## (multiplayer.is_server()). Ok görüntüsü co-op gelince istemcilerde de
-## çizilmeli, ayrı iş.
+## (multiplayer.is_server()). Sunucu germe / iptal / bırakma olaylarını RPC ile
+## istemcilere de gönderir: istemcide aynı sinyaller yayılır (animasyon için) ve
+## uçan ok çizilir, ama hasar verilmez. Hedef, bu düğüme göre göreli yol ile
+## gönderilir; sahneler iki bilgisayarda aynı yapıda olmalıdır.
 
-## Ok hedefe değdiğinde yayılır (sunucuda). Hedef bu vuruşla ölmüş olabilir.
+## Ok hedefe değdiğinde yayılır (sadece sunucuda). Hedef bu vuruşla ölmüş olabilir.
 signal attacked(target: Node3D)
 
-## Hedef ok ile öldüğünde yayılır (sunucuda).
+## Hedef ok ile öldüğünde yayılır (sadece sunucuda).
 signal killed(target: Node3D)
 
-## Yay germe başladığında yayılır (sunucuda). duration: gerilme süresi.
+## Yay germe başladığında yayılır (sunucuda ve istemcilerde). duration: gerilme süresi.
 signal windup_started(target: Node3D, duration: float)
 
-## Gerilme bitmeden saldırı bırakılınca yayılır (sunucuda).
+## Gerilme bitmeden saldırı bırakılınca yayılır (sunucuda ve istemcilerde).
 signal windup_canceled
 
-## Ok yaydan çıktığında yayılır (sunucuda).
+## Ok yaydan çıktığında yayılır (sunucuda ve istemcilerde).
 signal released(target: Node3D)
 
 ## Ok görüntüsünün rengi.
@@ -68,7 +70,9 @@ func try_attack(target_health: Health) -> bool:
 			return _release(target_health)
 		_windup_target = target_health
 		_windup_left = attack_point
-		windup_started.emit(target_health.get_parent() as Node3D, attack_point)
+		var windup_target := target_health.get_parent() as Node3D
+		windup_started.emit(windup_target, attack_point)
+		_show_windup_started.rpc(get_path_to(windup_target), attack_point)
 	_windup_touched = true
 	if _windup_left > 0.0:
 		return false
@@ -104,6 +108,7 @@ func _cancel_windup() -> void:
 	_windup_left = 0.0
 	_windup_touched = false
 	windup_canceled.emit()
+	_show_windup_canceled.rpc()
 
 
 ## Sunucuda çalışır: oku bırakır, bekleme süresini başlatır.
@@ -113,12 +118,48 @@ func _release(target_health: Health) -> bool:
 	_cooldown = maxf(1.0 / attack_speed - attack_point, 0.05)
 	var target := target_health.get_parent() as Node3D
 	released.emit(target)
+	_show_released.rpc(get_path_to(target))
 	_spawn_arrow(target, target_health)
 	return true
 
 
-## Sunucuda çalışır: ok değdi, hasarı ver.
+# --- İstemci görüntüsü (sunucu RPC ile çağırır) ---
+
+## İstemcide çalışır: sunucuda yay gerilmeye başladı, animasyon için sinyali yay.
+@rpc("any_peer", "call_remote", "reliable")
+func _show_windup_started(target_path: NodePath, duration: float) -> void:
+	if not _is_from_server():
+		return
+	windup_started.emit(get_node_or_null(target_path) as Node3D, duration)
+
+
+## İstemcide çalışır: sunucuda gerilme iptal oldu.
+@rpc("any_peer", "call_remote", "reliable")
+func _show_windup_canceled() -> void:
+	if not _is_from_server():
+		return
+	windup_canceled.emit()
+
+
+## İstemcide çalışır: sunucuda ok çıktı. Animasyon sinyalini yay ve oku çiz (hasarsız).
+@rpc("any_peer", "call_remote", "reliable")
+func _show_released(target_path: NodePath) -> void:
+	if not _is_from_server():
+		return
+	var target := get_node_or_null(target_path) as Node3D
+	released.emit(target)
+	_spawn_arrow(target, null)
+
+
+## Görüntü RPC'leri sadece sunucudan (peer 1) kabul edilir; başka bir istemci gönderemez.
+func _is_from_server() -> bool:
+	return not multiplayer.is_server() and multiplayer.get_remote_sender_id() == 1
+
+
+## Sunucuda çalışır: ok değdi, hasarı ver. İstemcide (target_health boş) bir şey yapmaz.
 func _on_arrow_hit(target: Node3D, target_health: Health) -> void:
+	if not multiplayer.is_server():
+		return
 	if not is_instance_valid(target_health) or target_health.is_dead():
 		return
 	target_health.take_damage(damage)
@@ -128,7 +169,8 @@ func _on_arrow_hit(target: Node3D, target_health: Health) -> void:
 
 
 ## Görüntü: yaydan hedefe hafif bir kavisle uçan buz oku. Hedef kaçarsa peşinden gider.
-## Ok değince _on_arrow_hit çağrılır (hasar).
+## Ok değince _on_arrow_hit çağrılır (hasar sadece sunucuda; istemcide target_health null).
+## Her bilgisayarda çalışır.
 func _spawn_arrow(target: Node3D, target_health: Health) -> void:
 	var shooter := get_parent() as Node3D
 	if shooter == null or not shooter.is_inside_tree() or target == null:

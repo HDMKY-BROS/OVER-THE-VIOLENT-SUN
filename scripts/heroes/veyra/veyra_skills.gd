@@ -11,6 +11,7 @@ extends Node
 ## sonra cast() çağırır. Buz etkileri StatusEffects bileşenindedir.
 ##
 ## Ağ notu: cast() ve tüm hasar sadece sunucuda çalışır (multiplayer.is_server()).
+## Sunucu, yeteneğin görüntüsünü _show_cast RPC'si ile istemcilere de çizdirir.
 
 @export_group("Q Delici Kırağı")
 @export_range(0, 1000, 5) var spear_damage: int = 90
@@ -53,18 +54,43 @@ func cast(skill_index: int, target_point: Vector3) -> bool:
 	var direction: Vector3 = CombatQuery.flat_direction(origin, target_point, -hero.global_basis.z)
 	hero.face_towards(direction)
 
+	var storm_center: Vector3 = _clamp_to_range(origin, target_point, skill.cast_range)
 	match skill.skill_id:
 		&"delici_kiragi":
 			_spawn_projectile(direction, skill.cast_range, skill.area_radius + 0.4, spear_damage, spear_chill, true, 0.0, spear_speed, 1.8)
 		&"karanlik_tipi":
-			_spawn_storm(_clamp_to_range(origin, target_point, skill.cast_range), skill.area_radius)
+			_spawn_storm(storm_center, skill.area_radius)
 		&"ayaz_sicramasi":
 			_leap(direction, skill.cast_range)
 		&"gunes_sonduren":
 			_volley(direction, skill.cast_range, skill.cone_angle)
 		_:
 			return false
+	_show_cast.rpc(skill_index, origin, direction, storm_center)
 	return true
+
+
+## İstemcide çalışır: sunucuda yetenek kullanıldı, görüntüsünü burada da çiz.
+## Mızrak, ok yelpazesi ve fırtına hasarı sadece sunucuda verir
+## (FrostProjectile / FrostStorm içinde multiplayer.is_server()), burada sadece görünürler.
+## Sıçramanın yer değiştirmesi kahramanın konumuyla gelir; burada sadece kapan görüntüsü var.
+@rpc("any_peer", "call_remote", "reliable")
+func _show_cast(skill_index: int, origin: Vector3, direction: Vector3, storm_center: Vector3) -> void:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1:
+		return
+	var skill: SkillData = hero.get_skill(skill_index)
+	if skill == null:
+		return
+	hero.face_towards(direction)
+	match skill.skill_id:
+		&"delici_kiragi":
+			_spawn_projectile(direction, skill.cast_range, skill.area_radius + 0.4, spear_damage, spear_chill, true, 0.0, spear_speed, 1.8)
+		&"karanlik_tipi":
+			_spawn_storm(storm_center, skill.area_radius)
+		&"ayaz_sicramasi":
+			_spawn_trap_visual(origin)
+		&"gunes_sonduren":
+			_volley(direction, skill.cast_range, skill.cone_angle)
 
 
 ## Sunucuda çalışır: buz vuruşu. Donmuşsa ek hasar, sonra Ayaz yükü.

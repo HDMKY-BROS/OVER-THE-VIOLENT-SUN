@@ -326,7 +326,9 @@ func _on_windup_started(_target: Node3D, duration: float) -> void:
 	var in_combat: bool = current == release_animation or current == combat_idle_animation or current == draw_animation
 	_draw_segment = draw_segment_in_combat if in_combat else draw_segment_from_idle
 	var length: float = maxf(_draw_segment.y - _draw_segment.x, 0.05)
-	_action_lock = 0.0
+	# Gerilme süresince animasyonu tut. Sunucuda RangedAttack.is_winding_up() de tutar,
+	# ama istemcide gerilme bilgisi yok; orada bu kilit tutar. İptal olursa kilit sıfırlanır.
+	_action_lock = duration
 	_play(draw_animation, 0.08, length / maxf(duration, 0.05), true)
 	_player.seek(_draw_segment.x, true)
 

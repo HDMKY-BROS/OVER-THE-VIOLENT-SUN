@@ -10,7 +10,8 @@ extends Player
 ##
 ## Ağ notu: mana, XP, seviye ve bekleme süreleri sadece sunucuda değişir
 ## (multiplayer.is_server()). Tek oyunculu modda her şey yerelde çalışır.
-## İstemcilere eşitleme co-op işi gelince eklenecek.
+## Yetenek kullanımı (skill_cooldown_started) istemcilere RPC ile iletilir, animasyon
+## ve HUD için. Mana, XP ve seviyenin eşitlenmesi ayrı co-op işi.
 
 ## Mana değişince yayılır (sunucuda).
 signal mana_changed(current_mana: int, max_mana: int)
@@ -355,7 +356,18 @@ func commit_skill_use(skill_index: int) -> bool:
 	_cooldowns[skill_index] = skill.cooldown
 	mana_changed.emit(get_mana(), max_mana)
 	skill_cooldown_started.emit(skill_index, skill.cooldown)
+	_show_skill_used.rpc(skill_index, skill.cooldown)
 	return true
+
+
+## İstemcide çalışır: sunucuda yetenek kullanıldı. Aynı sinyal yayılır, böylece
+## HeroModel / HeroAnimator yetenek animasyonunu, HUD bekleme süresini gösterir.
+## Sadece sunucudan (peer 1) gelen çağrı kabul edilir.
+@rpc("any_peer", "call_remote", "reliable")
+func _show_skill_used(skill_index: int, duration: float) -> void:
+	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1:
+		return
+	skill_cooldown_started.emit(skill_index, duration)
 
 
 ## Sunucuda çalışır: düşmana hasar verir, öldürürse XP kazanır.
