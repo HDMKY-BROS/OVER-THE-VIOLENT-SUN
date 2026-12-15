@@ -62,6 +62,12 @@ const MASSACRE_WINDOW: float = 5.0
 const POTION_SHOP_COST: int = 40
 const GAMBLE_SHOP_COST: int = 160
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
+## Objenin arkasında kalınca görünen mavi silüet (issue #64).
+const HERO_SILHOUETTE_SHADER: Shader = preload("res://scenes/shaders/hero_silhouette.gdshader")
+## Sağ tık bir engele denk gelirse ışın en fazla kaç engelin içinden geçirilir (issue #64).
+const WALK_THROUGH_MAX_STEPS: int = 4
+## Navmesh yolu tıklanan noktaya bu kadar yaklaşamıyorsa oraya yürünemez (kaya/uçurum tepesi).
+const WALK_THROUGH_REACH: float = 1.0
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _click_marker: Node3D = $ClickMarker
@@ -139,6 +145,10 @@ var _lantern_light: OmniLight3D
 var _lantern_time: float = 0.0
 
 var _hero_rig: StylizedRig
+## Mavi silüet malzemesi ve şu an açık mı (issue #64, sadece görüntü).
+var _silhouette_mat: ShaderMaterial
+var _silhouette_active: bool = false
+var _silhouette_tween: Tween
 var _shield_dome: MeshInstance3D
 var _aim_range_ring: MeshInstance3D
 var _aim_target_ring: MeshInstance3D
@@ -169,6 +179,12 @@ func _ready() -> void:
 	potions_changed.emit(potions, MAX_POTIONS)
 
 	_setup_net_sync()
+	# Araya giren objeleri saydamlaştırır (sadece yerel kahraman için) ve kahraman arkada
+	# kalınca mavi silüeti açar (her kahraman için). Sadece görüntü (issue #64).
+	var fader := OcclusionFader.new()
+	fader.name = "OcclusionFader"
+	add_child(fader)
+	_apply_hero_silhouette.call_deferred()
 	if not multiplayer.is_server():
 		# Durum _ready'den önce geldiyse şimdi uygula.
 		_apply_net_hero()
@@ -197,6 +213,8 @@ func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 		_hero_rig.action_triggered.connect(_relay_rig_action)
 	_shield_dome = _hero_rig.shield_dome
 	_on_shield_changed(health.current_shield)
+	# Silah modelleri meshlerini _ready'de kurabilir: bir sonraki karede uygula.
+	_apply_hero_silhouette.call_deferred()
 
 	hero_changed.emit(new_hero)
 	progression_changed.emit(level, xp, xp_to_next, gold)
@@ -682,6 +700,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if clicked_enemy != null:
 			_send_attack_order(clicked_enemy)
 			return
+		attack_hit = _resolve_walkable_hit(attack_hit, mouse_event.position)
 		_show_click_marker(attack_hit["position"], attack_move_marker_color)
 		_send_attack_move_order(attack_hit["position"])
 		return
@@ -707,6 +726,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if enemy != null:
 		_send_attack_order(enemy)
 		return
+	hit = _resolve_walkable_hit(hit, mouse_event.position)
 	_show_click_marker(hit["position"], move_marker_color)
 	_send_move_order(hit["position"])
 
@@ -1435,6 +1455,80 @@ func _get_click_hit(screen_position: Vector2) -> Dictionary:
 	query.exclude = [get_rid()]
 
 	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+## Yerelde çalışır (sadece girdi, sonucu sunucu yine kendisi doğrular). Tıklama bir kaya,
+## ağaç ya da uçurumun yüzüne/tepesine denk geldiyse ışını o engelin içinden devam ettirip
+## arkasındaki yürünebilir zemini bulur (issue #64). Bulamazsa ilk noktayı aynen döndürür.
+func _resolve_walkable_hit(hit: Dictionary, screen_position: Vector2) -> Dictionary:
+	if _is_walkable_hit(hit):
+		return hit
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return hit
+	var from: Vector3 = camera.project_ray_origin(screen_position)
+	var to: Vector3 = from + camera.project_ray_normal(screen_position) * RAY_LENGTH
+	var exclude: Array[RID] = [get_rid(), hit["rid"]]
+	for i: int in WALK_THROUGH_MAX_STEPS:
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		query.exclude = exclude
+		var next: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if next.is_empty():
+			break
+		if _is_walkable_hit(next):
+			return next
+		exclude.append(next["rid"])
+	return hit
+
+
+## Zemine benzer mi: yukarı bakan, bir ScatterLayer (ağaç/kaya) çarpışması olmayan ve
+## kahramanın navmesh üzerinden yürüyerek varabildiği yüzey.
+func _is_walkable_hit(hit: Dictionary) -> bool:
+	var body := hit["collider"] as Node
+	if body is CharacterBody3D or (body != null and body.get_parent() is ScatterLayer):
+		return false
+	if (hit["normal"] as Vector3).y < 0.7:
+		return false
+	var pos: Vector3 = hit["position"]
+	var w3d: World3D = get_world_3d()
+	if w3d == null or not w3d.navigation_map.is_valid() or NavigationServer3D.map_get_iteration_id(w3d.navigation_map) == 0:
+		return true
+	var path: PackedVector3Array = NavigationServer3D.map_get_path(w3d.navigation_map, global_position, pos, true)
+	if path.is_empty():
+		return true
+	return path[path.size() - 1].distance_to(pos) <= WALK_THROUGH_REACH
+
+
+## Kahramanın modeline (ve silahına) mavi silüet katmanı verir. Sadece görüntü.
+## Zemin halkası, hale ve kalkan küresi hariç: ModelHolder (HeroVisualBuilder) ve
+## HeroModel (Hero sahneleri, ör. veyra.tscn) altındaki meshler ile yedek kapsül.
+func _apply_hero_silhouette() -> void:
+	if not is_inside_tree():
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = HERO_SILHOUETTE_SHADER
+	mat.set_shader_parameter(&"strength", 1.0 if _silhouette_active else 0.0)
+	_silhouette_mat = mat
+	var holders: Array[Node] = find_children("ModelHolder", "", true, false)
+	holders.append_array(find_children("HeroModel", "", false, false))
+	for holder: Node in holders:
+		for n: Node in holder.find_children("*", "MeshInstance3D", true, false):
+			(n as MeshInstance3D).material_overlay = mat
+	if _mesh != null:
+		_mesh.material_overlay = mat
+
+
+## OcclusionFader çağırır (her bilgisayarda yerelde): kahraman bir objenin arkasındaysa
+## silüeti yumuşakça açar, çıkınca kapatır. Açık alanda kapalı kalır; yoksa kahramanın
+## başı kendi gövdesini örttüğü yerler de mavi görünürdü. Sadece görüntü.
+func set_silhouette_active(active: bool) -> void:
+	if _silhouette_mat == null or _silhouette_active == active:
+		return
+	_silhouette_active = active
+	if _silhouette_tween != null and _silhouette_tween.is_valid():
+		_silhouette_tween.kill()
+	_silhouette_tween = create_tween()
+	_silhouette_tween.tween_property(_silhouette_mat, "shader_parameter/strength", 1.0 if active else 0.0, 0.2)
 
 
 func _get_mouse_ground_point(screen_pos: Vector2 = Vector2(-1.0, -1.0)) -> Vector3:

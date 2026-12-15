@@ -43,13 +43,36 @@ extends Node3D
 @export var collider_box_offset: Vector3 = Vector3.ZERO
 
 const FLOATS_PER_INSTANCE: int = 12
+## Saydamlaştırma (issue #64): OcclusionFader bu gruptaki katmanları sorgular.
+const GROUP: StringName = &"scatter_layer"
+## Araya giren kopyaların arama ızgarası hücresi (metre).
+const QUERY_CELL: float = 8.0
 
 var _rebuild_queued: bool = false
 ## Bu script tarafından kurulan çocuklar (sahneye kaydedilmez).
 var _built: Array[Node] = []
 
+# --- Saydamlaştırma (issue #64) ---
+# Sadece o an kamerayla kahraman arasında kalan birkaç kopya MultiMesh'ten gizlenir
+# ve yerine dither malzemeli bir MeshInstance3D kopyası konur. Diğer kopyalara dokunulmaz.
+var _meshes: Array[Dictionary] = []
+## Kopya -> bulunduğu karenin MultiMesh'leri (her mesh parçası için bir tane).
+var _inst_mms: Array = []
+## Kopya -> karedeki sırası.
+var _inst_slot: PackedInt32Array = PackedInt32Array()
+## Kopya -> dünya uzayındaki AABB (modelin tamamı).
+var _inst_aabb: Array[AABB] = []
+## Vector2i hücre -> o hücreye taşan kopyalar.
+var _query_grid: Dictionary = {}
+## Kopya -> soluk yedek düğüm.
+var _fade_proxies: Dictionary = {}
+## Mesh parçası -> yüzey başına dither malzemeleri.
+var _dither_mats: Array = []
+
 
 func _ready() -> void:
+	if not Engine.is_editor_hint():
+		add_to_group(GROUP)
 	_rebuild()
 
 
@@ -98,6 +121,7 @@ func _rebuild() -> void:
 
 	var meshes: Array[Dictionary] = _collect_meshes()
 	var count: int = get_instance_count()
+	_reset_fade_data(meshes, count)
 	# Kopyaları karelere ayır.
 	var chunks: Dictionary = {}
 	for idx: int in count:
@@ -119,6 +143,8 @@ func _rebuild() -> void:
 			var local: Transform3D = m["xform"]
 			for j: int in ids.size():
 				mm.set_instance_transform(j, get_instance_transform(ids[j]) * local)
+				(_inst_mms[ids[j]] as Array).append(mm)
+				_inst_slot[ids[j]] = j
 			var mmi := MultiMeshInstance3D.new()
 			mmi.name = "MM_%d_%d_%s" % [key.x, key.y, str(m["name"])]
 			mmi.multimesh = mm
@@ -187,3 +213,136 @@ func _collect_meshes() -> Array[Dictionary]:
 		out.append({"mesh": m.mesh, "xform": xf, "name": m.name})
 	inst.free()
 	return out
+
+
+# ---------------------------------------------------------------------------
+# Saydamlaştırma (issue #64). Sadece görüntüdür: her bilgisayar kendi kamerasına
+# göre yerelde yapar, ağdan bir şey gönderilmez. Çarpışma aynen kalır.
+# ---------------------------------------------------------------------------
+
+func _reset_fade_data(meshes: Array[Dictionary], count: int) -> void:
+	for idx: int in _fade_proxies:
+		var old: Node = _fade_proxies[idx]
+		if is_instance_valid(old):
+			old.queue_free()
+	_fade_proxies.clear()
+	_query_grid.clear()
+	_meshes = meshes
+	_dither_mats.clear()
+	_inst_mms.clear()
+	_inst_mms.resize(count)
+	_inst_slot.resize(count)
+	_inst_aabb.clear()
+	_inst_aabb.resize(count)
+	for idx: int in count:
+		_inst_mms[idx] = []
+	if Engine.is_editor_hint():
+		return
+	# Modelin birleşik AABB'si (model kökü uzayında).
+	var model_box := AABB()
+	for i: int in meshes.size():
+		var part: AABB = (meshes[i]["xform"] as Transform3D) * (meshes[i]["mesh"] as Mesh).get_aabb()
+		model_box = part if i == 0 else model_box.merge(part)
+	for idx: int in count:
+		var box: AABB = get_instance_transform(idx) * model_box
+		_inst_aabb[idx] = box
+		var c0 := Vector2i(floori(box.position.x / QUERY_CELL), floori(box.position.z / QUERY_CELL))
+		var c1 := Vector2i(floori(box.end.x / QUERY_CELL), floori(box.end.z / QUERY_CELL))
+		for cx: int in range(c0.x, c1.x + 1):
+			for cz: int in range(c0.y, c1.y + 1):
+				var key := Vector2i(cx, cz)
+				if not _query_grid.has(key):
+					_query_grid[key] = PackedInt32Array()
+				var arr: PackedInt32Array = _query_grid[key]
+				arr.append(idx)
+				_query_grid[key] = arr
+
+
+## from -> to doğru parçasına (margin kadar genişletilmiş) değen kopyaları out'a ekler.
+## Konumlar dünya uzayında. Katmanın kendisi taşınmış/döndürülmüşse yerel uzaya çevrilir.
+func find_instances_on_segment(from: Vector3, to: Vector3, margin: float, out: Dictionary) -> void:
+	if _query_grid.is_empty():
+		return
+	var inv: Transform3D = global_transform.affine_inverse()
+	var a: Vector3 = inv * from
+	var b: Vector3 = inv * to
+	var c0 := Vector2i(floori((minf(a.x, b.x) - margin) / QUERY_CELL), floori((minf(a.z, b.z) - margin) / QUERY_CELL))
+	var c1 := Vector2i(floori((maxf(a.x, b.x) + margin) / QUERY_CELL), floori((maxf(a.z, b.z) + margin) / QUERY_CELL))
+	for cx: int in range(c0.x, c1.x + 1):
+		for cz: int in range(c0.y, c1.y + 1):
+			var key := Vector2i(cx, cz)
+			if not _query_grid.has(key):
+				continue
+			for idx: int in _query_grid[key]:
+				if out.has(idx):
+					continue
+				if _inst_aabb[idx].grow(margin).intersects_segment(a, b) != null:
+					out[idx] = true
+
+
+func is_instance_faded(idx: int) -> bool:
+	return _fade_proxies.has(idx)
+
+
+## Kopyayı yumuşakça soldurur (faded = true) ya da eski haline döndürür.
+func set_instance_faded(idx: int, faded: bool) -> void:
+	if idx < 0 or idx >= _inst_mms.size() or _inst_mms[idx] == null:
+		return
+	if faded:
+		if _fade_proxies.has(idx):
+			var cur: Node3D = _fade_proxies[idx]
+			cur.set_meta(&"fading_out", false)
+			OcclusionFader.tween_fade(cur, cur.get_children(), OcclusionFader.FADE_AMOUNT, Callable())
+			return
+		if _dither_mats.is_empty():
+			for m: Dictionary in _meshes:
+				var mats: Array[Material] = []
+				var mesh: Mesh = m["mesh"]
+				for s: int in mesh.get_surface_count():
+					mats.append(OcclusionFader.make_dither_material(mesh.surface_get_material(s)))
+				_dither_mats.append(mats)
+		var proxy := Node3D.new()
+		proxy.name = "Faded_%d" % idx
+		add_child(proxy, false, Node.INTERNAL_MODE_BACK)
+		proxy.transform = get_instance_transform(idx)
+		for i: int in _meshes.size():
+			var m: Dictionary = _meshes[i]
+			var mi := MeshInstance3D.new()
+			mi.mesh = m["mesh"]
+			mi.transform = m["xform"]
+			var mats: Array[Material] = _dither_mats[i]
+			for s: int in mats.size():
+				mi.set_surface_override_material(s, mats[s])
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			proxy.add_child(mi)
+		_fade_proxies[idx] = proxy
+		_set_mm_visible(idx, false)
+		OcclusionFader.tween_fade(proxy, proxy.get_children(), OcclusionFader.FADE_AMOUNT, Callable())
+	else:
+		if not _fade_proxies.has(idx):
+			return
+		var proxy: Node3D = _fade_proxies[idx]
+		proxy.set_meta(&"fading_out", true)
+		OcclusionFader.tween_fade(proxy, proxy.get_children(), 0.0, _finish_unfade.bind(idx, proxy))
+
+
+func _finish_unfade(idx: int, proxy: Node3D) -> void:
+	# Bu arada yeniden soldurulduysa bırak.
+	if not proxy.get_meta(&"fading_out", false) or _fade_proxies.get(idx) != proxy:
+		return
+	_fade_proxies.erase(idx)
+	_set_mm_visible(idx, true)
+	proxy.queue_free()
+
+
+## Kopyayı MultiMesh'te gizler (ölçek sıfır) ya da geri getirir.
+func _set_mm_visible(idx: int, show: bool) -> void:
+	var xf: Transform3D = get_instance_transform(idx)
+	var mms: Array = _inst_mms[idx]
+	for i: int in mms.size():
+		var mm: MultiMesh = mms[i]
+		var local: Transform3D = _meshes[i]["xform"] if i < _meshes.size() else Transform3D.IDENTITY
+		var t: Transform3D = xf * local
+		if not show:
+			t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
+		mm.set_instance_transform(_inst_slot[idx], t)
