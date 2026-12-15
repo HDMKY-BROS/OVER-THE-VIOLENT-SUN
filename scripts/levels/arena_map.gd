@@ -15,12 +15,19 @@ extends Node3D
 ## o oyuncuda) ve kahramanların NetSync'ini ona açar. Her bilgisayarda kamera, arayüz ve
 ## ölüm ekranı sadece kendi kahramanına (local_player) bağlıdır. Co-op'ta ölen kahraman
 ## COOP_REVIVE_DELAY saniye sonra sunucuda canlanır. Tek oyunculu mod değişmez.
+## Adım 4: EnemySpawner, Enemies altındaki düşmanları haritayı yüklemiş istemcilere
+## doğurur (Enemy.NetSync görünürlüğüyle); dalga bilgisi _relay_wave_signal ile gider.
 
 const FLOOR_SHADER: Shader = preload("res://scenes/shaders/arena_floor.gdshader")
 const PORTAL_SHADER: Shader = preload("res://scenes/shaders/portal_vortex.gdshader")
 const BANNER_SHADER: Shader = preload("res://scenes/shaders/banner_wave.gdshader")
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+const ENEMY_SCENE_PATH: String = "res://scenes/enemies/enemy.tscn"
+## İstemcilere iletilen WaveManager sinyalleri (arayüz bunları dinler).
+const RELAYED_WAVE_SIGNALS: Array[StringName] = [
+	&"wave_started", &"enemy_count_changed", &"wave_cleared", &"intermission_updated", &"kills_changed",
+]
 ## Co-op'ta ölen kahramanın kaç saniye sonra canlanacağı.
 const COOP_REVIVE_DELAY: float = 6.0
 const ARENA_RADIUS: float = 25.0
@@ -50,6 +57,7 @@ var arena_hud: ArenaHud
 var local_player: Player
 var players_container: Node3D
 var player_spawner: MultiplayerSpawner
+var enemy_spawner: MultiplayerSpawner
 ## Sunucuda: haritayı yüklemiş istemciler.
 var _ready_peers: Array[int] = []
 ## İstemcide: kahraman doğmadan seçilen kahraman.
@@ -135,9 +143,18 @@ func _setup_coop() -> void:
 	player_spawner.spawn_path = player_spawner.get_path_to(players_container)
 	player_spawner.spawned.connect(_on_coop_player_spawned)
 
+	enemy_spawner = MultiplayerSpawner.new()
+	enemy_spawner.name = "EnemySpawner"
+	enemy_spawner.add_spawnable_scene(ENEMY_SCENE_PATH)
+	add_child(enemy_spawner)
+	enemy_spawner.spawn_path = enemy_spawner.get_path_to(enemies_container)
+
 	if multiplayer.is_server():
 		player.died.connect(_on_coop_player_died.bind(player))
 		multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+		enemies_container.child_entered_tree.connect(_on_enemy_added)
+		for signal_name: StringName in RELAYED_WAVE_SIGNALS:
+			wave_manager.connect(signal_name, _forward_wave_signal.bind(signal_name))
 
 
 ## Sunucuda ve istemcilerde çalışır (MultiplayerSpawner): data = oyuncunun peer id'si.
@@ -172,6 +189,52 @@ func _client_arena_ready() -> void:
 		p.set_net_visible_for(peer_id, true)
 	for other: int in _ready_peers:
 		new_player.set_net_visible_for(other, true)
+	for e: Enemy in _all_enemies():
+		e.set_net_visible_for(peer_id, true)
+
+
+func _all_enemies() -> Array[Enemy]:
+	var list: Array[Enemy] = []
+	for child: Node in enemies_container.get_children():
+		if child is Enemy and not child.is_queued_for_deletion():
+			list.append(child as Enemy)
+	return list
+
+
+## Sunucuda: yeni düşman hazır olunca haritayı yüklemiş oyunculara açılır (doğar).
+func _on_enemy_added(node: Node) -> void:
+	var e := node as Enemy
+	if e == null:
+		return
+	e.ready.connect(func() -> void:
+		for peer_id: int in _ready_peers:
+			e.set_net_visible_for(peer_id, true), CONNECT_ONE_SHOT)
+
+
+## Sunucuda: WaveManager sinyalini haritayı yüklemiş istemcilere iletir.
+## bind ile gelen ad en sondadır; önündekiler sinyalin kendi değerleridir.
+func _forward_wave_signal(a0: Variant = null, a1: Variant = null, a2: Variant = null, a3: Variant = null, a4: Variant = null) -> void:
+	var raw: Array = [a0, a1, a2, a3, a4]
+	var name_index: int = -1
+	for i: int in raw.size():
+		if raw[i] is StringName:
+			name_index = i
+	if name_index < 0:
+		return
+	var signal_name: StringName = raw[name_index]
+	var args: Array = raw.slice(0, name_index)
+	var connected: PackedInt32Array = multiplayer.get_peers()
+	for peer_id: int in _ready_peers:
+		if peer_id in connected:
+			_relay_wave_signal.rpc_id(peer_id, signal_name, args)
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir: dalga sinyalini yerelde yayar (arayüz için).
+@rpc("authority", "call_remote", "reliable")
+func _relay_wave_signal(signal_name: StringName, args: Array) -> void:
+	if multiplayer.is_server() or not signal_name in RELAYED_WAVE_SIGNALS:
+		return
+	wave_manager.emit_signal.callv([signal_name] + args)
 
 
 ## Sunucuda: oyuncu ayrıldı, kahramanı silinir (istemcilerden de kalkar).

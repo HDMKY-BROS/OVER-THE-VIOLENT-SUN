@@ -7,7 +7,9 @@ extends CharacterBody3D
 ## saldırı yapar. Boss düşmanlar belirli aralıklarla uyarı halkalı alan darbesi vurur.
 ##
 ## Ağ notu: hareket, durum etkileri ve hasar yalnızca sunucuda hesaplanır
-## (multiplayer.is_server()).
+## (multiplayer.is_server()). Co-op'ta (karar kaydı 0005, adım 4) düşmanı
+## ArenaMap'in EnemySpawner'ı istemcilere doğurur; konum, dönüş, hız, tür
+## (net_archetype) ve can (net_vitals) NetSync ile sunucudan gelir.
 
 signal killed(enemy: Enemy, gold_reward: int, xp_reward: int)
 signal boss_summon_requested(origin: Vector3)
@@ -51,10 +53,37 @@ var _boss_phase2: bool = false
 var _is_awake: bool = true
 var _pending_archetype: EnemyArchetype = null
 
+# --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
+const NET_SYNC_PROPERTIES: PackedStringArray = [
+	".:position", ".:rotation", ".:velocity", ".:net_archetype", ".:net_vitals",
+]
+## "tür|dalga" (ör. "golem|3"). Sunucuda WaveManager doğurmadan önce yazar; istemcide
+## setter aynı türü kurar (model, boy, can barı).
+var net_archetype: String = "":
+	set(value):
+		net_archetype = value
+		if is_node_ready() and not multiplayer.is_server():
+			var a: EnemyArchetype = _archetype_from_net()
+			if a != null:
+				configure_archetype(a)
+## (can, en yüksek can). -1: henüz gelmedi.
+var net_vitals: Vector2i = Vector2i(-1, -1):
+	set(value):
+		net_vitals = value
+		if is_node_ready() and not multiplayer.is_server() and value.x >= 0:
+			health.max_health = maxi(value.y, 1)
+			health.current_health = value.x
+			health.health_changed.emit(health.current_health, health.max_health)
+var _net_sync: MultiplayerSynchronizer
+
 
 func _ready() -> void:
 	add_to_group("enemies")
 	_ensure_status_component()
+	_setup_net_sync()
+	if not multiplayer.is_server() and _pending_archetype == null:
+		# İstemci: tür doğuşla geldiyse varsayılan yerine onu kur.
+		_pending_archetype = _archetype_from_net()
 
 	# Başta hedef düşmanın kendi yeri olsun, yoksa (0,0,0)'a yürümeye kalkar.
 	_nav_agent.target_position = global_position
@@ -67,6 +96,9 @@ func _ready() -> void:
 		_pending_archetype = null
 	else:
 		_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, EnemyArchetype.create("melee", 1))
+
+	if not multiplayer.is_server() and net_vitals.x >= 0:
+		net_vitals = net_vitals
 
 	_is_awake = (aggro_range <= 0.0)
 	if is_elite:
@@ -151,6 +183,7 @@ func _physics_process(delta: float) -> void:
 
 	if not multiplayer.is_server():
 		return
+	net_vitals = Vector2i(health.current_health, health.max_health)
 
 	if _ranged_cooldown > 0.0:
 		_ranged_cooldown -= delta
@@ -487,6 +520,35 @@ func _find_nearest_player() -> Player:
 			nearest_distance = distance
 			nearest = player
 	return nearest
+
+
+## NetSync: kimseye görünmez başlar; ArenaMap haritayı yükleyen oyunculara açar.
+## Görünür olduğu oyuncuya düşman da doğar (EnemySpawner).
+func _setup_net_sync() -> void:
+	var config := SceneReplicationConfig.new()
+	for prop: String in NET_SYNC_PROPERTIES:
+		var path := NodePath(prop)
+		config.add_property(path)
+		config.property_set_replication_mode(path, SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	_net_sync = MultiplayerSynchronizer.new()
+	_net_sync.name = "NetSync"
+	_net_sync.public_visibility = false
+	_net_sync.replication_config = config
+	add_child(_net_sync)
+	_net_sync.set_multiplayer_authority(1)
+
+
+## Sunucuda çalışır: bu düşman peer_id'ye doğsun ve durumu gitsin mi.
+func set_net_visible_for(peer_id: int, net_visible: bool) -> void:
+	if multiplayer.is_server() and _net_sync != null:
+		_net_sync.set_visibility_for(peer_id, net_visible)
+
+
+func _archetype_from_net() -> EnemyArchetype:
+	var parts: PackedStringArray = net_archetype.split("|")
+	if parts.size() != 2 or parts[0].is_empty():
+		return null
+	return EnemyArchetype.create(parts[0], parts[1].to_int())
 
 
 func _ensure_status_component() -> void:
