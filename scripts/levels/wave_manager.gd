@@ -117,8 +117,10 @@ func _spawn_enemy(archetype_id: String) -> void:
 	var archetype: EnemyArchetype = EnemyArchetype.create(archetype_id, current_wave)
 	enemy.configure_archetype(archetype)
 	enemy.killed.connect(_on_enemy_killed)
-	_enemies_container.add_child(enemy)
-	enemy.global_position = spawn_pos
+	# Co-op: tür istemcilere doğuşla gider; okunur ad (Enemy2...) iki tarafta aynı yolu verir.
+	enemy.net_archetype = "%s|%d" % [archetype_id, current_wave]
+	enemy.position = _enemies_container.to_local(spawn_pos)
+	_enemies_container.add_child(enemy, true)
 
 	VfxHelper.spawn_ring(_enemies_container, spawn_pos, 1.8 if archetype.is_boss else 1.1, archetype.accent_color, 0.45)
 
