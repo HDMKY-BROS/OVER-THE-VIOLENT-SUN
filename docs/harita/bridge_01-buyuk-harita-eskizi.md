@@ -11,8 +11,8 @@ Oyuncular bir kervanla yolculuk eden askerler. Kervan, normal çetelerden büyü
 Aynı anda yanık kraterlerden **güneş yaratıkları** çıkmaya başlıyor. Yaratıklar goblinlere benziyor ama üstlerinde yanık izleri var.
 Goblinler ile güneş yaratıkları yer yer **birbiriyle de savaşıyor**. Oyuncu bu kaosta neler olduğunu tam anlamıyor.
 
-Kervandaki diğer askerler sivillerin bir kısmını toplayıp Kral Yolu'ndan ilerliyor ve köprünün karşısında bir barikat kuruyor.
-Oyuncuların ilk görevi: **etrafa dağılmış sivilleri bulup bu güvenli bölgeye yollamak.** Son grup geçince goblinler sırttan
+Kervandaki diğer askerler sivillerin bir kısmını toplayıp Kral Yolu'ndan ilerliyor ve dağ geçidinin (J) ağzını tutuyor.
+Oyuncuların ilk görevi: **etrafa dağılmış sivilleri bulup geçidin ağzına, askerlere yollamak.** Son grup geçince goblinler sırttan
 kaya yuvarlayıp yolu kapatıyor. Askerler sivillerle yola devam ediyor, oyuncular bu yakada kalıyor.
 **Bu andan sonra askerlerle bağlantı tamamen kopar:** parti (ya da tek oyuncu) bölüm sonuna kadar yalnızdır.
 Başka yol ararken dik bir patika buluyorlar, zirveye tırmanıyorlar. Zirveden bakınca kuzeydoğuda, aşağıda bir şey seçiliyor:
@@ -36,7 +36,7 @@ Başka yol ararken dik bir patika buluyorlar, zirveye tırmanıyorlar. Zirveden 
 | F | Yol hanı + köprü başı | Kırık savaş anıtı, sivillerin buluştuğu yol | han, heykel |
 | G | Balıkçı iskelesi | 3 sivil | çit, varil, sandık |
 | H | Goblin baskın kampı / kurt inleri | Goblinlerin geldiği yer, iyi loot, isteğe bağlı | kurt, kemik, sandık |
-| I | Güvenli bölge | Köprünün karşısı, diğer askerlerin barikatı | çit, sandık, meşale |
+| I | Geçit önü meydanı | Köprü ile J geçidi arasındaki açık alan. Siviller buradan geçide yönlendirilir, "arkayı tutun" dalgası burada | çit, sandık, meşale |
 | J | Dağ geçidi | Doğudaki dağ sırasını kesen tek geçit. Kral Yolu ~20 m genişliğindeki bu geçitten doğuya, harita dışına çıkar. Kayalar burayı tamamen kapatır | kayalar |
 | K | Goblin mevzisi | Geçidin hemen üstünde, kuzey dağın yamacında goblin kampı | çit, sandık, meşale |
 | L | Dağ eteği | Sarp kaya yüzü, sahte girintiler, başka yol arama alanı | kayalar |
@@ -54,21 +54,30 @@ Goblin ve güneş yaratığı modelleri sonra yapılacak. O zamana kadar renkli 
 ### Görev 1: Sivilleri kurtar (~6-7 dk)
 - Haritaya dağılmış **20 sivil** var. Gruplar halinde saklanıyorlar: kervanda 6, çiftlikte 4, değirmende 3, iskelede 3, savaş alanında 2, yanık ormanda 2.
 - Oyuncu bir grubun yanına gelince grup onu takip eder. Ya da oyuncu onlara yön gösterir: "şu patikadan, köprüye doğru koşun".
-- Siviller güvenli bölgeye (I) girince **kurtarılmış** sayılır.
+- Siviller geçidin ağzındaki **güvenli bölgeye** girince **kurtarılmış** sayılır ve geçidin içinden **kayaların öbür tarafındaki toplanma noktasına** yürür.
+
+### Geçit düzeni (batıdan doğuya, önemli)
+1. **Geçit önü meydanı (I):** oyuncuların savaştığı açık alan.
+2. **Geçit ağzı:** birkaç asker ve küçük bir barikat. Burada **güvenli bölge** alanı ve **PlayerBlockZone** var.
+   Sivil bu alana girince kurtarılır. Oyuncu geçemez, asker "Diğerlerini kurtarmalısın!" der.
+3. **Kaya hattı (RockfallTrigger):** geçidin içinde, PlayerBlockZone'un hemen doğusunda. Kayalar buraya düşer.
+4. **Toplanma noktası (askerlerin tarafı):** kaya hattının doğusunda, geçidin içinde ya da çıkışında.
+   Kurtarılan siviller ve askerler burada toplanır. Kayalar düşünce bu taraf tamamen ayrılır.
+- Yani kurtarılan siviller **hiçbir zaman** kaya hattının batısında beklemez.
 - Ekranda sayaç: `Kurtarılan: 12/20   Ölen: 3/10`. **10'dan fazla sivil ölürse görev kaybedilir.**
 - Hem goblinler hem güneş yaratıkları sivillere saldırır. Oyuncunun işi hem eskort hem savunma (Diablo + Dota + horde).
 - Kurtarılan sivil sayısı ileride ödüle bağlanabilir (örneğin hepsi kurtulursa ekstra loot).
 
 ### Görev 2: Yol kapandı (~2 dk)
-- Tüm siviller güvenli bölgeye (I) ulaşınca askerler sivillerle birlikte Kral Yolu'ndan dağ geçidine (J) doğru yürümeye başlar.
-  Oyunculara "arkayı tutun" denir ve güvenli bölgede kısa bir dalga gelir.
+- Siviller tamamlanınca geçit ağzındaki askerler de toplanma noktasına çekilir.
+  Oyunculara "arkayı tutun" denir ve geçit önü meydanında (I) kısa bir dalga gelir.
 - Askerler ve siviller geçitten geçince goblinler mevziden (K) **kaya yuvarlar**, geçit tamamen kapanır.
 - Oyuncu dağ eteğinde (L) başka yol arar. İpuçları: üst üste dizilmiş taşlar, kayaya çakılı eski ipler, yukarı kaçan hayvanlar.
   Sahte girintilerden biri dik patikaya (M) açılır.
 
 ### Sivil kurtarma sırasında askerlerin bölgesine girilmez (önemli kural)
-- Görev 1 sürerken oyuncu barikatı (I) geçip geçide ya da askerlerin tarafına girmeye çalışırsa bir asker önünü keser ve
-  **"Diğerlerini kurtarmalısın!"** der. Oyuncu barikatın bu yanına geri itilir.
+- Görev 1 sürerken oyuncu geçit ağzındaki barikatı geçip geçidin içine ya da askerlerin tarafına girmeye çalışırsa bir asker önünü keser ve
+  **"Diğerlerini kurtarmalısın!"** der. Oyuncu meydana geri itilir.
 - Yapılışı: barikatın arkasına sadece oyuncuları durduran bir alan (`Area3D` + görünmez duvar) konur. Siviller ve askerler geçebilir, oyuncular geçemez.
   Oyuncu bu alana değince ekranda askerin sözü çıkar.
 - Bu kural görev boyunca hep açıktır. Böylece kayalar düştüğünde partiden **hiç kimse** askerlerin tarafında olamaz.

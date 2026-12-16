@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/civilians/civilian_manager.gd" id="1_mgr"]
+[ext_resource type="PackedScene" path="res://scenes/ui/civilian_counter.tscn" id="2_counter"]
+
+[node name="CivilianManager" type="Node3D"]
+script = ExtResource("1_mgr")
+
+[node name="CivilianCounter" parent="." instance=ExtResource("2_counter")]
