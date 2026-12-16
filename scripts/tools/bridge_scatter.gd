@@ -61,9 +61,13 @@ const CLIMB_PATH: Array[Vector3] = [Vector3(84, -127, 0.05), Vector3(99, -127, 0
 		Vector3(124, -146, 6.0), Vector3(118, -128, 9.5), Vector3(140, -118, 14.0), Vector3(136, -104, 16.8),
 		Vector3(158, -106, 21.0), Vector3(165, -94, 24.4), Vector3(178, -95, 27.8)]
 const CLIMB_HW: float = 2.3
-## Zirveden mağara çıkıntısına kısa, dar iniş.
+## Zirveden mağara çıkıntısına kısa, dar iniş. Zirvenin en dar çıkışı ve iki yanı kayalı
+## (issue #68): ilk bakışta öne çıkmaz, oyuncu onu kayaların arasındaki bir aralık sanar.
 const DESCENT_PATH: Array[Vector3] = [Vector3(189.4, -100.4, 27.8), Vector3(200, -112, 25.2), Vector3(210, -126, 22.2), Vector3(217.6, -134.6, 20.0)]
-const DESCENT_HW: float = 2.0
+const DESCENT_HW: float = 1.4
+## İnişin issue #68 öncesi yarı genişliği. Sadece dağ süsünün rastgele dizisi için tutulur
+## (bkz. _nearest_feature'ın v1 seçeneği); yolun kendisi DESCENT_HW kadar geniştir.
+const DESCENT_HW_V1: float = 2.0
 ## Dağ eteğindeki sahte girintiler (L): [yüzdeki z, içeri derinlik, z sapması]. Çıkmaz.
 const FALSE_RECESSES: Array[Vector3] = [Vector3(-152, 5, 2), Vector3(-98, 7, -3), Vector3(-62, 6, 2), Vector3(-28, 8, -2)]
 const RECESS_HW: float = 1.8
@@ -78,6 +82,21 @@ const CAVE_LEDGE_R: float = 7.5
 const CAVE_ROCK_POS := Vector2(236, -152)
 ## Çıkıntının güneybatısı alçalır: çıkıntı boşluğa bakan bir uç olur.
 const CAVE_DROP_POS := Vector2(212, -126)
+## Mağara ağzındaki yarığın derinliği (m). Yarık kaya yüzüne açılır, içi karanlık; içerisi sonra yapılacak.
+const CAVE_CLEFT_DEPTH: float = 5.5
+## Zirveden açılan kollar (issue #68): [ad, patika noktaları (x, z, yükseklik), yarı genişlik,
+## sondaki düzlüğün merkezi, yarıçapı, yüksekliği]. Patika düzlüğün ortasında biter.
+## Hiçbiri dağdan aşağı inmez: yükseklikleri zirveye yakın kalır, düzlüklerin kenarı duvarla kapalı.
+const SUMMIT_SPURS: Array = [
+	# Manzara çıkıntısı (güneybatı): nehri, köprüyü ve vadiyi gören, boşluğa uzanan balkon.
+	["Overlook", [Vector3(182.6, -89.5, 27.8), Vector3(180.5, -84.5, 27.6)], 2.0, Vector2(178, -78), 3.6, 27.5],
+	# Küçük düzlük (kuzey): kayalarla çevrili, ortasında bir LootSpot.
+	["LootFlat", [Vector3(182.4, -100.4, 27.8), Vector3(179.5, -106.5, 27.5)], 1.6, Vector2(177, -112), 3.4, 27.3],
+	# Sahte patika (doğu): gerçek bir yol gibi kıvrılır, uçurumun kenarında biter.
+	["FalseTrail", [Vector3(190.8, -93.5, 27.8), Vector3(198, -90, 27.2), Vector3(205, -91.5, 26.8), Vector3(211, -88, 26.4)], 1.6, Vector2(213.2, -87.2), 1.8, 26.3],
+]
+## Kolların ucunun ötesinde yamaç çöker: [merkez, derinlik, iç yarıçap, dış yarıçap]. Uç boşluğa bakar.
+const SPUR_DROPS: Array = [[Vector2(173, -66), 11.0, 5.0, 15.0], [Vector2(222, -85), 12.0, 4.0, 13.0]]
 ## Goblin mevzisi (K): geçidin hemen üstünde, dağın yamacında küçük bir düzlük. Oyuncu çıkamaz.
 const OUTPOST_POS := Vector2(148, 13)
 const OUTPOST_H: float = 15.0
@@ -224,11 +243,14 @@ const LOOT_SPOTS: Array = [
 	["L", Vector2(78, -110)], ["L", Vector2(95, 60)], ["L", Vector2(65, 130)], ["L", Vector2(105, 120)],
 	["L", Vector2(92, -151)], ["L", Vector2(100, -100)], ["L", Vector2(103, -61)],
 	["M", Vector2(123, -144)], ["M", Vector2(139, -117)], ["M", Vector2(157, -105)],
-	["N", Vector2(184, -91)], ["N", Vector2(188, -98)],
+	["N", Vector2(184, -91)], ["N", Vector2(188, -98)], ["N", Vector2(177, -112)],
 	["O", Vector2(204, -117)], ["O", Vector2(220, -136)], ["O", Vector2(225, -142)],
 ]
 
 var _rng := RandomNumberGenerator.new()
+## Zirve ve mağara süsleri kendi rastgele dizisini kullanır (issue #68): _rng'den sayı
+## çekmezler, böylece haritanın geri kalanı (orman, kayalar) birebir aynı kalır.
+var _decor_rng := RandomNumberGenerator.new()
 var _noise_tree := FastNoiseLite.new()
 var _noise_bush := FastNoiseLite.new()
 var _noise_edge := FastNoiseLite.new()
@@ -262,6 +284,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_rng.seed = SEED
+	_decor_rng.seed = SEED + 68
 	for n: FastNoiseLite in [_noise_tree, _noise_bush, _noise_edge]:
 		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		n.fractal_octaves = 3
@@ -297,6 +320,7 @@ func _run() -> void:
 	_build_caravan()
 	_build_monument()
 	_build_cave_mouth()
+	_dress_summit()
 	_dress_climb_start()
 	_build_path_mesh()
 	_scatter_bank()
@@ -614,11 +638,20 @@ func _north_face_x(z: float) -> float:
 
 ## Dik patikayı, inişi, sahte girintileri ve platformları hazırlar.
 func _build_features() -> void:
-	var lines: Array = [[CLIMB_PATH, CLIMB_HW], [DESCENT_PATH, DESCENT_HW]]
+	# Her çizgi: [noktalar, yarı genişlik, issue #68 öncesi yarı genişlik (yoksa -1)].
+	var lines: Array = [[CLIMB_PATH, CLIMB_HW, CLIMB_HW], [DESCENT_PATH, DESCENT_HW, DESCENT_HW_V1]]
 	for r: Vector3 in FALSE_RECESSES:
 		var fx: float = _north_face_x(r.x)
 		var recess: Array[Vector3] = [Vector3(fx - 6.0, r.x, 0.05), Vector3(fx + r.y, r.x + r.z, 0.05)]
-		lines.append([recess, RECESS_HW])
+		lines.append([recess, RECESS_HW, RECESS_HW])
+	# Zirvenin kolları (issue #68): patika sondaki düzlüğün ortasına kadar uzanır.
+	for s: Array in SUMMIT_SPURS:
+		var spur: Array[Vector3] = []
+		for v: Vector3 in s[1]:
+			spur.append(v)
+		var c: Vector2 = s[3]
+		spur.append(Vector3(c.x, c.y, float(s[5])))
+		lines.append([spur, float(s[2]), -1.0])
 	for l: Array in lines:
 		var pts: Array[Vector3] = _chaikin(l[0], 2)
 		_feat_lines.append([pts, l[1]])
@@ -626,7 +659,7 @@ func _build_features() -> void:
 			var a: Vector3 = pts[i]
 			var b: Vector3 = pts[i + 1]
 			var idx: int = _feat_segs.size()
-			_feat_segs.append([Vector2(a.x, a.y), Vector2(b.x, b.y), a.z, b.z, float(l[1])])
+			_feat_segs.append([Vector2(a.x, a.y), Vector2(b.x, b.y), a.z, b.z, float(l[1]), float(l[2])])
 			# Parçayı 4 m'lik ızgara hücrelerine kaydet (8 m etki alanıyla aranacak).
 			var lo := Vector2i(floori(minf(a.x, b.x) / 4.0), floori(minf(a.y, b.y) / 4.0))
 			var hi := Vector2i(floori(maxf(a.x, b.x) / 4.0), floori(maxf(a.y, b.y) / 4.0))
@@ -639,11 +672,15 @@ func _build_features() -> void:
 					arr.append(idx)
 					_feat_grid[key] = arr
 	_platforms = [[SUMMIT_POS, SUMMIT_R, SUMMIT_H], [CAVE_LEDGE_POS, CAVE_LEDGE_R, CAVE_LEDGE_H], [OUTPOST_POS, OUTPOST_R, OUTPOST_H]]
+	# Kolların sonundaki düzlükler (3. sıradan sonra). 2. sıra mevzi: oyuncuya kapalı.
+	for s: Array in SUMMIT_SPURS:
+		_platforms.append([s[3], float(s[4]), float(s[5])])
 
 
 ## En yakın dağ patikası/platformu: Vector2(kenara uzaklık (içerideyse negatif), yükseklik).
-## Yakında yoksa x = INF.
-func _nearest_feature(p: Vector2, include_outpost: bool = true) -> Vector2:
+## Yakında yoksa x = INF. v1 = true ise issue #68 öncesindeki patikalara bakar (zirve kolları
+## yok, iniş eski genişliğinde). Sadece _dress_mountains'in rastgele dizisi kaymasın diye.
+func _nearest_feature(p: Vector2, include_outpost: bool = true, v1: bool = false) -> Vector2:
 	var best := Vector2(INF, 0.0)
 	var c := Vector2i(floori(p.x / 4.0), floori(p.y / 4.0))
 	for dx: int in range(-2, 3):
@@ -653,16 +690,21 @@ func _nearest_feature(p: Vector2, include_outpost: bool = true) -> Vector2:
 				continue
 			for i: int in _feat_grid[key]:
 				var sg: Array = _feat_segs[i]
+				var hw: float = float(sg[5]) if v1 else float(sg[4])
+				if hw < 0.0:
+					continue
 				var a: Vector2 = sg[0]
 				var b: Vector2 = sg[1]
 				var ab: Vector2 = b - a
 				var t: float = clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-				var d: float = p.distance_to(a + ab * t) - float(sg[4])
+				var d: float = p.distance_to(a + ab * t) - hw
 				if d < best.x:
 					best = Vector2(d, lerpf(sg[2], sg[3], t))
 	for k: int in _platforms.size():
 		if k == 2 and not include_outpost:
 			continue
+		if v1 and k > 2:
+			break  # zirve kollarının düzlükleri issue #68 ile geldi
 		var pl: Array = _platforms[k]
 		var d: float = p.distance_to(pl[0]) - float(pl[1])
 		if d < best.x:
@@ -685,6 +727,8 @@ func _mountain_h(p: Vector2) -> float:
 	var body: float = base + jag
 	body += 16.0 * (1.0 - smoothstep(6.0, 16.0, p.distance_to(CAVE_ROCK_POS)))
 	body -= 9.0 * (1.0 - smoothstep(8.0, 22.0, p.distance_to(CAVE_DROP_POS)))
+	for drop: Array in SPUR_DROPS:
+		body -= float(drop[1]) * (1.0 - smoothstep(float(drop[2]), float(drop[3]), p.distance_to(drop[0])))
 	var h: float = lerpf(UNDER_GROUND, body, smoothstep(0.0, 2.6, sd))
 	var f: Vector2 = _nearest_feature(p)
 	if f.x < 7.0:
@@ -695,7 +739,35 @@ func _mountain_h(p: Vector2) -> float:
 			var up: float = f.y + minf(3.2 * f.x, 2.6) + 0.8 * maxf(f.x - 0.8, 0.0)
 			var lo: float = f.y - 4.0 * f.x
 			h = clampf(h, lo, up)
+	# Mağara ağzı (issue #68): kaya yüzünde dar, düzensiz bir yarık. Yarığın tabanı çıkıntı
+	# hizasında; içini _build_cave_mouth karanlıkla doldurur. Çıkıntının kenar duvarı önünü
+	# kapatır, yani yarığa girilmez (mağaranın içi sonra yapılacak).
+	var cl: Vector2 = _cave_local(p)
+	if cl.y > -1.0 and cl.y < CAVE_CLEFT_DEPTH and absf(cl.x - _cleft_offset(cl.y)) < _cleft_half(cl.y):
+		h = minf(h, CAVE_LEDGE_H)
 	return h
+
+
+## Mağara ağzının yerel ekseni: x = ağzın sağına, y = kayanın içine doğru (metre).
+## Ağız, çıkıntının kenarının 0.9 m ötesinde ve kayaya bakıyor.
+func _cave_mouth_pos() -> Vector2:
+	return CAVE_LEDGE_POS + (CAVE_ROCK_POS - CAVE_LEDGE_POS).normalized() * (CAVE_LEDGE_R + 0.9)
+
+
+func _cave_local(p: Vector2) -> Vector2:
+	var dir: Vector2 = (CAVE_ROCK_POS - CAVE_LEDGE_POS).normalized()
+	var d: Vector2 = p - _cave_mouth_pos()
+	return Vector2(d.dot(Vector2(dir.y, -dir.x)), d.dot(dir))
+
+
+## Yarığın verilen derinlikteki yarı genişliği: ağızda ~1.5 m, içeride daralır, kenarı dalgalı.
+func _cleft_half(depth: float) -> float:
+	return lerpf(1.5, 0.55, clampf(depth / CAVE_CLEFT_DEPTH, 0.0, 1.0)) + 0.22 * sin(depth * 2.1)
+
+
+## Yarık düz gitmez: derinlere doğru hafifçe sağa sola kıvrılır.
+func _cleft_offset(depth: float) -> float:
+	return 0.35 * sin(depth * 1.3 + 0.6)
 
 
 # ---------------------------------------------------------------------------
@@ -907,8 +979,11 @@ func _build_mountain_walls() -> void:
 					continue
 				_wall_shape(body, shapes, Vector3(c.x, p.z + 1.4, c.y), tan, seg, 5.0, 0.4)
 				count += 1
-	# 3) Zirve ve mağara çıkıntısının kenarı (patika ağızları hariç).
-	for k: int in 2:
+	# 3) Zirve, mağara çıkıntısı ve zirve kollarının sonundaki düzlüklerin kenarı
+	#    (patika ağızları hariç). Mevzi (2. sıra) oyuncuya kapalı, onu atla.
+	for k: int in _platforms.size():
+		if k == 2:
+			continue
 		var pl: Array = _platforms[k]
 		var center: Vector2 = pl[0]
 		var ring: float = float(pl[1]) + 0.45
@@ -1002,7 +1077,9 @@ func _snap_to_walkable(p: Vector2) -> Vector2:
 			if d < best_d:
 				best_d = d
 				best = q + (p - q).limit_length(hw * 0.4)
-	for k: int in 2:
+	for k: int in _platforms.size():
+		if k == 2:
+			continue  # mevzi: oyuncuya kapalı, işaret noktası oraya çekilmez
 		var pl: Array = _platforms[k]
 		var d: float = p.distance_to(pl[0]) - float(pl[1])
 		if d < best_d:
@@ -1074,39 +1151,215 @@ func _place_map_markers() -> void:
 		_own(mi, m)
 
 
-## Mağara ağzı (O): çıkıntının arkasındaki kayanın yüzünde karanlık bir açıklık,
-## taş kemer ve soluk bir ışık (zirveden "aşağıda bir şey var" anı için).
+## Mağara ağzı (O, issue #68): çıkıntının arkasındaki kaya yüzünde dar, düzensiz bir yarık.
+## Yarığı yükseklik haritası açar (_mountain_h); burada iki yanına eğik kayalar, üstüne
+## sıkışmış bir kaya, içine dilim dilim karanlık, ağzına birkaç kemik, kuru dal ve yosunlu
+## taş konur. Zirveden fark edilsin diye yarıktan ince bir duman yükselir ve içi loş yanar.
+## İçerisi yok: çıkıntının kenar duvarı yarığın önünü kapatır (mağara içi sonra yapılacak).
 func _build_cave_mouth() -> void:
+	# Eski (kemerli) sürüm _rng'den iki sayı çekiyordu. Orman ve kayalar aynı kalsın diye
+	# bu iki sayı hâlâ çekilir; mağaranın kendi süsü _decor_rng kullanır.
+	_rng.randf()
+	_rng.randf()
 	var holder := Node3D.new()
 	holder.name = "CaveMouth"
 	_own(holder, _root.get_node("Level/EastBank"))
 	var dir: Vector2 = (CAVE_ROCK_POS - CAVE_LEDGE_POS).normalized()
-	var mouth: Vector2 = CAVE_LEDGE_POS + dir * (CAVE_LEDGE_R + 0.9)
+	var mouth: Vector2 = _cave_mouth_pos()
 	holder.position = Vector3(mouth.x, CAVE_LEDGE_H, mouth.y)
 	holder.rotation.y = atan2(dir.x, dir.y)
-	_place_glb(holder, M + "dungeon/Arch.glb", Vector3.ZERO, Vector3.ZERO, Vector3(1.4, 1.4, 1.4), "Arch")
+	# Yerel eksen: x = ağzın sağı, y = yukarı, z = kayanın içi (bkz. _cave_local).
+	var base: Transform3D = holder.transform
+
+	# Karanlık: yarığın içini 1 m'lik dilimlerle dolduran ışıksız siyah kutular. Her dilim
+	# yarığın o derinlikteki genişliğinde ve iki yanındaki kayanın biraz altında kalır;
+	# böylece kaya yüzünden taşmaz, yukarıdan bakınca derin, dar bir karanlık görünür.
 	var dark := StandardMaterial3D.new()
 	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dark.albedo_color = Color(0.01, 0.01, 0.012)
-	var hole := MeshInstance3D.new()
-	hole.name = "Darkness"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(3.6, 4.2, 4.0)
-	bm.material = dark
-	hole.mesh = bm
-	hole.position = Vector3(0.0, 2.0, 2.3)
-	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_own(hole, holder)
+	var z0: float = -0.4
+	var slice: int = 0
+	while z0 < CAVE_CLEFT_DEPTH:
+		var half: float = maxf(_cleft_half(z0), _cleft_half(z0 + 1.0)) + 0.45
+		# Yarığın iki yanındaki kaya, çıkıntının kenar yamacı kadar yükselir (bkz. _mountain_h).
+		var top: float = 2.6 + 0.8 * maxf(z0 + 0.1, 0.0) - 0.35
+		var bm := BoxMesh.new()
+		bm.size = Vector3(half * 2.0, top + 0.3, 1.0)
+		bm.material = dark
+		var hole := MeshInstance3D.new()
+		hole.name = "Darkness%d" % slice
+		hole.mesh = bm
+		hole.position = Vector3(_cleft_offset(z0 + 0.5), (top - 0.3) * 0.5, z0 + 0.5)
+		hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_own(hole, holder)
+		z0 += 1.0
+		slice += 1
+
+	# Loş ışık: yarığın ağzında, sıcak ve sönük. Ağzın kayalarını ve önünü hafifçe aydınlatır.
 	var light := OmniLight3D.new()
 	light.name = "FaintLight"
-	light.light_color = Color(1.0, 0.62, 0.3)
-	light.light_energy = 1.2
-	light.omni_range = 7.0
-	light.position = Vector3(0.0, 1.6, 0.4)
+	light.light_color = Color(1.0, 0.6, 0.3)
+	light.light_energy = 1.6
+	light.omni_range = 8.0
+	light.position = Vector3(0.3, 1.2, 0.2)
 	_own(light, holder)
-	for k: int in 2:
-		var side: float = -1.0 if k == 0 else 1.0
-		_place_glb(holder, ROCKS[k], Vector3(side * 2.6, -0.3, 0.6), Vector3(0, _rng.randf() * 360.0, 0), Vector3(2.2, 3.2, 2.2), "MouthRock%d" % (k + 1))
+	_own(_cave_smoke(), holder)
+
+	# Yarığın kayaları. Yan kayalar tepeleri içe doğru eğik durur, üstte bir kaya sıkışmış.
+	var off: float = _cleft_offset(0.5)
+	var half0: float = _cleft_half(0.5)
+	var layer: String = "CaveMouthRocks"
+	_decor_sized(layer, ROCK_MOSS_TALL, base, Vector3(off - half0 - 1.2, -0.3, 0.5), Vector3(2.8, 6.5, 3.2), Vector3(0, 20, -7))
+	_decor_sized(layer, ROCKS[1], base, Vector3(off + half0 + 1.2, -0.3, 0.7), Vector3(2.6, 5.4, 3.0), Vector3(4, -25, 9))
+	_decor_sized(layer, ROCKS[2], base, Vector3(off + 0.2, 2.3, 1.0), Vector3(4.6, 1.9, 2.8), Vector3(6, 35, 10))
+	_decor_sized(layer, ROCKS[0], base, Vector3(off - half0 - 3.6, -0.6, 1.8), Vector3(3.6, 4.2, 3.4), Vector3(0, 70, 0))
+	_decor_sized(layer, ROCK_MOSS, base, Vector3(off + half0 + 3.4, -0.5, 1.9), Vector3(3.4, 3.6, 3.2), Vector3(0, -40, 5))
+	# Eşikte birkaç düşmüş taş.
+	_decor_sized(layer, ROCKS[0], base, Vector3(off - 1.0, -0.1, -0.8), Vector3(0.9, 0.6, 0.8), Vector3(0, 30, 0))
+	_decor_sized(layer, ROCKS[2], base, Vector3(off + 1.1, -0.1, -1.1), Vector3(0.7, 0.5, 0.7), Vector3(0, 110, 0))
+	_decor_sized(layer, ROCKS[1], base, Vector3(off - 0.2, -0.1, -0.3), Vector3(0.6, 0.4, 0.6), Vector3(0, 200, 0))
+
+	# Ağzın önünde az sayıda ayrıntı: kemik, kafatası, kuru dal, yosunlu taş.
+	var details: String = "CaveMouthDetails"
+	_decor_scaled(details, M + "props/Bones.glb", base, Vector3(off - 1.7, 0.0, -1.7), Vector3.ONE * 0.9, Vector3(0, 40, 0))
+	_decor_scaled(details, M + "props/Bones.glb", base, Vector3(off + 0.8, 0.0, -2.6), Vector3.ONE * 0.7, Vector3(0, 160, 0))
+	_decor_scaled(details, M + "props/Skull.glb", base, Vector3(off + 1.5, 0.0, -1.9), Vector3.ONE * 0.8, Vector3(-12, 215, 8))
+	_decor_sized(details, BIRCH_DEAD[1], base, Vector3(off + 0.3, 0.08, -2.2), Vector3(0.25, 2.2, 0.25), Vector3(88, 75, 0))
+	_decor_sized(details, BIRCH_DEAD[2], base, Vector3(off + half0 + 0.1, 0.0, -0.6), Vector3(0.2, 1.7, 0.2), Vector3(-25, 0, 30))
+	_decor_sized(details, ROCK_MOSS, base, Vector3(off - half0 - 0.5, -0.1, -1.0), Vector3(0.9, 0.5, 0.8), Vector3(0, 15, 0))
+	_decor_sized(details, ROCK_MOSS, base, Vector3(off + half0 + 0.6, -0.1, -1.5), Vector3(0.7, 0.4, 0.7), Vector3(0, 250, 0))
+
+
+## Yarıktan yükselen ince duman: zirveden bakınca "aşağıda bir şey var" ipucu. Sadece görüntü.
+func _cave_smoke() -> CPUParticles3D:
+	var puff := Gradient.new()
+	puff.offsets = PackedFloat32Array([0.0, 1.0])
+	puff.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = puff
+	tex.width = 64
+	tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_texture = tex
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.6, 1.6)
+	quad.material = mat
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	fade.colors = PackedColorArray([Color(0.62, 0.6, 0.58, 0.0), Color(0.62, 0.6, 0.58, 0.3), Color(0.7, 0.68, 0.66, 0.0)])
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.0))
+	var smoke := CPUParticles3D.new()
+	smoke.name = "ThinSmoke"
+	# Yarığın üst ağzından, karanlığın hemen üstünden çıkar.
+	smoke.position = Vector3(_cleft_offset(2.9), 4.6, 2.9)
+	smoke.amount = 14
+	smoke.lifetime = 8.0
+	smoke.preprocess = 8.0
+	smoke.mesh = quad
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = 0.5
+	smoke.direction = Vector3.UP
+	smoke.spread = 10.0
+	# Hafif rüzgâr (dünya ekseninde): duman zirveye (güneybatıya) doğru savrulur, oradan seçilir.
+	var to_summit: Vector2 = (SUMMIT_POS - _cave_mouth_pos()).normalized() * 0.12
+	smoke.gravity = Vector3(to_summit.x, 0.05, to_summit.y)
+	smoke.initial_velocity_min = 0.45
+	smoke.initial_velocity_max = 0.7
+	smoke.scale_amount_min = 2.4
+	smoke.scale_amount_max = 2.8
+	smoke.scale_amount_curve = grow
+	smoke.color_ramp = fade
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return smoke
+
+
+## Modeli metre cinsinden boyutla (genişlik, yükseklik, derinlik; dönmeden önceki eksenler)
+## koyar. Modelin tabanının ortası base uzayındaki pos'a oturur. Çarpışmasız ScatterLayer
+## kopyası olur: kamerayla kahraman arasına girince OcclusionFader onu saydamlaştırır.
+func _decor_sized(layer: String, model: String, base: Transform3D, pos: Vector3, size: Vector3, rot_deg: Vector3) -> void:
+	var a: AABB = _model_aabb(model)
+	_decor_scaled(layer, model, base, pos, Vector3(size.x / a.size.x, size.y / a.size.y, size.z / a.size.z), rot_deg)
+
+
+func _decor_scaled(layer: String, model: String, base: Transform3D, pos: Vector3, sc: Vector3, rot_deg: Vector3) -> void:
+	var a: AABB = _model_aabb(model)
+	var b: Basis = Basis.from_euler(rot_deg * (PI / 180.0)).scaled_local(sc)
+	var foot := Vector3(a.get_center().x, a.position.y, a.get_center().z)
+	_add_instance(layer, model, base * Transform3D(b, pos - b * foot), {"shadows": layer != "CaveMouthDetails"})
+
+
+## Zirvenin görüntüsü (issue #68): kenarında farklı boyda kayalar, kolların ağzı açık.
+## Mağara yolunun ağzı iki büyük kayanın arasında kalır ve yol boyunca iki yanı kayalıdır;
+## manzara çıkıntısı, düzlük ve sahte patikanın sonu da birkaç kayayla giydirilir.
+## Hepsi çarpışmasız (kenarları zaten görünmez duvar kapatıyor) ve saydamlaşabilir.
+func _dress_summit() -> void:
+	var n: int = 0
+	# 1) Zirvenin kenarı: patika ağızları dışında, kenar boyunca dizili kayalar.
+	var steps: int = 16
+	for s: int in steps:
+		var ang: float = TAU * (float(s) + _decor_rng.randf_range(-0.25, 0.25)) / float(steps)
+		var wid: float = _decor_rng.randf_range(2.0, 3.8)
+		var c: Vector2 = SUMMIT_POS + Vector2(cos(ang), sin(ang)) * (SUMMIT_R + 0.9 + wid * 0.45)
+		n += _summit_rock(c, wid, wid * _decor_rng.randf_range(0.55, 1.0))
+	# 2) Mağara yolu: ağzında iki büyük kaya (kapı gibi değil, sıradan bir aralık gibi),
+	#    sonra yol boyunca iki yanda kayalar. Yol bu kayaların arasından dar geçer.
+	var descent: Array[Vector3] = _feat_lines[1][0]
+	for smp: Array in _resample(descent, 3.2):
+		var p: Vector3 = smp[0]
+		var tan: Vector2 = smp[1]
+		var nrm := Vector2(-tan.y, tan.x)
+		var near_top: bool = Vector2(p.x, p.y).distance_to(SUMMIT_POS) < SUMMIT_R + 5.0
+		for side: float in [-1.0, 1.0]:
+			if not near_top and _decor_rng.randf() < 0.25:
+				continue
+			var wid: float = _decor_rng.randf_range(3.0, 3.8) if near_top else _decor_rng.randf_range(1.8, 3.2)
+			var c: Vector2 = Vector2(p.x, p.y) + nrm * side * (DESCENT_HW + 0.65 + wid * 0.5)
+			n += _summit_rock(c, wid, wid * _decor_rng.randf_range(0.8, 1.15))
+	# 3) Kolların sonundaki düzlüklerin kenarı.
+	for s: Array in SUMMIT_SPURS:
+		var center: Vector2 = s[3]
+		var r: float = float(s[4])
+		var out: Vector2 = (center - SUMMIT_POS).normalized()
+		match str(s[0]):
+			"Overlook":
+				# Balkonun iki yanında birer kaya ve kenarda tek bir kuru ağaç; önü açık, manzaraya bakar.
+				for a: float in [-1.3, 1.3]:
+					n += _summit_rock(center + out.rotated(a) * (r + 1.6), 2.4, 1.6)
+				var t: Vector2 = center + out.rotated(0.7) * (r + 0.9)
+				_decor_scaled("SummitTrees", DEAD_TREE, Transform3D.IDENTITY, Vector3(t.x, _mountain_h(t) - 0.3, t.y), Vector3.ONE * 2.2, Vector3(6, _decor_rng.randf() * 360.0, -4))
+			"LootFlat":
+				# Kayalarla çevrili küçük düzlük, ağzı zirveye bakar.
+				for k: int in 9:
+					var ang: float = TAU * float(k) / 9.0 + _decor_rng.randf_range(-0.15, 0.15)
+					var wid: float = _decor_rng.randf_range(1.8, 3.0)
+					n += _summit_rock(center + Vector2(cos(ang), sin(ang)) * (r + 0.9 + wid * 0.45), wid, wid * _decor_rng.randf_range(0.6, 1.1))
+			"FalseTrail":
+				# Yolun bittiği yerde kopmuş kenar: uçurumun ağzında birkaç dağınık taş.
+				for k: int in 5:
+					var q: Vector2 = center + out.rotated(_decor_rng.randf_range(-0.9, 0.9)) * (r + _decor_rng.randf_range(0.8, 2.2))
+					n += _summit_rock(q, _decor_rng.randf_range(0.6, 1.3), _decor_rng.randf_range(0.4, 0.8), 0.0)
+	print("[bridge_scatter] zirve süsü: ", n)
+
+
+## Zirvede bir kaya koymayı dener: patikanın ya da düzlüğün üstüne taşacaksa koymaz.
+## Kaya, zeminin biraz içine gömülür. Konduysa 1 döner.
+func _summit_rock(c: Vector2, wid: float, hgt: float, clearance: float = 0.15) -> int:
+	if _nearest_feature(c, false).x < wid * 0.5 + clearance:
+		return 0
+	var model: String = ROCKS[_decor_rng.randi() % 3] if _decor_rng.randf() < 0.7 else ROCK_MOSS
+	var y: float = _mountain_h(c) - hgt * 0.3
+	var rot := Vector3(_decor_rng.randf_range(-8.0, 8.0), _decor_rng.randf() * 360.0, _decor_rng.randf_range(-8.0, 8.0))
+	_decor_sized("SummitRocks", model, Transform3D.IDENTITY, Vector3(c.x, y, c.y), Vector3(wid, hgt, wid * _decor_rng.randf_range(0.8, 1.1)), rot)
+	return 1
 
 
 ## Dik patikanın gizli başlangıcı: ağzı çalılar ve kayalarla yarı kapalı (sadece görüntü).
@@ -1151,11 +1404,15 @@ func _dress_mountains() -> void:
 				var hgt: float = _rng.randf_range(FACE_H + 1.0, FACE_H + 7.0)
 				# Kaya yüz çizgisine kadar gelir ama yüz duvarını (0.7 m dışarıda) geçmez.
 				var c: Vector2 = m + nrm * (wid * 0.42)
-				if _nearest_feature(c, false).x < wid * 0.6 + 1.0:
+				# Atlama kararı issue #68 öncesi patikalara göre verilir (rastgele dizi kaymasın,
+				# orman aynı kalsın); koyma kararı bugünkü patikalara göre.
+				if _nearest_feature(c, false, true).x < wid * 0.6 + 1.0:
 					continue
 				var s := Vector3(wid / a_box.size.x, hgt / a_box.size.y, wid / a_box.size.z)
-				_add_instance("MountainFaceRocks", model, _ground_xf(c, s, 6.0, -0.4 - a_box.position.y * s.y), {})
-				n += 1
+				var xf: Transform3D = _ground_xf(c, s, 6.0, -0.4 - a_box.position.y * s.y)
+				if _nearest_feature(c, false).x >= wid * 0.6 + 1.0:
+					_add_instance("MountainFaceRocks", model, xf, {})
+					n += 1
 	# Gövdeye dağılmış kayalar ve alçak yamaçlarda seyrek çam.
 	for attempt: int in 3000:
 		var p := Vector2(_rng.randf_range(HM_MIN.x, HM_MAX.x), _rng.randf_range(HM_MIN.y, HM_MAX.y))
@@ -1163,22 +1420,29 @@ func _dress_mountains() -> void:
 		if sd < 4.0:
 			continue
 		var f: float = _nearest_feature(p).x
+		# Rastgele sayı çeken kararlar issue #68 öncesi patikalara (f_v1) göre verilir; böylece
+		# zirveye eklenen kollar ormanın ve diğer kayaların yerini değiştirmez.
+		var f_v1: float = _nearest_feature(p, true, true).x
 		var h: float = _mountain_h(p)
-		if _rng.randf() < 0.3 and sd < 30.0 and f > 4.0:
+		if _rng.randf() < 0.3 and sd < 30.0 and f_v1 > 4.0:
 			if _rng.randf() < 0.5:
 				var tm: String = PINES[_rng.randi() % 3]
-				_add_instance("MountainTrees", tm, _ground_xf(p, Vector3.ONE * _rng.randf_range(2.2, 3.2), 4.0, h - 0.2), {})
-				n += 1
+				var txf: Transform3D = _ground_xf(p, Vector3.ONE * _rng.randf_range(2.2, 3.2), 4.0, h - 0.2)
+				if f > 4.0:
+					_add_instance("MountainTrees", tm, txf, {})
+					n += 1
 			continue
 		var model: String = ROCKS[_rng.randi() % 3] if _rng.randf() < 0.75 else ROCK_MOSS
 		var a_box: AABB = _model_aabb(model)
 		var wid: float = _rng.randf_range(2.5, 7.0)
 		var hgt: float = wid * _rng.randf_range(0.5, 1.0)
-		if f < wid * 0.6 + 1.2:
+		if f_v1 < wid * 0.6 + 1.2:
 			continue
 		var s := Vector3(wid / a_box.size.x, hgt / a_box.size.y, wid / a_box.size.z)
-		_add_instance("MountainRocks", model, _ground_xf(p, s, 14.0, h - 0.3 * hgt - a_box.position.y * s.y), {"vis_end": 160.0})
-		n += 1
+		var xf: Transform3D = _ground_xf(p, s, 14.0, h - 0.3 * hgt - a_box.position.y * s.y)
+		if f >= wid * 0.6 + 1.2:
+			_add_instance("MountainRocks", model, xf, {"vis_end": 160.0})
+			n += 1
 	print("[bridge_scatter] dağ süsü: ", n)
 
 
@@ -1858,6 +2122,8 @@ func _bake_and_test() -> bool:
 	print("[bridge_scatter] TEST başlangıç->mağara: %.0f m, gizli başlangıçtan=%s, zirveden=%s" % [clen, via_start, via_summit])
 	if not via_start or not via_summit or cpath.is_empty() or cpath[cpath.size() - 1].distance_to(cave) > 1.5:
 		ok = false
+	# 2b) Zirve birkaç yöne açılmalı ve mağara zirveden görünmeli (issue #68).
+	ok = _summit_tests(map, world) and ok
 	# 3) Navmesh bağlantısı: askerlerin tarafına tek yol J geçidi; dağa tek yol gizli patika;
 	#    dağın gövdesinde (patika dışında) navmesh yok.
 	ok = _nav_graph_tests(nm, start) and ok
@@ -1865,6 +2131,86 @@ func _bake_and_test() -> bool:
 	ok = _physics_flood_test(world) and ok
 	world.queue_free()
 	return ok
+
+
+## Zirve testleri (issue #68):
+## a) Zirveden tırmanış patikasına, mağaraya ve her kolun sonuna yürünerek varılır; yolların
+##    zirveden çıktığı yönler en az 3 ayrı yöne (aralarında en az 30°) dağılır. Kolların
+##    yolu zirveden 3 m'den fazla alçalmaz (dağdan aşağı inen kol yok).
+## b) Zirvenin kuzeydoğu kenarından bakınca mağara ağzındaki ışık ve duman kayaya takılmaz.
+func _summit_tests(map: RID, world: Node3D) -> bool:
+	var ok: bool = true
+	var top := Vector3(SUMMIT_POS.x, SUMMIT_H, SUMMIT_POS.y)
+	var climb: Vector3 = CLIMB_PATH[CLIMB_PATH.size() - 3]
+	var targets: Array = [["tırmanış patikası", Vector3(climb.x, climb.z, climb.y), false],
+			["mağara çıkıntısı", Vector3(CAVE_LEDGE_POS.x, CAVE_LEDGE_H, CAVE_LEDGE_POS.y), false]]
+	for s: Array in SUMMIT_SPURS:
+		var c: Vector2 = s[3]
+		targets.append([str(s[0]), Vector3(c.x, float(s[5]), c.y), true])
+	var bearings: Array[float] = []
+	for t: Array in targets:
+		var tp: Vector3 = t[1]
+		var path: PackedVector3Array = _full_path(map, top, tp)
+		var reach: float = path[path.size() - 1].distance_to(tp) if path.size() > 0 else 999.0
+		var lowest: float = INF
+		var exit_dir: float = NAN
+		for q: Vector3 in path:
+			lowest = minf(lowest, q.y)
+			if is_nan(exit_dir) and Vector2(q.x, q.z).distance_to(SUMMIT_POS) > SUMMIT_R + 0.5:
+				# 0 = kuzey (-Z), 90 = doğu (+X)
+				exit_dir = fposmod(rad_to_deg(atan2(q.x - SUMMIT_POS.x, SUMMIT_POS.y - q.z)), 360.0)
+		print("[bridge_scatter] TEST zirve -> %s: kalan=%.2f m, çıkış yönü=%.0f°, en alçak=%.1f m" % [t[0], reach, exit_dir, lowest])
+		if reach > 1.5 or is_nan(exit_dir):
+			ok = false
+			continue
+		if bool(t[2]) and lowest < SUMMIT_H - 3.0:
+			print("[bridge_scatter] TEST HATA kol dağdan aşağı iniyor: ", t[0])
+			ok = false
+		bearings.append(exit_dir)
+	bearings.sort()
+	var dirs: int = 0
+	for i: int in bearings.size():
+		var gap: float = bearings[i] - bearings[i - 1] if i > 0 else bearings[0] + 360.0 - bearings[bearings.size() - 1]
+		if gap >= 30.0 or bearings.size() == 1:
+			dirs += 1
+	print("[bridge_scatter] TEST zirveden ayrı çıkış yönü: %d (en az 3 olmalı)" % dirs)
+	if dirs < 3:
+		ok = false
+
+	# b) Görüş: göz yüksekliğinden (1.7 m) ağızdaki ışığa ve dumanın üstüne ışın. Sadece
+	#    yükseklik haritası (kaya) engel sayılır; görünmez duvarlar ve süsler sayılmaz.
+	var mouth: Node3D = _root.get_node("Level/EastBank/CaveMouth")
+	var aims: Array[Vector3] = [mouth.transform * Vector3(0.3, 1.2, 0.2), mouth.transform * Vector3(0.0, 7.0, 3.0)]
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var dir_ne: Vector2 = (_cave_mouth_pos() - SUMMIT_POS).normalized()
+	var seen: int = 0
+	var tries: int = 0
+	for k: int in 5:
+		var e: Vector2 = SUMMIT_POS + dir_ne.rotated(deg_to_rad(-40.0 + 20.0 * k)) * (SUMMIT_R - 1.0)
+		for aim: Vector3 in aims:
+			tries += 1
+			if _terrain_clear(space, Vector3(e.x, SUMMIT_H + 1.7, e.y), aim):
+				seen += 1
+	print("[bridge_scatter] TEST zirveden mağara ağzı görünüyor: %d / %d bakışta (en az 1 olmalı)" % [seen, tries])
+	if seen == 0:
+		ok = false
+	return ok
+
+
+## İki nokta arasında dağın yükseklik haritası (kaya) yoksa true. Diğer çarpışmalar atlanır.
+func _terrain_clear(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	var skip: Array[RID] = []
+	for i: int in 64:
+		var hit: Dictionary = space.intersect_ray(q)
+		if hit.is_empty():
+			return true
+		var col: Object = hit["collider"]
+		if col is Node and (col as Node).name == &"Mountains":
+			return false
+		skip.append(hit["rid"])
+		q.exclude = skip
+	return false
 
 
 ## Arama sınırı olmadan yol (Godot varsayılanı 4096 poligonda aramayı keser; bu harita büyük).
