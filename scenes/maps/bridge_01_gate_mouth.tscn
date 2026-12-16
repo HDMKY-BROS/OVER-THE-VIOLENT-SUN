@@ -25,7 +25,7 @@ material = SubResource("StandardMaterial3D_wood")
 size = Vector3(0.9, 0.9, 0.9)
 
 [node name="GateMouth" type="Node3D"]
-editor_description = "J geçidinin ağzı: asker yer tutucuları ve küçük barikat (issue #71). Sadece görüntü, çarpışma yok; asker davranışı ve oyuncuyu durduran duvar ayrı iş."
+editor_description = "J geçidinin ağzı: asker yer tutucuları ve küçük barikat (issue #71). Sadece görüntü, çarpışma yok. Oyuncuyu durduran duvar ve askerlerin çekilmesi bridge_01'deki GecitDuzeni'nde (issue #73)."
 
 [node name="Barricade" type="Node3D" parent="."]
 

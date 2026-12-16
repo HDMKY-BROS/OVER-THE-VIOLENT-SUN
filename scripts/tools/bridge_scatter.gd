@@ -1136,10 +1136,9 @@ func _place_map_markers() -> void:
 	print("[bridge_scatter] loot noktası: ", LOOT_SPOTS.size())
 
 	var mm: Node3D = _marker_group("MapMarkers")
-	_marker(mm, "RockfallTrigger", _ground_point(ROCKFALL_POS), "J geçidi: kayaların düşüp yolu kapatacağı yer (kaya olayı sonra)")
-	_marker(mm, "PlayerBlockZone", _ground_point(PLAYER_BLOCK_POS), "Geçit ağzı, barikatın arkası: Görev 1 boyunca oyuncuları durduracak alan (Area3D + görünmez duvar sonra)")
-	_marker(mm, "SafeZone", _ground_point(SAFE_ZONE_POS), "Güvenli bölge: J geçidinin ağzı, sivil buraya girince kurtarılır")
-	_marker(mm, "CivilianRallyPoint", _ground_point(RALLY_POS), "Toplanma noktası: kaya hattının doğusu, kurtarılan siviller burada bekler")
+	# Geçitteki noktalar (kaya hattı, PlayerBlockZone, güvenli bölge, toplanma noktası) elle düzenlenen
+	# GecitDuzeni grubunda (issue #73). Bu script onlara dokunmaz; yukarıdaki *_POS sabitleri sadece
+	# ağaç/kaya dağıtırken oraları boş bırakmak ve navmesh testleri için.
 	_marker(mm, "GoblinCamp", _ground_point(Vector2(-110, -122)), "Goblin baskın kampı (H)")
 	_marker(mm, "GoblinOutpost", Vector3(OUTPOST_POS.x, OUTPOST_H, OUTPOST_POS.y), "Goblin mevzisi (K): geçidin üstü, kayaları buradan yuvarlarlar")
 	var start: Vector3 = CLIMB_PATH[1]
