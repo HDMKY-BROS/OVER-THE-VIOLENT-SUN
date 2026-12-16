@@ -103,8 +103,13 @@ const OUTPOST_H: float = 15.0
 const OUTPOST_R: float = 5.0
 ## Geçitte kayaların düşeceği yer ve oyuncuyu durduracak alan (sadece işaret noktası).
 const ROCKFALL_POS := Vector2(150, 37.5)
-const PLAYER_BLOCK_POS := Vector2(126, 32)
-const SAFE_ZONE_POS := Vector2(100, 22)
+## Geçit ağzı (geçit x≈140'ta daralır): güvenli bölge ve PlayerBlockZone aynı hizada,
+## kaya hattının hemen batısında. Toplanma noktası kaya hattının doğusunda, geçidin içinde.
+const PLAYER_BLOCK_POS := Vector2(142, 37.5)
+const SAFE_ZONE_POS := Vector2(142, 37.5)
+const RALLY_POS := Vector2(176, 37.5)
+## Geçit önü meydanı (I): köprü ile geçit arasındaki açık alan.
+const MEADOW_POS := Vector2(100, 22)
 
 const M := "res://assets/models/"
 const PINES: Array[String] = [M + "forest/PineTree_1.glb", M + "forest/PineTree_2.glb", M + "forest/PineTree_3.glb"]
@@ -215,7 +220,7 @@ const REGIONS: Array = [
 	["F_HanKopruBasi", Vector2(2, 12), "Yol hanı, kırık savaş anıtı, köprü başı"],
 	["G_Iskele", Vector2(24, 132), "Balıkçı iskelesi"],
 	["H_GoblinKampi", Vector2(-110, -122), "Goblin baskın kampı / kurt inleri"],
-	["I_GuvenliBolge", SAFE_ZONE_POS, "Köprünün karşısı, askerlerin barikatı"],
+	["I_GuvenliBolge", MEADOW_POS, "Köprünün karşısı, askerlerin barikatı"],
 	["J_DagGecidi", Vector2(190, 37.5), "Dağ sırasını kesen tek geçit; askerlerin tarafına tek yol"],
 	["K_GoblinMevzisi", OUTPOST_POS, "Geçidin üstü, kuzey dağın yamacı (oyuncu çıkamaz)"],
 	["L_DagEtegi", Vector2(78, -60), "Sarp kaya yüzü ve sahte girintiler"],
@@ -576,6 +581,7 @@ func _marker_spots() -> Array[Vector2]:
 	out.append(SAFE_ZONE_POS)
 	out.append(PLAYER_BLOCK_POS)
 	out.append(ROCKFALL_POS)
+	out.append(RALLY_POS)
 	for e: Array in LOOT_SPOTS:
 		out.append(e[1])
 	for e: Array in CIVILIAN_SPOTS:
@@ -1115,7 +1121,8 @@ func _place_map_markers() -> void:
 	var civ: Node3D = _marker_group("CivilianSpots")
 	var total: int = 0
 	for e: Array in CIVILIAN_SPOTS:
-		_marker(civ, "CivilianSpot%s" % e[0], _ground_point(e[1]), "Bölge %s: %d sivil saklanıyor" % [e[0], e[2]])
+		# civilian_count: CivilianManager her işarette bu kadar sivil doğurur (issue #71).
+		_marker(civ, "CivilianSpot%s" % e[0], _ground_point(e[1]), "Bölge %s: %d sivil saklanıyor" % [e[0], e[2]]).set_meta(&"civilian_count", int(e[2]))
 		total += int(e[2])
 	print("[bridge_scatter] sivil noktası: %d grup, %d kişi" % [CIVILIAN_SPOTS.size(), total])
 
@@ -1130,8 +1137,9 @@ func _place_map_markers() -> void:
 
 	var mm: Node3D = _marker_group("MapMarkers")
 	_marker(mm, "RockfallTrigger", _ground_point(ROCKFALL_POS), "J geçidi: kayaların düşüp yolu kapatacağı yer (kaya olayı sonra)")
-	_marker(mm, "PlayerBlockZone", _ground_point(PLAYER_BLOCK_POS), "Barikatın arkası: Görev 1 boyunca oyuncuları durduracak alan (Area3D + görünmez duvar sonra)")
-	_marker(mm, "SafeZone", _ground_point(SAFE_ZONE_POS), "Güvenli bölge (I): sivillerin kurtarıldığı yer")
+	_marker(mm, "PlayerBlockZone", _ground_point(PLAYER_BLOCK_POS), "Geçit ağzı, barikatın arkası: Görev 1 boyunca oyuncuları durduracak alan (Area3D + görünmez duvar sonra)")
+	_marker(mm, "SafeZone", _ground_point(SAFE_ZONE_POS), "Güvenli bölge: J geçidinin ağzı, sivil buraya girince kurtarılır")
+	_marker(mm, "CivilianRallyPoint", _ground_point(RALLY_POS), "Toplanma noktası: kaya hattının doğusu, kurtarılan siviller burada bekler")
 	_marker(mm, "GoblinCamp", _ground_point(Vector2(-110, -122)), "Goblin baskın kampı (H)")
 	_marker(mm, "GoblinOutpost", Vector3(OUTPOST_POS.x, OUTPOST_H, OUTPOST_POS.y), "Goblin mevzisi (K): geçidin üstü, kayaları buradan yuvarlarlar")
 	var start: Vector3 = CLIMB_PATH[1]

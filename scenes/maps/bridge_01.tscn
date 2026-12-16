@@ -46,6 +46,8 @@
 [ext_resource type="PackedScene" path="res://assets/models/forest/WoodLog_Moss.glb" id="39_241vq"]
 [ext_resource type="PackedScene" path="res://assets/models/forest/TreeStump_Moss.glb" id="41_twvs2"]
 [ext_resource type="PackedScene" path="res://scenes/creatures/ambient_animal.tscn" id="46_kwqk2"]
+[ext_resource type="PackedScene" path="res://scenes/civilians/civilian_manager.tscn" id="47_civmg"]
+[ext_resource type="PackedScene" path="res://scenes/maps/bridge_01_gate_mouth.tscn" id="48_gatem"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_f43kd"]
 
@@ -3840,26 +3842,32 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 222, 20, -140)
 [node name="CivilianSpotA" type="Marker3D" parent="CivilianSpots" unique_id=192999166]
 editor_description = "Bölge A: 6 sivil saklanıyor"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -176, 0, 94)
+metadata/civilian_count = 6
 
 [node name="CivilianSpotC" type="Marker3D" parent="CivilianSpots" unique_id=1313283437]
 editor_description = "Bölge C: 4 sivil saklanıyor"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -190, 0, -22)
+metadata/civilian_count = 4
 
 [node name="CivilianSpotE" type="Marker3D" parent="CivilianSpots" unique_id=2143598546]
 editor_description = "Bölge E: 3 sivil saklanıyor"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, -100)
+metadata/civilian_count = 3
 
 [node name="CivilianSpotG" type="Marker3D" parent="CivilianSpots" unique_id=1791188477]
 editor_description = "Bölge G: 3 sivil saklanıyor"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, 125)
+metadata/civilian_count = 3
 
 [node name="CivilianSpotD" type="Marker3D" parent="CivilianSpots" unique_id=215105005]
 editor_description = "Bölge D: 2 sivil saklanıyor"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -56, 0, -24)
+metadata/civilian_count = 2
 
 [node name="CivilianSpotB" type="Marker3D" parent="CivilianSpots" unique_id=456842103]
 editor_description = "Bölge B: 2 sivil saklanıyor"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -116, 0, 42)
+metadata/civilian_count = 2
 
 [node name="LootSpots" type="Node3D" parent="." unique_id=1773830569]
 
@@ -4066,12 +4074,16 @@ editor_description = "J geçidi: kayaların düşüp yolu kapatacağı yer (kaya
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 150, 0, 37.5)
 
 [node name="PlayerBlockZone" type="Marker3D" parent="MapMarkers" unique_id=1504797003]
-editor_description = "Barikatın arkası: Görev 1 boyunca oyuncuları durduracak alan (Area3D + görünmez duvar sonra)"
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 126, 0, 32)
+editor_description = "Geçit ağzı, barikatın arkası: Görev 1 boyunca oyuncuları durduracak alan (Area3D + görünmez duvar sonra)"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 142, 0, 37.5)
 
 [node name="SafeZone" type="Marker3D" parent="MapMarkers" unique_id=1569345235]
-editor_description = "Güvenli bölge (I): sivillerin kurtarıldığı yer"
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 100, 0, 22)
+editor_description = "Güvenli bölge: J geçidinin ağzı, sivil buraya girince kurtarılır"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 142, 0, 37.5)
+
+[node name="CivilianRallyPoint" type="Marker3D" parent="MapMarkers"]
+editor_description = "Toplanma noktası: kaya hattının doğusu, kurtarılan siviller burada bekler"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 176, 0, 37.5)
 
 [node name="GoblinCamp" type="Marker3D" parent="MapMarkers" unique_id=1362053376]
 editor_description = "Goblin baskın kampı (H)"
@@ -4160,3 +4172,12 @@ model_scale = 0.43116975
 [node name="Stag8" parent="Animals" unique_id=224939390 instance=ExtResource("46_kwqk2")]
 transform = Transform3D(-0.62226534, 0, -0.7828064, 0, 1, 0, 0.7828064, 0, -0.62226534, 70, 0, -40)
 model_scale = 0.41811147
+
+[node name="CivilianManager" parent="." node_paths=PackedStringArray("spots_root", "safe_zone", "rescue_point") instance=ExtResource("47_civmg")]
+spots_root = NodePath("../CivilianSpots")
+safe_zone = NodePath("../MapMarkers/SafeZone")
+safe_zone_radius = 10.0
+rescue_point = NodePath("../MapMarkers/CivilianRallyPoint")
+
+[node name="GateMouth" parent="." instance=ExtResource("48_gatem")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 140, 0, 37.5)

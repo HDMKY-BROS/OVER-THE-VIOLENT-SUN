@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/civilians/civilian.gd" id="1_civ"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="2_health"]
+[ext_resource type="PackedScene" path="res://scenes/ui/health_bar.tscn" id="3_bar"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_civ"]
+radius = 0.35
+height = 1.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_civ"]
+albedo_color = Color(0.93, 0.89, 0.72, 1)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_civ"]
+material = SubResource("StandardMaterial3D_civ")
+radius = 0.35
+height = 1.6
+
+[node name="Civilian" type="CharacterBody3D"]
+collision_layer = 16
+script = ExtResource("1_civ")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("CapsuleShape3D_civ")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("CapsuleMesh_civ")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 0.6
+target_desired_distance = 0.5
+path_height_offset = 0.5
+avoidance_enabled = true
+height = 1.6
+radius = 0.4
+neighbor_distance = 6.0
+avoidance_layers = 2
+avoidance_mask = 2
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("2_health")
+max_health = 100
+
+[node name="HealthBar" parent="." node_paths=PackedStringArray("health") instance=ExtResource("3_bar")]
+custom_minimum_size = Vector2(40, 6)
+offset_right = 40.0
+offset_bottom = 6.0
+health = NodePath("../Health")
+height = 2.0
+fill_color = Color(0.95, 0.85, 0.45, 1)
