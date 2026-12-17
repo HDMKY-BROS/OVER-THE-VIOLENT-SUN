@@ -1,0 +1,476 @@
+class_name CombatDebugPanel
+extends CanvasLayer
+## Savaş test haritaları için debug paneli (issue #75).
+##
+## Herhangi bir haritaya scenes/debug/combat_debug_panel.tscn sürüklenip bırakılarak eklenir.
+## Sadece debug build'de (editörden F5/F6) çalışır; export (release) build'de kendini siler.
+## F2 paneli açar/kapar. F3 seçili düşmanı farenin gösterdiği yere doğurur.
+## Q, W, E, R, A, S, Space, F1, Y, 1/2/3 tuşları oyunda kullanıldığı için panel onlara dokunmaz.
+## Panel düğmeleri klavye odağı almaz (FOCUS_NONE), yoksa Space odaktaki düğmeye basardı.
+##
+## Haritadan beklediği (yoksa o özellik sessizce kapanır):
+## - "players" grubunda bir kahraman (Player).
+## - "Enemies" adında bir Node3D: doğan düşmanlar buraya eklenir (yoksa sahne köküne).
+## - "TeleportPoints" adında bir düğüm: altındaki her Node3D bir ışınlanma düğmesi olur.
+##   Düğme yazısı "label" meta verisinden, yoksa düğüm adından gelir.
+## - "Decor" adında bir düğüm: "Dekoru gizle" onu gizler. Ayrıca "decor" grubundakiler
+##   gizlenir, "decor_proxy" grubundakiler (dekorun yerini tutan sade kutular) görünür olur.
+##
+## Ağ notu: düşman doğurma, silme, dondurma, kahraman değiştirme, can, ölümsüzlük,
+## bekleme süreleri ve ışınlanma oyunun doğrusunu değiştirir; bu yüzden sadece
+## sunucuda çalışır (multiplayer.is_server()). Tek oyunculu modda bu bilgisayar
+## istemcisi olmayan bir host olduğu için hepsi çalışır. Co-op istemcisinde bu
+## düğmeler kapalıdır. Oyun hızı, dekor gizleme ve FPS yazısı sadece yereldir.
+
+const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/enemy.tscn")
+## EnemyArchetype.create'in tanıdığı tipler.
+const ARCHETYPE_IDS: PackedStringArray = [
+	"melee", "runner", "ranged", "golem", "spider", "stalker",
+	"miniboss", "miniboss_witch", "miniboss_flame", "boss", "forest_boss", "sun_god_boss",
+]
+const SPAWN_COUNTS: PackedInt32Array = [1, 5, 20, 50]
+const TIME_SCALES: PackedFloat32Array = [0.25, 0.5, 1.0, 2.0]
+## Toplu doğurmada düşmanlar arası yaklaşık mesafe (sarmal yerleşim).
+const SPAWN_SPACING: float = 1.1
+const STATS_INTERVAL: float = 0.25
+const RAY_LENGTH: float = 1000.0
+
+var _panel: PanelContainer
+var _stats_label: Label
+var _status_label: Label
+var _archetype_option: OptionButton
+var _spawn_count: int = 1
+var _spawn_armed: bool = false
+var _arm_button: Button
+var _frozen: bool = false
+var _immortal: bool = false
+var _decor_hidden: bool = false
+var _stats_timer: float = 0.0
+## Sadece sunucuda çalışan düğmeler (co-op istemcisinde kapatılır).
+var _server_buttons: Array[BaseButton] = []
+
+
+func _ready() -> void:
+	if not OS.is_debug_build():
+		# Export (release) build: panel hiç görünmez ve hiçbir şey yapmaz.
+		set_process(false)
+		set_process_input(false)
+		queue_free()
+		return
+	layer = 50
+	_build_ui()
+	_panel.visible = false
+
+
+func _exit_tree() -> void:
+	# Oyun hızı küreseldir: harita kapanınca (veya ölünce yeniden yüklenince) normale dön.
+	Engine.time_scale = 1.0
+	if _spawn_armed:
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+## Yerelde çalışır: F2 / F3 ve "tıklayınca doğur" modu.
+## _input kullanılır ki kahramanın sağ/sol tık girdisinden önce yakalansın.
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo:
+		if key.physical_keycode == KEY_F2:
+			_panel.visible = not _panel.visible
+			if not _panel.visible:
+				_set_spawn_armed(false)
+			get_viewport().set_input_as_handled()
+			return
+		if key.physical_keycode == KEY_F3:
+			_spawn_at_mouse(get_viewport().get_mouse_position())
+			get_viewport().set_input_as_handled()
+			return
+		if _spawn_armed and key.physical_keycode == KEY_ESCAPE:
+			_set_spawn_armed(false)
+			get_viewport().set_input_as_handled()
+			return
+
+	if not _spawn_armed:
+		return
+	var mouse := event as InputEventMouseButton
+	if mouse == null or not mouse.pressed:
+		return
+	if _panel.visible and _panel.get_global_rect().has_point(mouse.position):
+		return  # Panelin üstüne tıklama normal düğme tıklamasıdır.
+	if mouse.button_index == MOUSE_BUTTON_LEFT:
+		_spawn_at_mouse(mouse.position)
+		_set_spawn_armed(false)
+		get_viewport().set_input_as_handled()
+	elif mouse.button_index == MOUSE_BUTTON_RIGHT:
+		_set_spawn_armed(false)
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if _immortal and multiplayer.is_server():
+		# Sunucuda çalışır: kısa süreli dokunulmazlığı sürekli yeniler.
+		var player: Player = _get_player()
+		if player != null:
+			player.health.set_invulnerable(0.3)
+
+	_stats_timer -= delta
+	if _stats_timer > 0.0:
+		return
+	_stats_timer = STATS_INTERVAL
+	_stats_label.text = "FPS: %d   Düşman: %d   Hız: %sx" % [
+		Engine.get_frames_per_second(), _get_enemies().size(), str(Engine.time_scale)]
+	var is_server: bool = multiplayer.is_server()
+	for button: BaseButton in _server_buttons:
+		button.disabled = not is_server
+
+
+# --- Arayüz kurulumu ---
+
+func _build_ui() -> void:
+	_stats_label = Label.new()
+	_stats_label.name = "Stats"
+	_stats_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_stats_label.offset_left = -360.0
+	_stats_label.offset_right = -12.0
+	_stats_label.offset_top = 8.0
+	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_stats_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stats_label.add_theme_color_override(&"font_color", Color(1.0, 0.95, 0.6))
+	_stats_label.add_theme_color_override(&"font_outline_color", Color.BLACK)
+	_stats_label.add_theme_constant_override(&"outline_size", 6)
+	add_child(_stats_label)
+
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.position = Vector2(12.0, 12.0)
+	_panel.custom_minimum_size = Vector2(320.0, 0.0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.07, 0.09, 0.92)
+	style.border_color = Color(0.55, 0.42, 0.26)
+	style.set_border_width_all(2)
+	style.set_content_margin_all(10.0)
+	_panel.add_theme_stylebox_override(&"panel", style)
+	add_child(_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 4)
+	_panel.add_child(box)
+
+	var title := Label.new()
+	title.text = "DEBUG PANELİ (F2)"
+	title.add_theme_color_override(&"font_color", Color(1.0, 0.62, 0.18))
+	box.add_child(title)
+
+	# Düşman doğurma
+	_add_header(box, "Düşman")
+	_archetype_option = OptionButton.new()
+	_archetype_option.focus_mode = Control.FOCUS_NONE
+	for id: String in ARCHETYPE_IDS:
+		_archetype_option.add_item(id)
+	box.add_child(_archetype_option)
+
+	var count_row := _add_row(box)
+	var count_group := ButtonGroup.new()
+	for count: int in SPAWN_COUNTS:
+		var b: Button = _add_button(count_row, "x%d" % count, _on_count_selected.bind(count))
+		b.toggle_mode = true
+		b.button_group = count_group
+		b.button_pressed = count == _spawn_count
+
+	var spawn_row := _add_row(box)
+	_arm_button = _add_button(spawn_row, "Tıkla, doğur", _on_arm_pressed, true)
+	_arm_button.tooltip_text = "Sonraki sol tıkta doğurur. Sağ tık / Esc iptal. Kısayol: F3 (fare nerdeyse)."
+	_add_button(spawn_row, "Hepsini sil", _clear_enemies, true)
+	_add_button(spawn_row, "Dondur", _on_freeze_toggled, true, true)
+
+	# Kahraman
+	_add_header(box, "Kahraman")
+	var hero_row := _add_row(box)
+	for hero: ArpgHeroData in HeroCatalog.get_all_heroes():
+		_add_button(hero_row, hero.display_name, _switch_hero.bind(hero.id), true)
+	var hero_row2 := _add_row(box)
+	var immortal: Button = _add_button(hero_row2, "Ölümsüz", _on_immortal_toggled, true, true)
+	immortal.tooltip_text = "Gelen vuruşlar \"KAÇINDI!\" olarak görünür."
+	_add_button(hero_row2, "Bekleme sıfırla", _reset_cooldowns, true).tooltip_text = "Yetenek bekleme sürelerini sıfırlar ve manayı doldurur."
+	_add_button(hero_row2, "Can doldur", _heal_full, true)
+
+	# Oyun hızı (yerel)
+	_add_header(box, "Oyun hızı")
+	var speed_row := _add_row(box)
+	var speed_group := ButtonGroup.new()
+	for s: float in TIME_SCALES:
+		var b: Button = _add_button(speed_row, "%sx" % str(s), _set_time_scale.bind(s))
+		b.toggle_mode = true
+		b.button_group = speed_group
+		b.button_pressed = is_equal_approx(s, 1.0)
+
+	# Işınlanma
+	var points: Node = _find_scene_node(&"TeleportPoints")
+	if points != null and points.get_child_count() > 0:
+		_add_header(box, "Işınlan")
+		var grid := GridContainer.new()
+		grid.columns = 2
+		box.add_child(grid)
+		for child: Node in points.get_children():
+			var point := child as Node3D
+			if point == null:
+				continue
+			var text: String = str(point.get_meta(&"label", point.name))
+			var b: Button = _add_button(grid, text, _teleport_to.bind(point), true)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	# Görünüm (yerel)
+	_add_header(box, "Görünüm")
+	_add_button(box, "Dekoru gizle", _on_decor_toggled, false, true)
+
+	_status_label = Label.new()
+	_status_label.add_theme_color_override(&"font_color", Color(0.7, 0.72, 0.78))
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.custom_minimum_size = Vector2(300.0, 0.0)
+	box.add_child(_status_label)
+
+
+func _add_header(parent: Control, text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override(&"font_color", Color(0.85, 0.78, 0.62))
+	parent.add_child(label)
+
+
+func _add_row(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	return row
+
+
+## toggle true ise düğme aç/kapa olur ve callback(pressed: bool) çağrılır,
+## değilse her tıkta callback() çağrılır.
+func _add_button(parent: Control, text: String, callback: Callable, server_only: bool = false, toggle: bool = false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	if toggle:
+		b.toggle_mode = true
+		b.toggled.connect(callback)
+	else:
+		b.pressed.connect(callback)
+	parent.add_child(b)
+	if server_only:
+		_server_buttons.append(b)
+	return b
+
+
+func _show_status(text: String) -> void:
+	if _status_label != null:
+		_status_label.text = text
+
+
+# --- Düşmanlar (sunucu) ---
+
+func _on_count_selected(count: int) -> void:
+	_spawn_count = count
+
+
+func _on_arm_pressed() -> void:
+	_set_spawn_armed(not _spawn_armed)
+
+
+func _set_spawn_armed(value: bool) -> void:
+	_spawn_armed = value
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if value else Input.CURSOR_ARROW)
+	if _arm_button != null:
+		_arm_button.text = "İptal (sağ tık)" if value else "Tıkla, doğur"
+
+
+## Yerelde fare noktasını bulur, doğurmayı sunucu yapar.
+func _spawn_at_mouse(screen_position: Vector2) -> void:
+	var point: Variant = _get_world_point(screen_position)
+	if point == null:
+		_show_status("Fare zemini göstermiyor.")
+		return
+	var archetype_id: String = ARCHETYPE_IDS[maxi(_archetype_option.selected, 0)]
+	spawn_enemies(archetype_id, _spawn_count, point as Vector3)
+
+
+## Sunucuda çalışır: verilen tipte count düşmanı center çevresine sarmal şeklinde doğurur.
+## Her nokta navmesh üstündeki en yakın yere çekilir (duvarın içinde doğmasınlar).
+func spawn_enemies(archetype_id: String, count: int, center: Vector3) -> void:
+	if not multiplayer.is_server():
+		_show_status("Düşman doğurmak sadece host'ta çalışır.")
+		return
+	var container: Node = _get_enemies_container()
+	if container == null:
+		return
+	var nav_map: RID = get_viewport().world_3d.navigation_map
+	var has_navmesh: bool = not NavigationServer3D.map_get_regions(nav_map).is_empty()
+	for i: int in count:
+		var radius: float = SPAWN_SPACING * sqrt(float(i))
+		var angle: float = float(i) * 2.39996  # altın açı
+		var pos: Vector3 = center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		if has_navmesh:
+			pos = NavigationServer3D.map_get_closest_point(nav_map, pos)
+		var enemy := ENEMY_SCENE.instantiate() as Enemy
+		enemy.configure_archetype(EnemyArchetype.create(archetype_id, 1))
+		# Konum add_child'dan önce verilir: düşman _ready'de kendi yerini hedef alır (HordeSpawner gibi).
+		if container is Node3D:
+			enemy.position = (container as Node3D).to_local(pos)
+		container.add_child(enemy, true)
+		if not (container is Node3D):
+			enemy.global_position = pos
+		if _frozen:
+			_set_enemy_frozen(enemy, true)
+	_show_status("%d x %s doğdu." % [count, archetype_id])
+
+
+## Sunucuda çalışır: kuklalar hariç tüm düşmanları siler.
+func _clear_enemies() -> void:
+	if not multiplayer.is_server():
+		return
+	var removed: int = 0
+	for enemy: Enemy in _get_enemies():
+		enemy.queue_free()
+		removed += 1
+	_show_status("%d düşman silindi." % removed)
+
+
+func _on_freeze_toggled(pressed: bool) -> void:
+	_frozen = pressed
+	for enemy: Enemy in _get_enemies():
+		_set_enemy_frozen(enemy, pressed)
+	_show_status("Düşmanlar donduruldu." if pressed else "Düşmanlar çözüldü.")
+
+
+## Sunucuda çalışır: dondurulan düşmanın işlemesi durur (yürümez, saldırmaz),
+## ama vurulabilir ve ölebilir.
+func _set_enemy_frozen(enemy: Enemy, frozen: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	enemy.process_mode = Node.PROCESS_MODE_DISABLED if frozen else Node.PROCESS_MODE_INHERIT
+	if frozen:
+		enemy.velocity = Vector3.ZERO
+
+
+# --- Kahraman (sunucu) ---
+
+## Sunucuda çalışır: kahramanı HeroCatalog'daki başka bir kahramanla değiştirir
+## (1/2/3 tuşlarıyla aynı yol: Player.apply_hero).
+func _switch_hero(hero_id: String) -> void:
+	var player: Player = _get_player()
+	if player == null or not multiplayer.is_server():
+		return
+	player.apply_hero(HeroCatalog.get_by_id(hero_id), true)
+	_show_status("Kahraman: %s" % hero_id)
+
+
+func _on_immortal_toggled(pressed: bool) -> void:
+	_immortal = pressed
+	_show_status("Ölümsüzlük açık." if pressed else "Ölümsüzlük kapalı.")
+
+
+## Sunucuda çalışır: yetenek bekleme sürelerini sıfırlar, manayı doldurur.
+func _reset_cooldowns() -> void:
+	var player: Player = _get_player()
+	if player == null or player.abilities == null or not multiplayer.is_server():
+		return
+	var abilities: HeroAbilityController = player.abilities
+	abilities.cooldowns.fill(0.0)
+	abilities.cooldowns_changed.emit(abilities.cooldowns.duplicate(), abilities.max_cooldowns.duplicate())
+	abilities.restore_mana(abilities.max_mana)
+	_show_status("Bekleme süreleri sıfırlandı, mana doldu.")
+
+
+## Sunucuda çalışır: kahramanı tam cana getirir (ölüyse çalışmaz).
+func _heal_full() -> void:
+	var player: Player = _get_player()
+	if player == null or not multiplayer.is_server():
+		return
+	player.health.heal(player.health.max_health)
+	_show_status("Can dolduruldu.")
+
+
+## Sunucuda çalışır: kahramanı işaretçinin yerine taşır.
+func _teleport_to(point: Node3D) -> void:
+	var player: Player = _get_player()
+	if player == null or not is_instance_valid(point) or not multiplayer.is_server():
+		return
+	player.global_position = point.global_position
+	player.sync_navigation_after_dash(point.global_position)
+	# MobaCamera bir Node3D'dir (kamera onun çocuğu): sahnede ara, kahramana odaklat.
+	var scene: Node = get_tree().current_scene
+	if scene != null:
+		for node: Node in scene.find_children("*", "Node3D", true, false):
+			if node is MobaCamera:
+				(node as MobaCamera).focus_hero()
+				break
+	_show_status("Işınlandı: %s" % str(point.get_meta(&"label", point.name)))
+
+
+# --- Yerel ayarlar ---
+
+func _set_time_scale(value: float) -> void:
+	Engine.time_scale = value
+
+
+## Yerelde çalışır: dekoru gizler, oyun geometrisi (collision, rampa, duvar) kalır.
+func _on_decor_toggled(pressed: bool) -> void:
+	_decor_hidden = pressed
+	var decor := _find_scene_node(&"Decor") as Node3D
+	if decor != null:
+		decor.visible = not pressed
+	for node: Node in get_tree().get_nodes_in_group(&"decor"):
+		if node is Node3D:
+			(node as Node3D).visible = not pressed
+	for node: Node in get_tree().get_nodes_in_group(&"decor_proxy"):
+		if node is Node3D:
+			(node as Node3D).visible = pressed
+
+
+# --- Yardımcılar ---
+
+## Bu bilgisayarın kendi kahramanı ("players" grubunda, girdisi bizde olan).
+func _get_player() -> Player:
+	for node: Node in get_tree().get_nodes_in_group(&"players"):
+		var player := node as Player
+		if player != null and player.is_multiplayer_authority():
+			return player
+	return null
+
+
+## Yaşayan düşmanlar (eğitim kuklaları sayılmaz).
+func _get_enemies() -> Array[Enemy]:
+	var result: Array[Enemy] = []
+	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
+		var enemy := node as Enemy
+		if enemy == null or enemy is TrainingDummy or enemy.is_queued_for_deletion() or enemy.health.is_dead():
+			continue
+		result.append(enemy)
+	return result
+
+
+func _get_enemies_container() -> Node:
+	var container: Node = _find_scene_node(&"Enemies")
+	if container != null:
+		return container
+	return get_tree().current_scene
+
+
+func _find_scene_node(node_name: StringName) -> Node:
+	var scene: Node = get_tree().current_scene
+	if scene == null:
+		return null
+	if scene.name == node_name:
+		return scene
+	return scene.find_child(String(node_name), true, false)
+
+
+## Ekran noktasının dünyadaki karşılığı: önce fizik ışını, yoksa y = 0 düzlemi. Bulamazsa null.
+func _get_world_point(screen_position: Vector2) -> Variant:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera == null:
+		return null
+	var from: Vector3 = camera.project_ray_origin(screen_position)
+	var dir: Vector3 = camera.project_ray_normal(screen_position)
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * RAY_LENGTH)
+	var hit: Dictionary = camera.get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		return hit["position"]
+	return Plane(Vector3.UP, 0.0).intersects_ray(from, dir)
