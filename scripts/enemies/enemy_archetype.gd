@@ -18,6 +18,8 @@ var base_color: Color = Color(0.88, 0.16, 0.16)
 var accent_color: Color = Color(1.0, 0.45, 0.2)
 var gold_reward: int = 12
 var xp_reward: int = 20
+## Taraf (issue #77). Bugünkü bütün tipler güneş yaratığıdır.
+var faction: Faction.Id = Faction.Id.SUN_CREATURES
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:

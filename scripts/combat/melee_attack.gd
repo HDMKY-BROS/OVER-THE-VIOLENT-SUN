@@ -48,3 +48,18 @@ func try_attack(target_health: Health) -> bool:
 	target_health.take_damage(damage)
 	_cooldown = 1.0 / attack_speed
 	return true
+
+
+## Sunucuda çalışır: try_attack gibi, ama hedef düğümü alır (issue #77). Hedefin kendi
+## take_damage yöntemi varsa onu kullanır (Civilian: sayaç ve hasar yazısı onda).
+## Vuruş yapıldıysa true döner.
+func try_attack_node(target: Node3D) -> bool:
+	if not multiplayer.is_server() or target == null:
+		return false
+	if not target.has_method("take_damage"):
+		return try_attack(target.get_node_or_null("Health") as Health)
+	if _cooldown > 0.0:
+		return false
+	target.call("take_damage", damage)
+	_cooldown = 1.0 / attack_speed
+	return true

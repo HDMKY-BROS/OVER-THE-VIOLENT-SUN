@@ -2,8 +2,9 @@ class_name Enemy
 extends CharacterBody3D
 ## Horde düşmanı: yakın dövüş creep, hızlı yaratık, menzilli büyücü, golem veya arena bossu.
 ##
-## En yakın oyuncuyu bulur ve NavigationAgent3D ile ona doğru yürür,
-## engellerin etrafından dolaşır. Menzile girince yakın dövüş ya da menzilli
+## En yakın hedefi bulur ve NavigationAgent3D ile ona doğru yürür,
+## engellerin etrafından dolaşır. Hedef, düşmanın tarafına (faction, issue #77) göre seçilir:
+## oyuncular her mesafeden, siviller ve rakip taraftaki düşmanlar sadece yakındaysa. Menzile girince yakın dövüş ya da menzilli
 ## saldırı yapar. Boss düşmanlar belirli aralıklarla uyarı halkalı alan darbesi vurur.
 ##
 ## Ağ notu: hareket, durum etkileri ve hasar yalnızca sunucuda hesaplanır
@@ -12,6 +13,12 @@ extends CharacterBody3D
 ## (net_archetype) ve can (net_vitals) NetSync ile sunucudan gelir.
 
 signal killed(enemy: Enemy, gold_reward: int, xp_reward: int)
+
+## Sivilleri ve rakip taraftaki düşmanları sadece bu yakınlıktaysa hedef alır (issue #77).
+## Oyuncuyu ise eskisi gibi her mesafeden kovalar. Böylece saklanan siviller oyuncu
+## gelmeden ölmez, taraflar sadece karşılaşınca çarpışır.
+const CIVILIAN_NOTICE_RANGE: float = 12.0
+const RIVAL_NOTICE_RANGE: float = 14.0
 signal boss_summon_requested(origin: Vector3)
 
 ## Düşmanın yürüme hızı.
@@ -41,11 +48,13 @@ var zone_tag: String = ""
 var aggro_range: float = 0.0
 var gold_reward: int = 12
 var xp_reward: int = 20
+## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
+var faction: Faction.Id = Faction.Id.SUN_CREATURES
 
 var _base_color: Color = Color(0.9, 0.15, 0.15)
 var _accent_color: Color = Color(1.0, 0.45, 0.2)
 var _rig: StylizedRig
-var _target: Player
+var _target: Node3D
 var _repath_timer: float = 0.0
 var _ranged_cooldown: float = 0.0
 var _boss_slam_timer: float = 4.2
@@ -131,6 +140,7 @@ func configure_archetype(archetype: EnemyArchetype) -> void:
 
 func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	archetype_id = a.id
+	faction = a.faction
 	display_name = a.display_name
 	move_speed = a.move_speed
 	is_ranged = a.is_ranged
@@ -207,7 +217,7 @@ func _physics_process(delta: float) -> void:
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
 		_repath_timer = repath_interval
-		var candidate: Player = _find_nearest_player()
+		var candidate: Node3D = _find_nearest_target()
 		if not _is_awake:
 			if candidate != null and global_position.distance_to(candidate.global_position) <= aggro_range:
 				wake_up()
@@ -223,8 +233,8 @@ func _physics_process(delta: float) -> void:
 			_nav_agent.velocity = Vector3.ZERO
 		return
 
-	# Oyuncu öldüyse ya da silindiyse hedefi bırak.
-	if _target != null and (not is_instance_valid(_target) or _target.health.is_dead()):
+	# Hedef öldüyse, kurtarıldıysa ya da silindiyse bırak.
+	if _target != null and not _is_target_valid(_target):
 		_target = null
 
 	# Boss özel yeteneği: 1. faz tek darbe, %50 can altında 2. faz (çağırma + çoklu alan darbesi!)
@@ -268,7 +278,7 @@ func _physics_process(delta: float) -> void:
 		if is_ranged:
 			_try_ranged_attack(_target)
 		else:
-			if _attack.try_attack(_target.health):
+			if _attack.try_attack_node(_target):
 				if _rig != null:
 					_rig.trigger_attack_anim()
 				if is_elite and elite_affix == "vampiric":
@@ -292,8 +302,8 @@ func _physics_process(delta: float) -> void:
 
 
 ## Sunucuda çalışır: menzilli büyücü creep mermisi fırlatır.
-func _try_ranged_attack(target_player: Player) -> void:
-	if _ranged_cooldown > 0.0 or target_player == null or target_player.health.is_dead():
+func _try_ranged_attack(target_player: Node3D) -> void:
+	if _ranged_cooldown > 0.0 or not _is_target_valid(target_player):
 		return
 	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
 	if _rig != null:
@@ -303,7 +313,7 @@ func _try_ranged_attack(target_player: Player) -> void:
 	proj.max_range = _attack.attack_range + 4.0
 	proj.hit_radius = 0.75
 	proj.damage = _attack.damage
-	proj.target_group = "players"
+	proj.target_group = _group_of(target_player)
 	proj.homing_target = target_player
 	proj.color = _accent_color
 	proj.projectile_scale = 0.85
@@ -509,19 +519,63 @@ func _on_status_popup(text: String, color: Color) -> void:
 	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, text, color, true)
 
 
-## Sunucuda çalışır: "players" grubundaki en yakın oyuncuyu döndürür, yoksa null.
-func _find_nearest_player() -> Player:
-	var nearest: Player = null
+## Sunucuda çalışır: tarafına göre en yakın hedefi döndürür, yoksa null (issue #77).
+## Oyuncular her mesafeden, siviller CIVILIAN_NOTICE_RANGE, rakip taraftaki düşmanlar
+## RIVAL_NOTICE_RANGE içindeyse aday olur.
+func _find_nearest_target() -> Node3D:
+	var nearest: Node3D = null
 	var nearest_distance: float = INF
-	for node: Node in get_tree().get_nodes_in_group("players"):
-		var player := node as Player
-		if player == null or player.health.is_dead():
+	var tree: SceneTree = get_tree()
+	if Faction.is_hostile(faction, Faction.Id.PLAYERS):
+		for node: Node in tree.get_nodes_in_group("players"):
+			var player := node as Node3D
+			if player == null or not _is_target_valid(player):
+				continue
+			var distance: float = global_position.distance_squared_to(player.global_position)
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest = player
+		var civ_range_sq: float = CIVILIAN_NOTICE_RANGE * CIVILIAN_NOTICE_RANGE
+		for node: Node in tree.get_nodes_in_group("civilians"):
+			var civ := node as Node3D
+			if civ == null:
+				continue
+			var distance: float = global_position.distance_squared_to(civ.global_position)
+			if distance < nearest_distance and distance <= civ_range_sq and _is_target_valid(civ):
+				nearest_distance = distance
+				nearest = civ
+	var rival_range_sq: float = RIVAL_NOTICE_RANGE * RIVAL_NOTICE_RANGE
+	for node: Node in tree.get_nodes_in_group("enemies"):
+		var other := node as Enemy
+		if other == null or other == self or not Faction.is_hostile(faction, other.faction):
 			continue
-		var distance: float = global_position.distance_squared_to(player.global_position)
-		if distance < nearest_distance:
+		var distance: float = global_position.distance_squared_to(other.global_position)
+		if distance < nearest_distance and distance <= rival_range_sq and _is_target_valid(other):
 			nearest_distance = distance
-			nearest = player
+			nearest = other
 	return nearest
+
+
+## Sunucuda çalışır: hedef hâlâ saldırılabilir mi? Sivil sadece saklanırken ya da
+## takip ederken saldırılabilir (kurtarılan sivil güvende).
+func _is_target_valid(target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target) or target.is_queued_for_deletion():
+		return false
+	var civ := target as Civilian
+	if civ != null:
+		var state: Civilian.State = civ.get_state()
+		return state == Civilian.State.HIDING or state == Civilian.State.FOLLOWING
+	var target_health := target.get_node_or_null("Health") as Health
+	return target_health != null and not target_health.is_dead()
+
+
+## Merminin arayacağı grup: hedef hangi gruptaysa.
+static func _group_of(target: Node3D) -> String:
+	if target.is_in_group("civilians"):
+		return "civilians"
+	if target.is_in_group("enemies"):
+		return "enemies"
+	return "players"
 
 
 ## NetSync: kimseye görünmez başlar; ArenaMap haritayı yükleyen oyunculara açar.

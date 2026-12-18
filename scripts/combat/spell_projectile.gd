@@ -129,7 +129,11 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 		final_dmg = roundi(float(damage) * frozen_bonus_mult)
 		is_crit = true
 
-	health.take_damage(final_dmg, ignore_armor, is_crit)
+	if target_3d.has_method("take_damage"):
+		# Sivil (issue #77): kurtarılma kontrolü, sayaç ve hasar yazısı kendi take_damage'inde.
+		target_3d.call("take_damage", final_dmg, ignore_armor, is_crit)
+	else:
+		health.take_damage(final_dmg, ignore_armor, is_crit)
 
 	if status != null and is_instance_valid(target_3d):
 		if is_skill and was_frozen:
