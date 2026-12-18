@@ -185,6 +185,8 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 				_health_bar.size = Vector2(78.0, 9.0)
 			"runner", "spider":
 				_health_bar.height = 1.65
+			"goblin", "goblin_archer":
+				_health_bar.height = 1.9
 			_:
 				_health_bar.height = 2.35
 

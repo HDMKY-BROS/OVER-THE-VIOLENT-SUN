@@ -27,6 +27,7 @@ const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/enemy.tscn")
 const ARCHETYPE_IDS: PackedStringArray = [
 	"melee", "runner", "ranged", "golem", "spider", "stalker",
 	"miniboss", "miniboss_witch", "miniboss_flame", "boss", "forest_boss", "sun_god_boss",
+	"goblin", "goblin_archer",
 ]
 const SPAWN_COUNTS: PackedInt32Array = [1, 5, 20, 50]
 const TIME_SCALES: PackedFloat32Array = [0.25, 0.5, 1.0, 2.0]

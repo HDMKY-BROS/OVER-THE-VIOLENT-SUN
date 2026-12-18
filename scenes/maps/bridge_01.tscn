@@ -3770,6 +3770,27 @@ mesh = SubResource("CylinderMesh_qxj85")
 spawn_points_root = NodePath("../SpawnPoints")
 enemies_container = NodePath("../Enemies")
 
+[node name="GoblinSpawnPoints" type="Node3D" parent="."]
+editor_description = "Goblin baskın noktaları (H kampı çevresi, issue #78). GoblinSpawner kullanır."
+
+[node name="GoblinSpawn1" type="Marker3D" parent="GoblinSpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -110, 0, -122)
+
+[node name="GoblinSpawn2" type="Marker3D" parent="GoblinSpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -100, 0, -114)
+
+[node name="GoblinSpawn3" type="Marker3D" parent="GoblinSpawnPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -118, 0, -112)
+
+[node name="GoblinSpawner" parent="." node_paths=PackedStringArray("spawn_points_root", "enemies_container") instance=ExtResource("1_hspwn")]
+editor_description = "Goblinler H kampından 3'lü gruplar halinde gelir (issue #78)."
+spawn_points_root = NodePath("../GoblinSpawnPoints")
+enemies_container = NodePath("../Enemies")
+archetype_ids = PackedStringArray("goblin", "goblin", "goblin_archer")
+group_size = 3
+max_alive = 6
+respawn_delay = 15.0
+
 [node name="Player" parent="." unique_id=601426033 instance=ExtResource("2_x1jei")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -186, 0, 102)
 sprite_height = 2.6
