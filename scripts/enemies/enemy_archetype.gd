@@ -163,6 +163,37 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.accent_color = Color(0.28, 0.98, 0.72)
 			a.gold_reward = 240
 			a.xp_reward = 340
+		# Goblinler (issue #78): kervan baskınının yapanlar, taraf: GOBLINS.
+		# Model sonra yapılacak; şimdilik küçük ve yeşil iskelet (EnemyVisualBuilder).
+		"goblin":
+			a.display_name = "Goblin Akıncı"
+			a.max_health = 70
+			a.armor = 1.0
+			a.move_speed = 4.2
+			a.damage = 9
+			a.attack_speed = 1.3
+			a.attack_range = 1.4
+			a.body_scale = 0.85
+			a.base_color = Color(0.32, 0.58, 0.22)
+			a.accent_color = Color(0.74, 0.95, 0.30)
+			a.gold_reward = 10
+			a.xp_reward = 16
+			a.faction = Faction.Id.GOBLINS
+		"goblin_archer":
+			a.display_name = "Goblin Sapancı"
+			a.max_health = 55
+			a.armor = 0.0
+			a.move_speed = 3.8
+			a.damage = 11
+			a.attack_speed = 0.85
+			a.attack_range = 7.5
+			a.is_ranged = true
+			a.body_scale = 0.82
+			a.base_color = Color(0.36, 0.52, 0.20)
+			a.accent_color = Color(0.86, 0.92, 0.36)
+			a.gold_reward = 13
+			a.xp_reward = 20
+			a.faction = Faction.Id.GOBLINS
 		"boss":
 			a.display_name = "Güneş Muhafızı"
 			a.max_health = 920

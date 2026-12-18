@@ -7,6 +7,10 @@ extends Node3D
 ## ölünce respawn_delay saniye sonra eksik, rastgele uygun bir noktadan
 ## tamamlanır. Herhangi bir oyuncuya min_player_distance'tan yakın noktalar atlanır.
 ##
+## İsteğe bağlı (issue #78): archetype_ids doluysa her düşman bu tiplerden rastgele biri olur
+## (ör. goblinler); group_size 1'den büyükse düşmanlar aynı noktadan grup halinde doğar ve
+## ölenlerin yerine grup, eksik sayısı group_size'a ulaşınca birlikte gelir.
+##
 ## Ağ notu: düşman doğurma ve sayaç yalnızca sunucuda çalışır
 ## (multiplayer.is_server()). Tek oyunculu modda is_server() true döner.
 
@@ -31,6 +35,13 @@ extends Node3D
 ## Düşmanlar üst üste doğmasın diye noktanın çevresine eklenen rastgele kayma.
 @export_range(0.0, 5.0, 0.1, "suffix:m") var spawn_jitter: float = 1.2
 
+## Doğacak düşman tipleri (EnemyArchetype.create id'leri, ör. "goblin"). Her düşman için
+## rastgele biri seçilir. Boşsa düşman sahnesinin kendi varsayılanı kullanılır (eskisi gibi).
+@export var archetype_ids: PackedStringArray = []
+
+## Aynı noktadan birlikte doğan düşman sayısı. 1 ise eskisi gibi tek tek doğar.
+@export_range(1, 20, 1) var group_size: int = 1
+
 ## Uygun nokta bulunamazsa yeniden deneme aralığı.
 const RETRY_INTERVAL: float = 0.5
 
@@ -47,15 +58,24 @@ func _ready() -> void:
 
 
 ## Sunucuda çalışır: bekleyen yeniden doğmaları sayar ve süresi dolanı doğurur.
+## Grup: süresi dolan eksikler group_size kadar birikince birlikte doğar.
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server() or _respawn_timers.is_empty():
 		return
-	for i: int in range(_respawn_timers.size() - 1, -1, -1):
+	var ready: int = 0
+	for i: int in range(_respawn_timers.size()):
 		_respawn_timers[i] -= delta
+		if _respawn_timers[i] <= 0.0:
+			ready += 1
+	if ready < mini(group_size, max_alive):
+		return
+	var spawned: int = _try_spawn_group(mini(ready, group_size))
+	for i: int in range(_respawn_timers.size() - 1, -1, -1):
 		if _respawn_timers[i] > 0.0:
 			continue
-		if _try_spawn_one():
+		if spawned > 0:
 			_respawn_timers.remove_at(i)
+			spawned -= 1
 		else:
 			_respawn_timers[i] = RETRY_INTERVAL
 
@@ -69,33 +89,41 @@ func get_alive_count() -> int:
 ## Uygun nokta bulunamayan eksikler yeniden doğma sırasına girer.
 func _fill_initial() -> void:
 	while _alive_count + _respawn_timers.size() < max_alive:
-		if not _try_spawn_one():
+		var free_slots: int = max_alive - _alive_count - _respawn_timers.size()
+		if _try_spawn_group(mini(group_size, free_slots)) == 0:
 			_respawn_timers.append(RETRY_INTERVAL)
 
 
-## Sunucuda çalışır: uygun bir noktadan tek düşman doğurur. Başarılıysa true.
-func _try_spawn_one() -> bool:
-	if enemy_scene == null or _alive_count >= max_alive:
-		return false
+## Sunucuda çalışır: uygun bir noktadan en fazla count düşman doğurur (aynı nokta,
+## biraz kaydırarak). Doğan sayıyı döndürür.
+func _try_spawn_group(count: int) -> int:
+	if enemy_scene == null or _alive_count >= max_alive or count <= 0:
+		return 0
 	var points: Array[Node3D] = _get_valid_spawn_points()
 	if points.is_empty():
-		return false
+		return 0
 
 	var point: Node3D = points.pick_random()
-	var jitter := Vector3(randf_range(-spawn_jitter, spawn_jitter), 0.0, randf_range(-spawn_jitter, spawn_jitter))
-	var spawn_pos: Vector3 = point.global_position + jitter
-
 	var container: Node3D = enemies_container if enemies_container != null else self
-	var enemy := enemy_scene.instantiate() as Enemy
-	if enemy == null:
-		push_error("HordeSpawner: enemy_scene bir Enemy sahnesi değil.")
-		return false
-	# Konum add_child'dan önce verilir; düşman _ready'de kendi yerini hedef alır.
-	enemy.position = container.to_local(spawn_pos)
-	enemy.killed.connect(_on_enemy_killed)
-	container.add_child(enemy)
-	_alive_count += 1
-	return true
+	var spawned: int = 0
+	while spawned < count and _alive_count < max_alive:
+		var jitter := Vector3(randf_range(-spawn_jitter, spawn_jitter), 0.0, randf_range(-spawn_jitter, spawn_jitter))
+		var spawn_pos: Vector3 = point.global_position + jitter
+		var enemy := enemy_scene.instantiate() as Enemy
+		if enemy == null:
+			push_error("HordeSpawner: enemy_scene bir Enemy sahnesi değil.")
+			break
+		if not archetype_ids.is_empty():
+			var archetype_id: String = archetype_ids[randi() % archetype_ids.size()]
+			enemy.configure_archetype(EnemyArchetype.create(archetype_id, 1))
+			enemy.net_archetype = "%s|1" % archetype_id
+		# Konum add_child'dan önce verilir; düşman _ready'de kendi yerini hedef alır.
+		enemy.position = container.to_local(spawn_pos)
+		enemy.killed.connect(_on_enemy_killed)
+		container.add_child(enemy)
+		_alive_count += 1
+		spawned += 1
+	return spawned
 
 
 ## Oyunculara yeterince uzak spawn noktalarını döndürür.

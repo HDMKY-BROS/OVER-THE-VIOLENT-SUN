@@ -11,6 +11,8 @@ extends RefCounted
 ## - miniboss_witch -> KayKit Skeleton_Mage.glb (Ara Boss: Sis Cadısı Vespera)
 ## - forest_boss    -> Quaternius Stag.glb (Bölüm II Bossu: Orman Efendisi Sylvarok)
 ## - boss           -> Quaternius Dragon.glb (Bölüm I Bossu: Kül Lordu Malakor)
+## - goblin         -> KayKit Skeleton_Minion.glb, küçük ve yeşil (yer tutucu, issue #78)
+## - goblin_archer  -> KayKit Skeleton_Rogue.glb, küçük ve yeşil (yer tutucu, issue #78)
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 const SKELETON_MINION: PackedScene = preload("res://assets/models/enemies/Skeleton_Minion.glb")
@@ -68,6 +70,26 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 				["Running_A", "Running_B"],
 				["Dualwield_Melee_Attack_Slice", "Dualwield_Melee_Attack_Chop"],
 				["Dualwield_Melee_Attack_Stab"]
+			)
+		"goblin":
+			rig.bind_glb_model(
+				SKELETON_MINION,
+				1.45,
+				Color(0.45, 0.85, 0.32),
+				["Idle_Combat", "Idle"],
+				["Running_A", "Walking_A"],
+				["1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Horizontal"],
+				["1H_Melee_Attack_Chop"]
+			)
+		"goblin_archer":
+			rig.bind_glb_model(
+				SKELETON_ROGUE,
+				1.42,
+				Color(0.55, 0.82, 0.30),
+				["Idle_Combat", "Idle"],
+				["Running_B", "Running_A"],
+				["Throw", "1H_Ranged_Shoot", "Dualwield_Melee_Attack_Stab"],
+				["Throw", "Dualwield_Melee_Attack_Stab"]
 			)
 		"ranged":
 			rig.bind_glb_model(
