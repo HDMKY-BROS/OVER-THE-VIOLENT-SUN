@@ -97,18 +97,19 @@ func _physics_process(delta: float) -> void:
 
 
 ## Sunucuda çalışır: Ayaz (Chill) yükü ekler; 3 yükte Donma (Freeze) tetikler.
-func apply_chill(stacks: int = 1) -> void:
+## freeze_mult donma süresini uzatır (yetenek ağacı, issue #84).
+func apply_chill(stacks: int = 1, freeze_mult: float = 1.0) -> void:
 	if not multiplayer.is_server() or stacks <= 0:
 		return
 	if is_frozen():
-		freeze_timer = maxf(freeze_timer, FREEZE_DURATION * 0.6)
+		freeze_timer = maxf(freeze_timer, FREEZE_DURATION * 0.6 * freeze_mult)
 		return
 	chill_stacks += stacks
 	_chill_timer = CHILL_DURATION
 	if chill_stacks >= CHILL_STACKS_TO_FREEZE:
 		chill_stacks = 0
 		_chill_timer = 0.0
-		apply_freeze(FREEZE_DURATION)
+		apply_freeze(FREEZE_DURATION * freeze_mult)
 	else:
 		status_changed.emit()
 

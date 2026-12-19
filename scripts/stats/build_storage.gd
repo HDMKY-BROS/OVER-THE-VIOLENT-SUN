@@ -1,6 +1,6 @@
 class_name BuildStorage
 extends RefCounted
-## Hazır yapılar (issue #82): kahraman, seviye, ırk, geçmiş, puanları ve feat'leri JSON dosyasına
+## Hazır yapılar (issue #82): kahraman, seviye, ırk, geçmiş, puanlar, feat'ler ve yetenek ağacını JSON dosyasına
 ## kaydeder ve geri yükler. Dosyalar user://builds/ altındadır, başka birine gönderilebilir.
 ##
 ## Ağ notu: dosya okuma/yazma yereldir. Yüklenen yapı oyunun doğrusunu değiştirdiği için
@@ -31,6 +31,7 @@ static func save_build(slot: int, hero_id: String, block: StatBlock) -> String:
 		"level_points": Array(block.level_points),
 		"skill_points": Array(block.skill_points),
 		"feats": Array(block.feats),
+		"tree": block.tree.to_dictionary() if block.tree != null else {},
 	}, "\t"))
 	return ""
 
@@ -72,6 +73,10 @@ static func load_build(slot: int) -> Dictionary:
 		for feat_id: Variant in saved_feats:
 			block.feats.append(StringName(str(feat_id)))
 	block.drop_invalid_feats()
+	# Ağaçtan önceki kayıtlarda bu alan yok: ağaç boş başlar (issue #84).
+	var saved_tree: Variant = data.get("tree")
+	if block.tree != null and saved_tree is Dictionary:
+		block.tree.load_dictionary(saved_tree, block)
 	return {"hero": hero, "block": block}
 
 

@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="SkillTreeBranch" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_node.gd" id="1_y5u8m"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_upgrade.gd" id="2_qsjkh"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_modifier.gd" id="3_u3v18"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_branch.gd" id="4_wb22d"]
+
+[sub_resource type="Resource" id="Resource_fjd3o"]
+script = ExtResource("3_u3v18")
+effect = 22
+value = 30.0
+
+[sub_resource type="Resource" id="Resource_vt4id"]
+script = ExtResource("1_y5u8m")
+id = &"dag_gibi"
+display_name = "Dağ Gibi"
+description = "Can puan başına +30."
+modifiers = Array[ExtResource("3_u3v18")]([SubResource("Resource_fjd3o")])
+
+[sub_resource type="Resource" id="Resource_5w6ko"]
+script = ExtResource("3_u3v18")
+effect = 23
+value = 1.0
+
+[sub_resource type="Resource" id="Resource_fspik"]
+script = ExtResource("1_y5u8m")
+id = &"siper_durusu"
+display_name = "Siper Duruşu"
+description = "AC puan başına +1."
+max_rank = 3
+required_level = 6
+modifiers = Array[ExtResource("3_u3v18")]([SubResource("Resource_5w6ko")])
+
+[sub_resource type="Resource" id="Resource_8jlng"]
+script = ExtResource("3_u3v18")
+effect = 10
+value = 0.08
+
+[sub_resource type="Resource" id="Resource_i1orp"]
+script = ExtResource("1_y5u8m")
+id = &"sarsilmaz"
+display_name = "Sarsılmaz"
+description = "Kalkan miktarın puan başına +%8."
+max_rank = 3
+required_level = 12
+required_stat = 2
+required_stat_value = 14
+modifiers = Array[ExtResource("3_u3v18")]([SubResource("Resource_8jlng")])
+
+[sub_resource type="Resource" id="Resource_0c71g"]
+script = ExtResource("3_u3v18")
+value = 0.05
+
+[sub_resource type="Resource" id="Resource_eglkr"]
+script = ExtResource("1_y5u8m")
+id = &"on_saf"
+display_name = "Ön Saf"
+description = "Yetenek gücü puan başına +%5."
+max_rank = 3
+required_level = 18
+required_nodes = Array[StringName]([&"sarsilmaz"])
+modifiers = Array[ExtResource("3_u3v18")]([SubResource("Resource_0c71g")])
+
+[resource]
+script = ExtResource("4_wb22d")
+display_name = "Defender kökü"
+nodes = Array[ExtResource("1_y5u8m")]([SubResource("Resource_vt4id"), SubResource("Resource_fspik"), SubResource("Resource_i1orp"), SubResource("Resource_eglkr")])

@@ -274,9 +274,10 @@ func _build_level_tab(box: VBoxContainer) -> void:
 	for target: int in LEVEL_TARGETS:
 		_add_button(level_row, str(target), _set_level.bind(target), true).tooltip_text = "Doğrudan seviye %d yapar." % target
 	var points_row := _add_row(box)
-	_add_button(points_row, "Puanları sıfırla", _reset_points, true).tooltip_text = "Stat, seviye ve beceri puanlarını, feat'leri geri verir."
+	_add_button(points_row, "Puanları sıfırla", _reset_points, true).tooltip_text = "Stat, seviye ve beceri puanlarını, feat'leri ve ağacı geri verir."
 	_add_button(points_row, "Karakter (C)", _toggle_character_sheet, true)
 	_add_button(points_row, "Feat'ler (V)", _toggle_feat_picker, true)
+	_add_button(points_row, "Ağaç (T)", _toggle_skill_tree, true)
 
 	_add_header(box, "Hazır yapı")
 	_build_option = OptionButton.new()
@@ -432,7 +433,7 @@ func _reset_cooldowns() -> void:
 	if player == null or player.abilities == null or not multiplayer.is_server():
 		return
 	var abilities: HeroAbilityController = player.abilities
-	abilities.cooldowns.fill(0.0)
+	abilities.reset_cooldowns()
 	abilities.cooldowns_changed.emit(abilities.cooldowns.duplicate(), abilities.max_cooldowns.duplicate())
 	abilities.restore_mana(abilities.max_mana)
 	_show_status("Bekleme süreleri sıfırlandı, mana doldu.")
@@ -480,7 +481,7 @@ func _set_level(new_level: int) -> void:
 	if player == null:
 		return
 	if player.set_level(new_level):
-		_show_status("Seviye %d. Puanları C ile dağıt." % player.level)
+		_show_status("Seviye %d. Puanları C ve T ile dağıt." % player.level)
 	else:
 		_show_status("Kahraman ölüyken seviye değişmez.")
 
@@ -491,7 +492,7 @@ func _reset_points() -> void:
 		return
 	player.stat_block.reset_points()
 	player.refresh_stats()
-	_show_status("Bütün puanlar ve feat'ler geri verildi.")
+	_show_status("Bütün puanlar, feat'ler ve ağaç geri verildi.")
 
 
 func _save_build() -> void:
@@ -515,9 +516,12 @@ func _load_build() -> void:
 	if build.has("error"):
 		_show_status(build["error"])
 	elif player.apply_build(build["hero"], build["block"]):
-		var dropped: PackedStringArray = (build["block"] as StatBlock).dropped_feats
+		var block: StatBlock = build["block"]
+		var dropped: PackedStringArray = block.dropped_feats.duplicate()
+		if block.tree != null:
+			dropped.append_array(block.tree.dropped_nodes)
 		_show_status("Yüklendi: %s%s" % [BuildStorage.describe(slot),
-			"\nAtlanan feat: %s" % ", ".join(dropped) if not dropped.is_empty() else ""])
+			"\nAtlanan: %s" % ", ".join(dropped) if not dropped.is_empty() else ""])
 	else:
 		_show_status("Kahraman ölüyken yapı yüklenmez.")
 
@@ -538,6 +542,15 @@ func _toggle_feat_picker() -> void:
 		_show_status("Bu haritada feat ekranı yok.")
 		return
 	picker.toggle()
+
+
+## Yerelde çalışır: yetenek ağacını açar/kapar (haritada yoksa söyler).
+func _toggle_skill_tree() -> void:
+	var screen := get_tree().get_first_node_in_group(SkillTreeScreen.GROUP) as SkillTreeScreen
+	if screen == null:
+		_show_status("Bu haritada yetenek ağacı yok.")
+		return
+	screen.toggle()
 
 
 ## Sunucuda çalışır: kahramanı işaretçinin yerine taşır.

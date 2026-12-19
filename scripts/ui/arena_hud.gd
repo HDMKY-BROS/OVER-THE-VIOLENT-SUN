@@ -75,6 +75,7 @@ func bind(player: Player, wave_manager: WaveManager) -> void:
 		if _player.abilities != null:
 			_player.abilities.mana_changed.connect(_on_mana_changed)
 			_player.abilities.cooldowns_changed.connect(_on_cooldowns_changed)
+			_player.abilities.skills_changed.connect(_refresh_skill_slots)
 
 		if _player.arpg_hero_data != null:
 			_on_hero_changed(_player.arpg_hero_data)
@@ -518,14 +519,7 @@ func _on_hero_changed(hero: ArpgHeroData) -> void:
 		_portrait_frame.add_theme_stylebox_override("panel", ps)
 	_refresh_stats_text()
 
-	for i: int in mini(hero.skills.size(), 5):
-		var s: ArpgSkillData = hero.skills[i]
-		_skill_name_labels[i].text = s.display_name
-		_skill_mana_labels[i].text = "" if s.mana_cost <= 0.0 else "%d" % int(s.mana_cost)
-		if i < _skill_accent_bars.size():
-			_skill_accent_bars[i].color = s.accent_color
-		var cd_info: String = "Pasif" if s.cooldown <= 0.0 else "Bekleme: %.1f sn | Mana: %d" % [s.cooldown, int(s.mana_cost)]
-		_skill_buttons[i].tooltip_text = "%s (%s)\n%s\n%s" % [s.display_name, s.key_label, cd_info, s.description]
+	_refresh_skill_slots()
 
 	for hid: String in _quick_hero_buttons:
 		var btn: Button = _quick_hero_buttons[hid]
@@ -534,6 +528,24 @@ func _on_hero_changed(hero: ArpgHeroData) -> void:
 			"normal",
 			_make_panel_style(Color(0.22, 0.14, 0.08, 0.96) if selected else COLOR_BG, hero.accent_color if selected else COLOR_BORDER, 2 if selected else 1, 5)
 		)
+
+
+## Takılı yetenekleri yazar. Yetenek ağacı açıksa tuş boş olabilir (issue #84).
+func _refresh_skill_slots() -> void:
+	for i: int in _skill_buttons.size():
+		var s: ArpgSkillData = _player.abilities.get_skill(i)
+		if s == null:
+			_skill_name_labels[i].text = "Boş"
+			_skill_mana_labels[i].text = ""
+			_skill_accent_bars[i].color = COLOR_BORDER
+			_skill_buttons[i].tooltip_text = "Yetenek ağacından (T) yetenek tak."
+			continue
+		_skill_name_labels[i].text = s.display_name
+		_skill_mana_labels[i].text = "" if s.mana_cost <= 0.0 else "%d" % int(s.mana_cost)
+		if i < _skill_accent_bars.size():
+			_skill_accent_bars[i].color = s.accent_color
+		var cd_info: String = "Pasif" if s.cooldown <= 0.0 else "Bekleme: %.1f sn | Mana: %d" % [s.cooldown, int(s.mana_cost)]
+		_skill_buttons[i].tooltip_text = "%s (%s)\n%s\n%s" % [s.display_name, s.key_label, cd_info, s.description]
 
 
 func _on_targeting_changed(slot_index: int) -> void:

@@ -326,6 +326,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var stat_dmg_mult: float = 1.0
 	var stat_speed_mult: float = 1.0
 	var stat_mana_mult: float = 1.0
+	var stat_move_mult: float = 1.0
 	var mana_scale: float = 1.0
 	var stat_hp: int = 0
 	if stat_block != null:
@@ -342,10 +343,16 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 		stat_dmg_mult *= 1.0 + stat_block.sum_feats(&"attack_damage")
 		stat_speed_mult *= 1.0 + stat_block.sum_feats(&"attack_speed")
 		_feat_effects = FeatEffects.get_or_create(self)
-		stat_hp = int(stat_block.sum_feats(&"health")) + StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(stat_block.class_data.hit_die, level)
+		# Yetenek ağacının pasifleri (issue #84).
+		stat_dmg_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.ATTACK_DAMAGE)
+		stat_speed_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.ATTACK_SPEED)
+		stat_mana_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.MANA_REGEN)
+		mana_scale *= stat_block.get_tree_multiplier(SkillModifier.Effect.MAX_MANA)
+		stat_move_mult = stat_block.get_tree_multiplier(SkillModifier.Effect.MOVE_SPEED)
+		stat_hp = int(stat_block.sum_feats(&"health")) + stat_block.get_tree_bonus(SkillModifier.Effect.HEALTH) + StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(stat_block.class_data.hit_die, level)
 		CombatStats.get_or_create(self).apply_block(stat_block, arpg_hero_data.is_ranged)
 
-	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult
+	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult * stat_move_mult
 	_attack.damage = roundi(float(roundi(float(arpg_hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult * stat_dmg_mult)
 	_attack.attack_speed = arpg_hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0) * stat_speed_mult
 	_attack.attack_range = arpg_hero_data.attack_range
@@ -356,12 +363,18 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 		abilities.mana_regen_multiplier = stat_mana_mult
 		if reset_vitals:
 			abilities.current_mana = abilities.max_mana
+		elif stat_block != null:
+			# Ağaç puanı geri verilince mana tavanı düşebilir.
+			abilities.current_mana = minf(abilities.current_mana, abilities.max_mana)
 		abilities.mana_changed.emit(abilities.current_mana, abilities.max_mana)
 
 	if multiplayer.is_server():
 		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp + stat_hp
 		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
 	if stat_block != null:
+		if abilities != null and abilities.hero == arpg_hero_data:
+			# Kahraman yeni değiştiyse bunu abilities.setup yapar.
+			abilities.refresh_tree()
 		stats_refreshed.emit()
 
 
@@ -1234,7 +1247,7 @@ func _on_level_up() -> void:
 	health.heal(100)
 	abilities.restore_mana(60.0)
 	TopDownCamera.shake_active(0.22)
-	var level_text: String = ("SEVİYE %d! (+1 Yetenek Puanı)" if stat_block == null else "SEVİYE %d! Puan dağıt (C)") % level
+	var level_text: String = ("SEVİYE %d! (+1 Yetenek Puanı)" if stat_block == null else "SEVİYE %d! Puan dağıt (C, T)") % level
 	VfxHelper.spawn_pillar(get_parent(), global_position, 1.8, Color(1.0, 0.85, 0.25), 0.65)
 	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.7, level_text, Color(1.0, 0.88, 0.28), true)
 	talents_changed.emit(skill_points, talents)

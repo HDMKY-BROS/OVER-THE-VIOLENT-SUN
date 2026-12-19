@@ -27,6 +27,14 @@ var burn_dps: float = 0.0
 var burn_duration: float = 0.0
 var stun_duration: float = 0.0
 var frozen_bonus_mult: float = 1.0
+## Donma süresi çarpanı (yetenek ağacı, issue #84).
+var freeze_mult: float = 1.0
+## Vurduktan sonra kaç düşmana daha sekeceği (issue #84). Hedefi sunucu seçer;
+## co-op istemcisindeki görüntü kopyası sekmez, düz gider.
+var bounces: int = 0
+
+## Sekmenin yeni hedef aradığı mesafe.
+const BOUNCE_RANGE: float = 8.0
 
 var _traveled: float = 0.0
 var _hit_ids: Dictionary = {}
@@ -96,9 +104,37 @@ func _check_linear_hits() -> bool:
 				_explode_at(global_position)
 				return true
 			_apply_single_hit(target_3d)
+			if bounces > 0 and _bounce():
+				return false
 			if not pierce:
 				return true
 	return false
+
+
+## Sunucuda çalışır: mermiyi vurulmamış en yakın hedefe çevirir. Hedef yoksa false.
+func _bounce() -> bool:
+	var nearest: Vector3 = Vector3.ZERO
+	var nearest_distance: float = BOUNCE_RANGE
+	for node: Node in get_tree().get_nodes_in_group(target_group):
+		var target_3d := node as Node3D
+		if target_3d == null or _hit_ids.has(target_3d.get_instance_id()):
+			continue
+		var health := target_3d.get_node_or_null("Health") as Health
+		if health == null or health.is_dead():
+			continue
+		var offset: Vector3 = target_3d.global_position - global_position
+		offset.y = 0.0
+		if offset.length() < nearest_distance:
+			nearest_distance = offset.length()
+			nearest = offset
+	if nearest == Vector3.ZERO:
+		return false
+	bounces -= 1
+	direction = nearest.normalized()
+	# Yeni hedefe varacak kadar yolu kalsın.
+	_traveled = minf(_traveled, max_range - nearest_distance - 1.0)
+	_face_direction(direction)
+	return true
 
 
 func _explode_at(center: Vector3) -> void:
@@ -143,7 +179,7 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 		if is_skill and was_frozen:
 			status.try_trigger_shatter(0)
 		if chill_stacks > 0:
-			status.apply_chill(chill_stacks)
+			status.apply_chill(chill_stacks, freeze_mult)
 		if burn_dps > 0.0 and burn_duration > 0.0:
 			status.apply_burn(burn_dps, burn_duration)
 		if stun_duration > 0.0:

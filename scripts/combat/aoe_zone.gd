@@ -19,6 +19,9 @@ var color: Color = Color(1.0, 0.5, 0.15)
 var is_skill: bool = true
 
 var chill_per_tick: int = 0
+## Donma süresi ve donmuş hedefe hasar çarpanları (yetenek ağacı, issue #84).
+var freeze_mult: float = 1.0
+var frozen_bonus_mult: float = 1.0
 var burn_dps: float = 0.0
 var burn_duration: float = 0.0
 var stun_on_burst: float = 0.0
@@ -142,6 +145,8 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 	var status := target_3d.get_node_or_null("StatusEffects") as StatusEffectComponent
 	var was_frozen: bool = status != null and status.is_frozen()
 
+	if was_frozen:
+		dmg = roundi(float(dmg) * frozen_bonus_mult)
 	var final_dmg: int = dmg
 	if _is_saved(target_3d, is_burst):
 		final_dmg = maxi(roundi(float(dmg) * StatRules.get_rules().saved_damage_multiplier), 1)
@@ -151,7 +156,7 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 		if is_skill and was_frozen:
 			status.try_trigger_shatter(0)
 		if chill_per_tick > 0:
-			status.apply_chill(chill_per_tick)
+			status.apply_chill(chill_per_tick, freeze_mult)
 		if burn_dps > 0.0 and burn_duration > 0.0:
 			status.apply_burn(burn_dps, burn_duration)
 		if is_burst and stun_on_burst > 0.0:

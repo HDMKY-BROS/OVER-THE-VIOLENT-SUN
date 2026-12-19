@@ -36,6 +36,8 @@ enum HeroClass {
 ## Stat sistemi (issue #81). Boşsa kahraman sadece yukarıdaki eski değerlerle oynanır.
 @export var stat_class: ClassData
 @export var default_background: BackgroundData
+## Yetenek ağacı (issue #84). Boşsa ya da stat sistemi kapalıysa skills listesi aynen kullanılır.
+@export var skill_tree: SkillTreeData
 
 
 func get_class_label() -> String:

@@ -22,6 +22,8 @@ var skill_points: PackedInt32Array = PackedInt32Array()
 var feats: Array[StringName] = []
 ## Şartı bozulduğu için geri verilen feat'lerin adları. Sadece uzar, ekran yenilerini gösterir.
 var dropped_feats: PackedStringArray = PackedStringArray()
+## Yetenek ağacındaki seçimler (issue #84). Kahramanın ağacı yoksa null.
+var tree: SkillTreeState
 ## Kahraman menzilli mi? Bazı feat'lerin şartı.
 var is_ranged: bool = false
 
@@ -37,6 +39,7 @@ static func create_for(hero: ArpgHeroData) -> StatBlock:
 	block.background = hero.default_background
 	block.level_points.resize(StatRules.STAT_COUNT)
 	block.skill_points.resize(SkillDefs.NAMES.size())
+	block.tree = SkillTreeState.create_for(hero.skill_tree)
 	block.use_recommended()
 	return block
 
@@ -48,15 +51,17 @@ func use_recommended() -> void:
 	_drop_invalid_choices()
 
 
-## Bütün seçimleri geri verir: puan alımı, seviye stat puanları, beceriler ve feat'ler. Seviye değişmez.
+## Bütün seçimleri geri verir: puan alımı, seviye stat puanları, beceriler, feat'ler ve ağaç. Seviye değişmez.
 func reset_points() -> void:
 	bought.fill(StatRules.get_rules().start_stat)
 	level_points.fill(0)
 	skill_points.fill(0)
 	feats.clear()
+	if tree != null:
+		tree.reset()
 
 
-## Seviye düşerse (F2 paneli) fazla kalan seviye puanları, beceri puanları ve feat'ler geri alınır.
+## Seviye düşerse (F2 paneli) fazla kalan seviye puanları, beceri puanları, feat'ler ve ağaç puanları geri alınır.
 func set_level(new_level: int) -> void:
 	level = new_level
 	if get_level_points_left() < 0:
@@ -135,11 +140,11 @@ func get_bab() -> int:
 
 
 func get_attack_bonus(is_ranged: bool) -> int:
-	return get_bab() + get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR) + int(sum_feats(&"attack_bonus"))
+	return get_bab() + get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR) + int(sum_feats(&"attack_bonus")) + get_tree_bonus(SkillModifier.Effect.ATTACK_BONUS)
 
 
 func get_armor_class() -> int:
-	return StatRules.armor_class(class_data.ac_armor, get_mod(StatRules.Stat.DEX)) + int(sum_feats(&"armor_class"))
+	return StatRules.armor_class(class_data.ac_armor, get_mod(StatRules.Stat.DEX)) + int(sum_feats(&"armor_class")) + get_tree_bonus(SkillModifier.Effect.ARMOR_CLASS)
 
 
 func get_fort() -> int:
@@ -261,11 +266,24 @@ func _find_invalid_feat() -> int:
 	return -1
 
 
-# --- Ağaç hakları (şimdilik sadece sayaç, #84 harcayacak) ---
-
+# --- Yetenek ağacı (issue #84) ---
 
 func get_tree_points_total() -> int:
 	return StatRules.total_tree_points(level)
+
+
+func get_tree_points_left() -> int:
+	return get_tree_points_total() - (tree.get_points_spent() if tree != null else 0)
+
+
+## Ağaç pasiflerinden gelen tam sayı bonus (can, AC, isabet).
+func get_tree_bonus(effect: SkillModifier.Effect) -> int:
+	return roundi(tree.sum_hero(effect)) if tree != null else 0
+
+
+## Ağaç pasiflerinden gelen çarpan (hız, hasar, mana).
+func get_tree_multiplier(effect: SkillModifier.Effect) -> float:
+	return 1.0 + tree.sum_hero(effect) if tree != null else 1.0
 
 
 # --- Beceriler ---
@@ -326,6 +344,8 @@ func has_valid_skill_points() -> bool:
 func _drop_invalid_choices() -> void:
 	_drop_invalid_skill_points()
 	drop_invalid_feats()
+	if tree != null:
+		tree.drop_invalid(self)
 
 
 ## INT ya da seviye düşünce beceri puanı da azalır. Harcanan fazla kalırsa beceriler sıfırlanır.
