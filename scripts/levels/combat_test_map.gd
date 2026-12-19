@@ -7,13 +7,14 @@ extends Node3D
 ## bake etmeyi unuttuysa) burada, oyun açılırken bir kez bake edilir.
 ##
 ## Stat sistemi (issue #81) şimdilik sadece bu haritada açılır: kahraman, HUD ve
-## C tuşundaki karakter ekranı ile V tuşundaki feat ekranı burada bağlanır.
+## C (karakter), V (feat) ve T (yetenek ağacı) ekranları burada bağlanır.
 ##
 ## Ağ notu: navmesh her bilgisayarda aynı geometriden çıkar, oyunun doğrusunu
 ## değiştirmez. Bu yüzden is_server() kontrolü yoktur. Tek oyunculu modda da aynı.
 
 const CHARACTER_SHEET_SCENE: PackedScene = preload("res://scenes/ui/character_sheet.tscn")
 const FEAT_PICKER_SCENE: PackedScene = preload("res://scenes/ui/feat_picker.tscn")
+const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen.tscn")
 
 @export var navigation_region: NavigationRegion3D
 
@@ -54,6 +55,10 @@ func _setup_player() -> void:
 	var picker := FEAT_PICKER_SCENE.instantiate() as FeatPicker
 	add_child(picker)
 	picker.bind(player)
+
+	var tree_screen := SKILL_TREE_SCENE.instantiate() as SkillTreeScreen
+	add_child(tree_screen)
+	tree_screen.bind(player)
 
 	var enemies: Node = get_node_or_null("Enemies")
 	if enemies != null:

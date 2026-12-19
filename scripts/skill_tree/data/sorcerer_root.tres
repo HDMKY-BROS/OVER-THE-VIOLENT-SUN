@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="SkillTreeBranch" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_node.gd" id="1_m4q72"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_upgrade.gd" id="2_2ah0o"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_modifier.gd" id="3_q7btg"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_branch.gd" id="4_um1x2"]
+
+[sub_resource type="Resource" id="Resource_m2p2c"]
+script = ExtResource("3_q7btg")
+effect = 20
+value = 0.06
+
+[sub_resource type="Resource" id="Resource_07o06"]
+script = ExtResource("1_m4q72")
+id = &"mana_akisi"
+display_name = "Mana Akışı"
+description = "Mana yenilenmesi puan başına +%6."
+modifiers = Array[ExtResource("3_q7btg")]([SubResource("Resource_m2p2c")])
+
+[sub_resource type="Resource" id="Resource_7l0h6"]
+script = ExtResource("3_q7btg")
+effect = 21
+value = 0.06
+
+[sub_resource type="Resource" id="Resource_jqw47"]
+script = ExtResource("1_m4q72")
+id = &"derin_kaynak"
+display_name = "Derin Kaynak"
+description = "En yüksek mana puan başına +%6."
+max_rank = 3
+required_level = 6
+modifiers = Array[ExtResource("3_q7btg")]([SubResource("Resource_7l0h6")])
+
+[sub_resource type="Resource" id="Resource_lkbr2"]
+script = ExtResource("3_q7btg")
+value = 0.04
+
+[sub_resource type="Resource" id="Resource_neoyh"]
+script = ExtResource("1_m4q72")
+id = &"buyu_odagi"
+display_name = "Büyü Odağı"
+description = "Yetenek gücü puan başına +%4."
+max_rank = 3
+required_level = 12
+required_stat = 5
+required_stat_value = 16
+modifiers = Array[ExtResource("3_q7btg")]([SubResource("Resource_lkbr2")])
+
+[sub_resource type="Resource" id="Resource_3nq5s"]
+script = ExtResource("3_q7btg")
+effect = 1
+value = -0.03
+
+[sub_resource type="Resource" id="Resource_d5kis"]
+script = ExtResource("1_m4q72")
+id = &"arkan_uyanis"
+display_name = "Arkan Uyanış"
+description = "Bütün yeteneklerin bekleme süresi puan başına %3 kısalır."
+max_rank = 3
+required_level = 18
+required_nodes = Array[StringName]([&"buyu_odagi"])
+modifiers = Array[ExtResource("3_q7btg")]([SubResource("Resource_3nq5s")])
+
+[resource]
+script = ExtResource("4_um1x2")
+display_name = "Büyücü kökü"
+nodes = Array[ExtResource("1_m4q72")]([SubResource("Resource_07o06"), SubResource("Resource_jqw47"), SubResource("Resource_neoyh"), SubResource("Resource_d5kis")])

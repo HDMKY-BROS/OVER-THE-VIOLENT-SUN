@@ -141,7 +141,7 @@ static func class_feats(level: int, has_class_feats: bool) -> int:
 	return 1 + floori(float(level) / float(get_rules().class_feat_every)) if has_class_feats else 0
 
 
-## Yetenek ağacı (#84) gelene kadar sadece sayaç: her seviye 1 puan.
+## Yetenek ağacı puanı (issue #84): her seviye 1.
 static func total_tree_points(level: int) -> int:
 	return level
 

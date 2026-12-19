@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="SkillTreeRules" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_rules.gd" id="1_x8ek6"]
+
+[resource]
+script = ExtResource("1_x8ek6")
+upgrade_ranks = PackedInt32Array(1, 4, 7)

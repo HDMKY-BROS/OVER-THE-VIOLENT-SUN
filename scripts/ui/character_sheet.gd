@@ -57,6 +57,7 @@ func toggle() -> void:
 	_panel.visible = not _panel.visible
 	if _panel.visible:
 		get_tree().call_group(FeatPicker.GROUP, &"close")
+		get_tree().call_group(SkillTreeScreen.GROUP, &"close")
 	_refresh()
 
 
@@ -143,8 +144,8 @@ func _refresh() -> void:
 	var left: int = block.get_points_left()
 	_points_label.text = "Kalan puan: %d / %d   Seviye puanı: %d / %d" % [
 		left, StatRules.get_rules().point_budget, block.get_level_points_left(), block.get_level_points_total()]
-	_rights_label.text = "Kalan feat hakkı: %d / %d   Ağaç puanı: %d (henüz harcanamaz)" % [
-		block.get_feats_left(), block.get_feats_total(), block.get_tree_points_total()]
+	_rights_label.text = "Kalan feat hakkı: %d / %d   Kalan ağaç puanı: %d / %d" % [
+		block.get_feats_left(), block.get_feats_total(), block.get_tree_points_left(), block.get_tree_points_total()]
 	for i: int in StatRules.STAT_COUNT:
 		var stat := i as StatRules.Stat
 		var main_mark: String = "  (ana stat)" if stat == block.class_data.main_stat else ""
@@ -173,11 +174,11 @@ func _refresh_combat(block: StatBlock) -> void:
 			_signed(block.get_attack_bonus(is_ranged)), _signed(block.get_bab()),
 			"DEX" if is_ranged else "STR",
 			_signed(block.get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR)),
-			_feat_part(int(block.sum_feats(&"attack_bonus")))],
+			_feat_part(int(block.sum_feats(&"attack_bonus"))) + _tree_part(block, SkillModifier.Effect.ATTACK_BONUS)],
 		"AC: %d   (%d, zırh %s, DEX %s%s)" % [
 			block.get_armor_class(), StatRules.get_rules().base_armor_class,
 			_signed(block.class_data.ac_armor), _signed(block.get_mod(StatRules.Stat.DEX)),
-			_feat_part(int(block.sum_feats(&"armor_class")))],
+			_feat_part(int(block.sum_feats(&"armor_class"))) + _tree_part(block, SkillModifier.Effect.ARMOR_CLASS)],
 		"Kurtarma:  Fort %s   Ref %s   Will %s" % [
 			_signed(block.get_fort()), _signed(block.get_ref()), _signed(block.get_will())],
 		"Büyülerinin zorluğu: %d" % block.get_save_dc(),
@@ -217,6 +218,12 @@ func _feat_part(value: int) -> String:
 	return ", feat %s" % _signed(value) if value != 0 else ""
 
 
+## Yetenek ağacından gelen pay. Yoksa boş.
+func _tree_part(block: StatBlock, effect: SkillModifier.Effect) -> String:
+	var value: int = block.get_tree_bonus(effect)
+	return ", ağaç %s" % _signed(value) if value != 0 else ""
+
+
 func _percent(multiplier: float) -> String:
 	return "%+d%%" % roundi((multiplier - 1.0) * 100.0)
 
@@ -247,6 +254,7 @@ func _build_ui() -> void:
 	_title = _add_label(top, "", COLOR_ACCENT)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_button(top, "Feat'ler (V)", func() -> void: get_tree().call_group(FeatPicker.GROUP, &"open"))
+	_add_button(top, "Ağaç (T)", func() -> void: get_tree().call_group(SkillTreeScreen.GROUP, &"open"))
 	_add_button(top, "Kapat (C)", toggle)
 
 	var columns := HBoxContainer.new()

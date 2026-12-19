@@ -67,6 +67,7 @@ func toggle() -> void:
 func open() -> void:
 	_open_pending = false
 	get_tree().call_group(CharacterSheet.GROUP, &"close")
+	get_tree().call_group(SkillTreeScreen.GROUP, &"close")
 	_panel.show()
 	_refresh()
 

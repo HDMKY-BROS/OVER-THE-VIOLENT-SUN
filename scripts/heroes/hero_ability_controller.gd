@@ -4,7 +4,16 @@ extends Node
 ##
 ## Ağ notu: bekleme süreleri, mana tüketimi, hasar ve durum etkileri yalnızca sunucuda hesaplanır
 ## (multiplayer.is_server()).
+##
+## Yetenek ağacı (issue #84): Q/W/E/R'de ağaçta takılı yetenekler durur, sayıları ağaç değiştirir.
+## Stat sistemi kapalı haritalarda (kampanya, bridge_01) ağaç yoktur, bütün çarpanlar 1 kalır.
+## Ağaç sadece sunucuda durur. Co-op istemcisi HUD'da kahramanın asıl listesini görür:
+## ağaç co-op haritalarda açılınca takılı yetenekler de eşitlenmeli (ayrı iş).
 
+const Effect = SkillModifier.Effect
+
+## Takılı yetenekler ya da sayıları değişince (HUD yenilensin).
+signal skills_changed
 signal mana_changed(current_mana: float, max_mana: float)
 signal cooldowns_changed(cooldowns: Array[float], max_cooldowns: Array[float])
 signal passive_stacks_changed(stacks: int, max_stacks: int)
@@ -23,6 +32,12 @@ var max_cooldowns: Array[float] = [0.0, 5.0, 10.0, 8.0, 25.0]
 var passive_counter: int = 0
 
 var _player: Player
+## Yuva -> ağaçla değişmiş yetenek, boş yuvada null. Ağaç yoksa dizi boştur.
+var _tree_skills: Array[ArpgSkillData] = []
+## Takılı olmayan yeteneklerin kalan beklemesi: id -> saniye. Yer değiştirmek beklemeyi sıfırlamasın.
+var _stored_cooldowns: Dictionary[String, float] = {}
+## Şu an çalışan yeteneğin ağaç düğümü. Ağaç yoksa null.
+var _cast_node: SkillTreeNode
 var _health_regen_accum: float = 0.0
 var _cd_emit_timer: float = 0.0
 
@@ -32,6 +47,8 @@ func setup(p_player: Player, p_hero: ArpgHeroData, level: int = 1, reset_mana: b
 	_player = p_player
 	hero = p_hero
 	var level_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.08
+	if _player.stat_block != null:
+		level_scale *= _player.stat_block.get_tree_multiplier(Effect.MAX_MANA)
 	max_mana = p_hero.max_mana * level_scale
 	mana_regen = p_hero.mana_regen
 	health_regen = p_hero.health_regen
@@ -41,15 +58,59 @@ func setup(p_player: Player, p_hero: ArpgHeroData, level: int = 1, reset_mana: b
 		current_mana = minf(current_mana, max_mana)
 
 	if reset_mana or not same_hero:
-		cooldowns = [0.0, 0.0, 0.0, 0.0, 0.0]
+		reset_cooldowns()
 		passive_counter = 0
 	max_cooldowns = [0.0, 5.0, 10.0, 8.0, 25.0]
 	for i: int in mini(p_hero.skills.size(), 5):
 		max_cooldowns[i] = p_hero.skills[i].cooldown
+	refresh_tree()
 
 	mana_changed.emit(current_mana, max_mana)
 	cooldowns_changed.emit(cooldowns.duplicate(), max_cooldowns.duplicate())
 	passive_stacks_changed.emit(passive_counter, _get_passive_max())
+
+
+func reset_cooldowns() -> void:
+	cooldowns = [0.0, 0.0, 0.0, 0.0, 0.0]
+	_stored_cooldowns.clear()
+
+
+func _get_tree_state() -> SkillTreeState:
+	return _player.stat_block.tree if _player != null and _player.stat_block != null else null
+
+
+## Sunucuda çalışır: ağaç değişince takılı yetenekleri ve sayılarını yeniler.
+## Bekleme yuvaya değil yeteneğe aittir: yetenek başka tuşa geçince kalan süresi de taşınır.
+func refresh_tree() -> void:
+	var tree: SkillTreeState = _get_tree_state()
+	if tree == null or hero == null:
+		_tree_skills = []
+		skills_changed.emit()
+		return
+	for slot: int in range(1, _tree_skills.size()):
+		if _tree_skills[slot] != null and cooldowns[slot] > 0.0:
+			_stored_cooldowns[_tree_skills[slot].id] = cooldowns[slot]
+	_tree_skills = []
+	_tree_skills.resize(SkillTreeState.SLOT_COUNT)
+	for slot: int in range(1, SkillTreeState.SLOT_COUNT):
+		var node: SkillTreeNode = tree.get_equipped(slot)
+		var base: ArpgSkillData = _find_hero_skill(node.skill_id) if node != null else null
+		cooldowns[slot] = 0.0
+		if base == null:
+			continue
+		_tree_skills[slot] = tree.create_tuned_skill(node, base, slot)
+		max_cooldowns[slot] = _tree_skills[slot].cooldown
+		cooldowns[slot] = _stored_cooldowns.get(base.id, 0.0)
+		_stored_cooldowns.erase(base.id)
+	cooldowns_changed.emit(cooldowns.duplicate(), max_cooldowns.duplicate())
+	skills_changed.emit()
+
+
+func _find_hero_skill(skill_id: String) -> ArpgSkillData:
+	for skill: ArpgSkillData in hero.skills:
+		if skill.id == skill_id:
+			return skill
+	return null
 
 
 func _physics_process(delta: float) -> void:
@@ -75,6 +136,8 @@ func _physics_process(delta: float) -> void:
 		if cooldowns[i] > 0.0:
 			cooldowns[i] = maxf(cooldowns[i] - delta, 0.0)
 			any_active = true
+	for skill_id: String in _stored_cooldowns:
+		_stored_cooldowns[skill_id] = maxf(_stored_cooldowns[skill_id] - delta, 0.0)
 
 	_cd_emit_timer += delta
 	if any_active or _cd_emit_timer >= 0.15:
@@ -92,6 +155,9 @@ func restore_mana(amount: float) -> void:
 func get_skill(slot_index: int) -> ArpgSkillData:
 	if hero == null or slot_index < 0 or slot_index >= hero.skills.size():
 		return null
+	# P (yuva 0) ağaçtan bağımsız, her zaman açık.
+	if slot_index > 0 and not _tree_skills.is_empty():
+		return _tree_skills[slot_index]
 	return hero.skills[slot_index]
 
 
@@ -147,7 +213,11 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 		passive_stacks_changed.emit(passive_counter, 3)
 
 	var mult: float = damage_scale * (1.35 if empowered else 1.0)
-	var radius_mult: float = 1.25 if empowered else 1.0
+	var tree: SkillTreeState = _get_tree_state()
+	_cast_node = tree.get_equipped(slot_index) if tree != null else null
+	if _cast_node != null:
+		mult *= tree.get_power_multiplier(_cast_node)
+	var radius_mult: float = (1.25 if empowered else 1.0) * _tree_mult(Effect.RADIUS)
 
 	match skill.id:
 		"barok_q":
@@ -180,6 +250,16 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 	return true
 
 
+## Çalışan yeteneğin ağaçtan gelen çarpanı. Ağaç yoksa 1.
+func _tree_mult(effect: Effect) -> float:
+	return _get_tree_state().get_skill_multiplier(_cast_node, effect) if _cast_node != null else 1.0
+
+
+## Çalışan yeteneğin ağaçtan gelen tam sayı eki (sekme, Ayaz yükü, mermi). Ağaç yoksa 0.
+func _tree_bonus(effect: Effect) -> int:
+	return roundi(_get_tree_state().sum_skill(_cast_node, effect)) if _cast_node != null else 0
+
+
 # ==============================================================================
 # BAROK (TANK) YETENEKLERİ
 # ==============================================================================
@@ -194,27 +274,29 @@ func _cast_barok_q(target_point: Vector3, mult: float) -> void:
 	var dir: Vector3 = _flat_direction_to(target_point)
 	_face_player(dir)
 	var origin: Vector3 = _player.global_position
-	VfxHelper.spawn_beam(_player.get_parent(), origin, origin + dir * 5.0, 2.2, Color(1.0, 0.78, 0.25), 0.32)
-	VfxHelper.spawn_ring(_player.get_parent(), origin + dir * 2.4, 3.0, Color(1.0, 0.75, 0.22), 0.35)
+	var size: float = _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_beam(_player.get_parent(), origin, origin + dir * 5.0 * size, 2.2, Color(1.0, 0.78, 0.25), 0.32)
+	VfxHelper.spawn_ring(_player.get_parent(), origin + dir * 2.4 * size, 3.0 * size, Color(1.0, 0.75, 0.22), 0.35)
 
 	var dmg: int = roundi(70.0 * mult)
-	for enemy: Enemy in _get_enemies_in_radius(origin, 5.5):
+	for enemy: Enemy in _get_enemies_in_radius(origin, 5.5 * size):
 		var to_enemy: Vector3 = enemy.global_position - origin
 		to_enemy.y = 0.0
 		if to_enemy.length_squared() < 0.01 or dir.dot(to_enemy.normalized()) >= 0.35:
 			enemy.health.take_damage(dmg, false, false)
 			if enemy.status != null:
-				enemy.status.apply_knockback(dir, 11.0)
-				enemy.status.apply_stun(1.5)
+				enemy.status.apply_knockback(dir, 11.0 * _tree_mult(Effect.KNOCKBACK))
+				enemy.status.apply_stun(1.5 * _tree_mult(Effect.STUN_DURATION))
 
 
 func _cast_barok_w(mult: float) -> void:
-	var shield_amount: int = roundi(240.0 * mult)
-	_player.health.apply_shield(shield_amount, 4.0)
-	VfxHelper.spawn_ring(_player.get_parent(), _player.global_position, 5.5, Color(0.45, 0.88, 1.0), 0.45)
+	var shield_amount: int = roundi(240.0 * mult * _tree_mult(Effect.SHIELD))
+	var radius: float = 5.5 * _tree_mult(Effect.RADIUS)
+	_player.health.apply_shield(shield_amount, 4.0 * _tree_mult(Effect.DURATION))
+	VfxHelper.spawn_ring(_player.get_parent(), _player.global_position, radius, Color(0.45, 0.88, 1.0), 0.45)
 	VfxHelper.spawn_floating_text(_player.get_parent(), _player.global_position + Vector3.UP * 0.4, "KALKAN +%d" % shield_amount, Color(0.45, 0.9, 1.0), true)
 
-	for enemy: Enemy in _get_enemies_in_radius(_player.global_position, 5.5):
+	for enemy: Enemy in _get_enemies_in_radius(_player.global_position, radius):
 		enemy.health.take_damage(roundi(25.0 * mult), false, false)
 		if enemy.status != null:
 			enemy.status.apply_slow(0.35, 2.5)
@@ -222,7 +304,7 @@ func _cast_barok_w(mult: float) -> void:
 
 func _cast_barok_e(target_point: Vector3, mult: float) -> void:
 	var start: Vector3 = _player.global_position
-	var dest: Vector3 = _resolve_dash_destination(target_point, 8.5)
+	var dest: Vector3 = _resolve_dash_destination(target_point, 8.5 * _tree_mult(Effect.RANGE))
 	var dir: Vector3 = _flat_direction_to(dest)
 	_face_player(dir)
 	VfxHelper.spawn_beam(_player.get_parent(), start, dest, 1.2, Color(1.0, 0.58, 0.2), 0.35)
@@ -239,33 +321,35 @@ func _cast_barok_e(target_point: Vector3, mult: float) -> void:
 				enemy.status.apply_slow(0.35, 2.0)
 
 	_teleport_player(dest)
-	VfxHelper.spawn_ring(_player.get_parent(), dest, 3.2, Color(1.0, 0.65, 0.2), 0.4)
-	for enemy: Enemy in _get_enemies_in_radius(dest, 3.2):
+	var blast_radius: float = 3.2 * _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_ring(_player.get_parent(), dest, blast_radius, Color(1.0, 0.65, 0.2), 0.4)
+	for enemy: Enemy in _get_enemies_in_radius(dest, blast_radius):
 		if not hit_set.has(enemy.get_instance_id()):
 			enemy.health.take_damage(roundi(45.0 * mult), false, false)
 		if enemy.status != null:
-			enemy.status.apply_stun(0.7)
+			enemy.status.apply_stun(0.7 * _tree_mult(Effect.STUN_DURATION))
 
 
 func _cast_barok_r(mult: float) -> void:
 	var origin: Vector3 = _player.global_position
-	_player.health.apply_shield(roundi(180.0 * mult), 5.0)
-	VfxHelper.spawn_pillar(_player.get_parent(), origin, 6.5, Color(1.0, 0.82, 0.24), 0.6)
-	VfxHelper.spawn_ring(_player.get_parent(), origin, 6.5, Color(1.0, 0.85, 0.3), 0.65)
+	var radius: float = 6.5 * _tree_mult(Effect.RADIUS)
+	_player.health.apply_shield(roundi(180.0 * mult * _tree_mult(Effect.SHIELD)), 5.0)
+	VfxHelper.spawn_pillar(_player.get_parent(), origin, radius, Color(1.0, 0.82, 0.24), 0.6)
+	VfxHelper.spawn_ring(_player.get_parent(), origin, radius, Color(1.0, 0.85, 0.3), 0.65)
 
 	var dmg: int = roundi(145.0 * mult)
-	for enemy: Enemy in _get_enemies_in_radius(origin, 6.5):
+	for enemy: Enemy in _get_enemies_in_radius(origin, radius):
 		enemy.health.take_damage(dmg, true, true)
 		if enemy.status != null:
-			enemy.status.apply_stun(2.2)
+			enemy.status.apply_stun(2.2 * _tree_mult(Effect.STUN_DURATION))
 
 	# 5 saniyelik can yenileyen altın kale alanı
 	var zone := AoeZone.new()
-	zone.radius = 6.5
-	zone.duration = 5.0
+	zone.radius = radius
+	zone.duration = 5.0 * _tree_mult(Effect.DURATION)
 	zone.tick_interval = 0.5
 	zone.tick_damage = 0
-	zone.heal_per_tick = roundi(22.0 * mult)
+	zone.heal_per_tick = roundi(22.0 * mult * _tree_mult(Effect.HEAL))
 	zone.heal_target = _player
 	zone.color = Color(1.0, 0.82, 0.24)
 	_player.get_parent().add_child(zone)
@@ -281,13 +365,16 @@ func _cast_veyra_q(target_point: Vector3, mult: float) -> void:
 	_face_player(dir)
 	var proj := SpellProjectile.new()
 	proj.speed = 28.0
-	proj.max_range = 15.0
+	proj.max_range = 15.0 * _tree_mult(Effect.RANGE)
 	proj.hit_radius = 1.25
 	proj.damage = roundi(80.0 * mult)
 	proj.ignore_armor = true
 	proj.pierce = true
 	proj.is_skill = true
-	proj.chill_stacks = 2
+	proj.chill_stacks = 2 + _tree_bonus(Effect.CHILL_STACKS)
+	proj.freeze_mult = _tree_mult(Effect.FREEZE_DURATION)
+	proj.frozen_bonus_mult = _tree_mult(Effect.FROZEN_DAMAGE)
+	proj.bounces = _tree_bonus(Effect.BOUNCES)
 	proj.color = Color(0.45, 0.92, 1.0)
 	proj.projectile_scale = 1.35
 	proj.direction = dir
@@ -296,16 +383,18 @@ func _cast_veyra_q(target_point: Vector3, mult: float) -> void:
 
 
 func _cast_veyra_w(target_point: Vector3, mult: float) -> void:
-	var clamped: Vector3 = _clamp_point_in_range(target_point, 13.0)
+	var clamped: Vector3 = _clamp_point_in_range(target_point, 13.0 * _tree_mult(Effect.RANGE))
 	_face_player(_flat_direction_to(clamped))
 	var zone := AoeZone.new()
-	zone.radius = 4.5
-	zone.duration = 3.0
+	zone.radius = 4.5 * _tree_mult(Effect.RADIUS)
+	zone.duration = 3.0 * _tree_mult(Effect.DURATION)
 	zone.tick_interval = 0.5
 	zone.tick_damage = roundi(26.0 * mult)
 	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = true
-	zone.chill_per_tick = 1
+	zone.chill_per_tick = 1 + _tree_bonus(Effect.CHILL_STACKS)
+	zone.freeze_mult = _tree_mult(Effect.FREEZE_DURATION)
+	zone.frozen_bonus_mult = _tree_mult(Effect.FROZEN_DAMAGE)
 	zone.color = Color(0.32, 0.76, 1.0)
 	zone.is_skill = true
 	_player.get_parent().add_child(zone)
@@ -314,19 +403,20 @@ func _cast_veyra_w(target_point: Vector3, mult: float) -> void:
 
 func _cast_veyra_e(target_point: Vector3, mult: float) -> void:
 	var start: Vector3 = _player.global_position
-	var dest: Vector3 = _resolve_dash_destination(target_point, 8.0)
+	var dest: Vector3 = _resolve_dash_destination(target_point, 8.0 * _tree_mult(Effect.RANGE))
 	_face_player(_flat_direction_to(dest))
 
 	# Çıkış noktasında iten ve donduran buz kapanı!
-	VfxHelper.spawn_burst(_player.get_parent(), start, 3.6, Color(0.55, 0.94, 1.0), 0.35)
-	VfxHelper.spawn_ring(_player.get_parent(), start, 3.6, Color(0.62, 0.96, 1.0), 0.45)
+	var radius: float = 3.6 * _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_burst(_player.get_parent(), start, radius, Color(0.55, 0.94, 1.0), 0.35)
+	VfxHelper.spawn_ring(_player.get_parent(), start, radius, Color(0.62, 0.96, 1.0), 0.45)
 	var trap_dmg: int = roundi(55.0 * mult)
-	for enemy: Enemy in _get_enemies_in_radius(start, 3.6):
+	for enemy: Enemy in _get_enemies_in_radius(start, radius):
 		var push_dir: Vector3 = enemy.global_position - start
 		enemy.health.take_damage(trap_dmg, true, false)
 		if enemy.status != null:
-			enemy.status.apply_knockback(push_dir, 9.5)
-			enemy.status.apply_freeze(1.5)
+			enemy.status.apply_knockback(push_dir, 9.5 * _tree_mult(Effect.KNOCKBACK))
+			enemy.status.apply_freeze(1.5 * _tree_mult(Effect.FREEZE_DURATION))
 
 	VfxHelper.spawn_beam(_player.get_parent(), start, dest, 0.65, Color(0.55, 0.95, 1.0), 0.25)
 	_teleport_player(dest)
@@ -336,7 +426,7 @@ func _cast_veyra_e(target_point: Vector3, mult: float) -> void:
 func _cast_veyra_r(target_point: Vector3, mult: float) -> void:
 	var base_dir: Vector3 = _flat_direction_to(target_point)
 	_face_player(base_dir)
-	var count: int = 7
+	var count: int = 7 + _tree_bonus(Effect.PROJECTILES)
 	var spread_deg: float = 52.0
 	for i: int in count:
 		var t: float = float(i) / float(count - 1) - 0.5
@@ -344,14 +434,15 @@ func _cast_veyra_r(target_point: Vector3, mult: float) -> void:
 		var dir: Vector3 = base_dir.rotated(Vector3.UP, angle_rad).normalized()
 		var proj := SpellProjectile.new()
 		proj.speed = 26.0
-		proj.max_range = 15.0
+		proj.max_range = 15.0 * _tree_mult(Effect.RANGE)
 		proj.hit_radius = 1.0
 		proj.damage = roundi(90.0 * mult)
 		proj.ignore_armor = true
 		proj.pierce = true
 		proj.is_skill = true
-		proj.chill_stacks = 2
-		proj.frozen_bonus_mult = 1.5
+		proj.chill_stacks = 2 + _tree_bonus(Effect.CHILL_STACKS)
+		proj.freeze_mult = _tree_mult(Effect.FREEZE_DURATION)
+		proj.frozen_bonus_mult = 1.5 * _tree_mult(Effect.FROZEN_DAMAGE)
 		proj.color = Color(0.55, 0.65, 1.0)
 		proj.projectile_scale = 1.2
 		proj.direction = dir
@@ -368,13 +459,13 @@ func _cast_solarion_q(target_point: Vector3, mult: float, radius_mult: float) ->
 	_face_player(dir)
 	var proj := SpellProjectile.new()
 	proj.speed = 24.0
-	proj.max_range = 15.5
+	proj.max_range = 15.5 * _tree_mult(Effect.RANGE)
 	proj.hit_radius = 1.0
 	proj.explode_radius = 2.8 * radius_mult
 	proj.damage = roundi(85.0 * mult)
 	proj.ignore_armor = true
 	proj.is_skill = true
-	proj.burn_dps = 14.0
+	proj.burn_dps = 14.0 * _tree_mult(Effect.BURN_DAMAGE)
 	proj.burn_duration = 4.0
 	proj.color = Color(1.0, 0.45, 0.12)
 	proj.projectile_scale = 1.4
@@ -384,7 +475,7 @@ func _cast_solarion_q(target_point: Vector3, mult: float, radius_mult: float) ->
 
 
 func _cast_solarion_w(target_point: Vector3, mult: float, radius_mult: float) -> void:
-	var clamped: Vector3 = _clamp_point_in_range(target_point, 14.0)
+	var clamped: Vector3 = _clamp_point_in_range(target_point, 14.0 * _tree_mult(Effect.RANGE))
 	_face_player(_flat_direction_to(clamped))
 	var zone := AoeZone.new()
 	zone.radius = 4.2 * radius_mult
@@ -392,9 +483,9 @@ func _cast_solarion_w(target_point: Vector3, mult: float, radius_mult: float) ->
 	zone.burst_damage = roundi(120.0 * mult)
 	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = true
-	zone.burn_dps = 14.0
+	zone.burn_dps = 14.0 * _tree_mult(Effect.BURN_DAMAGE)
 	zone.burn_duration = 4.0
-	zone.stun_on_burst = 0.9
+	zone.stun_on_burst = 0.9 * _tree_mult(Effect.STUN_DURATION)
 	zone.color = Color(1.0, 0.72, 0.18)
 	zone.spawn_pillar_on_burst = true
 	_player.get_parent().add_child(zone)
@@ -403,7 +494,7 @@ func _cast_solarion_w(target_point: Vector3, mult: float, radius_mult: float) ->
 
 func _cast_solarion_e(target_point: Vector3, mult: float, radius_mult: float) -> void:
 	var start: Vector3 = _player.global_position
-	var dest: Vector3 = _resolve_dash_destination(target_point, 9.5)
+	var dest: Vector3 = _resolve_dash_destination(target_point, 9.5 * _tree_mult(Effect.RANGE))
 	_face_player(_flat_direction_to(dest))
 	var blast_radius: float = 3.0 * radius_mult
 	var dmg: int = roundi(60.0 * mult)
@@ -414,27 +505,27 @@ func _cast_solarion_e(target_point: Vector3, mult: float, radius_mult: float) ->
 		for enemy: Enemy in _get_enemies_in_radius(blast_pos, blast_radius):
 			enemy.health.take_damage(dmg, true, false)
 			if enemy.status != null:
-				enemy.status.apply_burn(14.0, 4.0)
+				enemy.status.apply_burn(14.0 * _tree_mult(Effect.BURN_DAMAGE), 4.0)
 
 	VfxHelper.spawn_beam(_player.get_parent(), start, dest, 0.7, Color(1.0, 0.55, 0.18), 0.28)
 	_teleport_player(dest)
 
 
 func _cast_solarion_r(target_point: Vector3, mult: float, radius_mult: float) -> void:
-	var clamped: Vector3 = _clamp_point_in_range(target_point, 13.0)
+	var clamped: Vector3 = _clamp_point_in_range(target_point, 13.0 * _tree_mult(Effect.RANGE))
 	_face_player(_flat_direction_to(clamped))
 	var zone := AoeZone.new()
 	zone.radius = 6.0 * radius_mult
-	zone.duration = 4.0
+	zone.duration = 4.0 * _tree_mult(Effect.DURATION)
 	zone.tick_interval = 0.5
 	zone.tick_damage = roundi(48.0 * mult)
 	zone.burst_damage = roundi(140.0 * mult)
 	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = true
-	zone.burn_dps = 18.0
+	zone.burn_dps = 18.0 * _tree_mult(Effect.BURN_DAMAGE)
 	zone.burn_duration = 4.0
-	zone.stun_on_burst = 1.1
-	zone.pull_strength = 4.2
+	zone.stun_on_burst = 1.1 * _tree_mult(Effect.STUN_DURATION)
+	zone.pull_strength = 4.2 * _tree_mult(Effect.PULL)
 	zone.spawn_sun_orb = true
 	zone.spawn_pillar_on_burst = true
 	zone.color = Color(1.0, 0.32, 0.08)

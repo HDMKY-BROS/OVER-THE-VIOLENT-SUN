@@ -24,6 +24,7 @@ static func create_barok() -> ArpgHeroData:
 	h.id = "barok"
 	h.stat_class = load("res://scripts/stats/data/classes/defender.tres") as ClassData
 	h.default_background = load("res://scripts/stats/data/backgrounds/kervan_muhafizi.tres") as BackgroundData
+	h.skill_tree = load("res://scripts/skill_tree/data/barok_tree.tres") as SkillTreeData
 	h.display_name = "Barok"
 	h.title = "Demir Siper"
 	h.hero_class = ArpgHeroData.HeroClass.TANK
@@ -79,6 +80,7 @@ static func create_veyra() -> ArpgHeroData:
 	h.id = "veyra"
 	h.stat_class = load("res://scripts/stats/data/classes/ranger.tres") as ClassData
 	h.default_background = load("res://scripts/stats/data/backgrounds/kiralik_kilic.tres") as BackgroundData
+	h.skill_tree = load("res://scripts/skill_tree/data/veyra_tree.tres") as SkillTreeData
 	h.display_name = "Veyra"
 	h.title = "Kara Ayaz"
 	h.hero_class = ArpgHeroData.HeroClass.WARRIOR
@@ -134,6 +136,7 @@ static func create_solarion() -> ArpgHeroData:
 	h.id = "solarion"
 	h.stat_class = load("res://scripts/stats/data/classes/sorcerer.tres") as ClassData
 	h.default_background = load("res://scripts/stats/data/backgrounds/kacak_cirak.tres") as BackgroundData
+	h.skill_tree = load("res://scripts/skill_tree/data/solarion_tree.tres") as SkillTreeData
 	h.display_name = "Solarion"
 	h.title = "Kızıl Güneş"
 	h.hero_class = ArpgHeroData.HeroClass.MAGE
