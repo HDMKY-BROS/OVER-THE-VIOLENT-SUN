@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"inatci"
+display_name = "İnatçı"
+description = "Yerdeyken bile yavaşça dövüşebilirsin."
+chain = "Dayanma"
+sort_order = 120
+required_feats = Array[StringName]([&"dayaniklilik"])
+pending_text = "Yere düşme sistemini bekliyor (#85)"

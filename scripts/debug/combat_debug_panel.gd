@@ -274,8 +274,9 @@ func _build_level_tab(box: VBoxContainer) -> void:
 	for target: int in LEVEL_TARGETS:
 		_add_button(level_row, str(target), _set_level.bind(target), true).tooltip_text = "Doğrudan seviye %d yapar." % target
 	var points_row := _add_row(box)
-	_add_button(points_row, "Puanları sıfırla", _reset_points, true).tooltip_text = "Stat, seviye ve beceri puanlarını geri verir."
-	_add_button(points_row, "Karakter ekranı (C)", _toggle_character_sheet, true)
+	_add_button(points_row, "Puanları sıfırla", _reset_points, true).tooltip_text = "Stat, seviye ve beceri puanlarını, feat'leri geri verir."
+	_add_button(points_row, "Karakter (C)", _toggle_character_sheet, true)
+	_add_button(points_row, "Feat'ler (V)", _toggle_feat_picker, true)
 
 	_add_header(box, "Hazır yapı")
 	_build_option = OptionButton.new()
@@ -490,7 +491,7 @@ func _reset_points() -> void:
 		return
 	player.stat_block.reset_points()
 	player.refresh_stats()
-	_show_status("Bütün puanlar geri verildi.")
+	_show_status("Bütün puanlar ve feat'ler geri verildi.")
 
 
 func _save_build() -> void:
@@ -514,7 +515,9 @@ func _load_build() -> void:
 	if build.has("error"):
 		_show_status(build["error"])
 	elif player.apply_build(build["hero"], build["block"]):
-		_show_status("Yüklendi: %s" % BuildStorage.describe(slot))
+		var dropped: PackedStringArray = (build["block"] as StatBlock).dropped_feats
+		_show_status("Yüklendi: %s%s" % [BuildStorage.describe(slot),
+			"\nAtlanan feat: %s" % ", ".join(dropped) if not dropped.is_empty() else ""])
 	else:
 		_show_status("Kahraman ölüyken yapı yüklenmez.")
 
@@ -526,6 +529,15 @@ func _toggle_character_sheet() -> void:
 		_show_status("Bu haritada karakter ekranı yok.")
 		return
 	sheet.toggle()
+
+
+## Yerelde çalışır: feat ekranını açar/kapar (haritada yoksa söyler).
+func _toggle_feat_picker() -> void:
+	var picker := get_tree().get_first_node_in_group(FeatPicker.GROUP) as FeatPicker
+	if picker == null:
+		_show_status("Bu haritada feat ekranı yok.")
+		return
+	picker.toggle()
 
 
 ## Sunucuda çalışır: kahramanı işaretçinin yerine taşır.

@@ -17,8 +17,11 @@ const FOLDER: String = "res://scripts/stats/data/races/"
 @export_range(-10, 10) var wis_bonus: int = 0
 @export_range(-10, 10) var cha_bonus: int = 0
 
-@export_group("Şimdilik sadece veri")
+@export_group("Feat")
+## Seviye 1'de gelen ek genel feat hakkı.
 @export_range(0, 5) var bonus_feats: int = 0
+
+@export_group("Şimdilik sadece veri")
 @export_range(0, 5) var bonus_skill_points: int = 0
 @export var night_vision: bool = false
 

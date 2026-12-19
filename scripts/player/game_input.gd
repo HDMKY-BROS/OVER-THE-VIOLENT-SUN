@@ -17,6 +17,7 @@ const DEFAULTS: Dictionary = {
 	&"hero_attack_move": [KEY_A],
 	&"camera_focus_hero": [KEY_SPACE, KEY_F1],
 	&"character_sheet": [KEY_C],
+	&"feat_picker": [KEY_V],
 }
 
 

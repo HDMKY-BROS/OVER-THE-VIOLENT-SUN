@@ -102,6 +102,8 @@ var controls_locked: bool = false
 ## enable_stats() ile açılır. Şimdilik sadece combat_test_01 açıyor.
 var stat_block: StatBlock
 var _stats_enabled: bool = false
+## Feat'lerin savaş etkileri (issue #83). Stat sistemi kapalıyken null.
+var _feat_effects: FeatEffects
 ## F2 panelinin XP çarpanı (issue #82). Normal oyunda hep 1.
 var debug_xp_multiplier: float = 1.0
 ## Kahraman değişip geri gelince seçilen puanlar kaybolmasın: kahraman id -> StatBlock.
@@ -336,7 +338,11 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 		stat_dmg_mult = StatRules.attack_damage_multiplier(arpg_hero_data.is_ranged, stat_block.get_mod(StatRules.Stat.STR), dex_mod)
 		stat_speed_mult = StatRules.attack_speed_multiplier(dex_mod)
 		stat_mana_mult = StatRules.mana_regen_multiplier(stat_block.get_mod(StatRules.Stat.WIS))
-		stat_hp = StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(stat_block.class_data.hit_die, level)
+		# Feat'lerin sürekli bonusları (issue #83).
+		stat_dmg_mult *= 1.0 + stat_block.sum_feats(&"attack_damage")
+		stat_speed_mult *= 1.0 + stat_block.sum_feats(&"attack_speed")
+		_feat_effects = FeatEffects.get_or_create(self)
+		stat_hp = int(stat_block.sum_feats(&"health")) + StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(stat_block.class_data.hit_die, level)
 		CombatStats.get_or_create(self).apply_block(stat_block, arpg_hero_data.is_ranged)
 
 	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult
@@ -1151,6 +1157,16 @@ func _physics_process(delta: float) -> void:
 	velocity = direction * move_speed
 	move_and_slide()
 	_turn_towards(direction, delta)
+	_attack_while_moving()
+
+
+## Sunucuda çalışır: Vur-Kaç feat'i varsa yürürken menzildeki en yakın düşmana vurur (issue #83).
+func _attack_while_moving() -> void:
+	if _feat_effects == null or not _feat_effects.can_attack_while_moving():
+		return
+	var enemy: Enemy = _find_nearest_enemy(_attack.attack_range)
+	if enemy != null:
+		_perform_auto_attack(enemy)
 
 
 ## Sunucuda çalışır: kahraman menzilliyse ok/ateş topu fırlatır, yakınsa MeleeAttack kullanır.
@@ -1161,33 +1177,52 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 		_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
 		if _hero_rig != null:
 			_hero_rig.trigger_attack_anim()
-		var proj := SpellProjectile.new()
-		proj.speed = 26.0
-		proj.max_range = _attack.attack_range + 4.0
-		proj.hit_radius = 0.75
-		var crit_chance: float = 0.10 + float(int(talents.get("might", 0))) * 0.04
-		var is_crit: bool = randf() < crit_chance
-		proj.damage = roundi(float(_attack.damage) * 1.65) if is_crit else _attack.damage
-		if is_crit:
-			TopDownCamera.shake_active(0.16)
-		proj.attack_bonus = CombatStats.get_bonus_against(self, target_enemy)
-		proj.target_group = "enemies"
-		proj.homing_target = target_enemy
-		proj.color = arpg_hero_data.projectile_color
-		proj.projectile_scale = 0.75
-		if arpg_hero_data.id == "veyra":
-			proj.chill_stacks = 1
-		var dir: Vector3 = target_enemy.global_position - global_position
-		dir.y = 0.0
-		proj.direction = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
-		get_parent().add_child(proj)
-		proj.global_position = global_position + Vector3.UP * 1.05
+		_fire_auto_attack_projectile(target_enemy)
+		if _feat_effects != null:
+			# Çoklu Ok: ek oklar yana açılarak çıkar ki ayrı ayrı görünsün (issue #83).
+			var side: float = 1.0
+			for extra_target: Enemy in _feat_effects.get_extra_shot_targets(target_enemy):
+				_fire_auto_attack_projectile(extra_target, _feat_effects.get_extra_shot_multiplier(), side * 0.6)
+				side = -side if side > 0.0 else 1.0 - side
 	else:
 		if _attack.try_attack(target_enemy.health):
+			var was_killed: bool = target_enemy.health.is_dead()
 			if _hero_rig != null:
 				_hero_rig.trigger_attack_anim()
 			if _attack.last_attack_hit:
 				abilities.on_auto_attack_hit(target_enemy)
+			if was_killed and _feat_effects != null:
+				_feat_effects.on_melee_kill(target_enemy)
+
+
+## Sunucuda çalışır: normal saldırının tek mermisi. damage_mult ve side_offset Çoklu Ok içindir.
+func _fire_auto_attack_projectile(target_enemy: Enemy, damage_mult: float = 1.0, side_offset: float = 0.0) -> void:
+	var proj := SpellProjectile.new()
+	proj.speed = 26.0
+	proj.max_range = _attack.attack_range + 4.0
+	proj.hit_radius = 0.75
+	var crit_chance: float = 0.10 + float(int(talents.get("might", 0))) * 0.04
+	var is_crit: bool = randf() < crit_chance
+	if is_crit:
+		damage_mult *= 1.65
+		TopDownCamera.shake_active(0.16)
+	proj.attack_bonus = CombatStats.get_bonus_against(self, target_enemy)
+	if _feat_effects != null:
+		damage_mult *= _feat_effects.get_shot_damage_multiplier(target_enemy)
+		if proj.attack_bonus != CombatStats.NO_ROLL:
+			proj.attack_bonus += _feat_effects.get_shot_attack_bonus(target_enemy)
+	proj.damage = roundi(float(_attack.damage) * damage_mult)
+	proj.target_group = "enemies"
+	proj.homing_target = target_enemy
+	proj.color = arpg_hero_data.projectile_color
+	proj.projectile_scale = 0.75
+	if arpg_hero_data.id == "veyra":
+		proj.chill_stacks = 1
+	var dir: Vector3 = target_enemy.global_position - global_position
+	dir.y = 0.0
+	proj.direction = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
+	get_parent().add_child(proj)
+	proj.global_position = global_position + Vector3.UP * 1.05 + proj.direction.cross(Vector3.UP) * side_offset
 
 
 func _on_level_up() -> void:

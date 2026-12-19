@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"coklu_ok"
+display_name = "Çoklu Ok"
+description = "Aynı anda 2 ok atarsın (BAB 11'de 3, 16'da 4). Ek oklar yarım hasar verir ve menzildeki başka düşmanlara gider, yoksa aynı hedefe."
+chain = "Atış zincirleri"
+sort_order = 90
+is_combat_feat = true
+required_hero_type = 2
+required_stat = 1
+required_stat_value = 17
+required_bab = 6
+required_feats = Array[StringName]([&"seri_atis"])
+behavior = 6
+behavior_value = 0.5
+behavior_count = 4

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"atesli_hitabet"
+display_name = "Ateşli Hitabet"
+description = "Aura yarıçapın +%50, kaldırdığın müttefik kısa süre hızlanır."
+chain = "Horde"
+sort_order = 190
+required_stat = 5
+required_stat_value = 13
+pending_text = "Aura ve yere düşme sistemini bekliyor (#85)"

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"kacinma"
+display_name = "Kaçınma"
+description = "Savunman artar: AC +1."
+chain = "Hareket zinciri"
+sort_order = 40
+is_combat_feat = true
+required_stat = 1
+required_stat_value = 13
+armor_class = 1
