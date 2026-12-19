@@ -6,6 +6,6 @@
 script = ExtResource("1")
 id = &"insan"
 display_name = "İnsan"
-trait_text = "Stat bonusu yok. +1 feat hakkı ve +1 beceri puanı (henüz etkisiz)."
+trait_text = "Stat bonusu yok. +1 feat hakkı. +1 beceri puanı (henüz etkisiz)."
 bonus_feats = 1
 bonus_skill_points = 1

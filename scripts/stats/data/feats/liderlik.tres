@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"liderlik"
+display_name = "Liderlik"
+description = "Yanına bir yoldaş alırsın."
+chain = "Diğer"
+sort_order = 150
+required_level = 6
+pending_text = "Yoldaş sistemini bekliyor"

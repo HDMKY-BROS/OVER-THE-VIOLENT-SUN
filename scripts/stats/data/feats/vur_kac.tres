@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"vur_kac"
+display_name = "Vur-Kaç"
+description = "Yürürken durmadan vurursun: menziline giren en yakın düşmana normal saldırı yaparsın."
+chain = "Hareket zinciri"
+sort_order = 60
+is_combat_feat = true
+required_hero_type = 1
+required_stat = 1
+required_stat_value = 13
+required_bab = 4
+required_feats = Array[StringName]([&"hareketlilik"])
+behavior = 4

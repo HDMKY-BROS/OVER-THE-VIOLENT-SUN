@@ -55,7 +55,13 @@ func bind(player: Player) -> void:
 
 func toggle() -> void:
 	_panel.visible = not _panel.visible
+	if _panel.visible:
+		get_tree().call_group(FeatPicker.GROUP, &"close")
 	_refresh()
+
+
+func close() -> void:
+	_panel.hide()
 
 
 ## Yerelde çalışır: C açar/kapar, Esc kapatır.
@@ -86,7 +92,7 @@ func _on_stat_pressed(step: int, stat: StatRules.Stat) -> void:
 func _on_skill_pressed(step: int, skill: SkillDefs.Skill) -> void:
 	var block: StatBlock = _get_block()
 	if block != null and block.change_skill(skill, step):
-		_refresh()
+		_player.refresh_stats()
 
 
 func _on_recommended_pressed() -> void:
@@ -113,8 +119,8 @@ func _on_race_selected(index: int) -> void:
 func _on_background_selected(index: int) -> void:
 	var block: StatBlock = _get_block()
 	if block != null:
-		block.background = _backgrounds[index] as BackgroundData
-		_refresh()
+		block.set_background(_backgrounds[index] as BackgroundData)
+		_player.refresh_stats()
 
 
 # --- Gösterim ---
@@ -137,8 +143,8 @@ func _refresh() -> void:
 	var left: int = block.get_points_left()
 	_points_label.text = "Kalan puan: %d / %d   Seviye puanı: %d / %d" % [
 		left, StatRules.get_rules().point_budget, block.get_level_points_left(), block.get_level_points_total()]
-	_rights_label.text = "Feat hakkı: %d   Ağaç puanı: %d   (henüz harcanamaz)" % [
-		block.get_feats_total(), block.get_tree_points_total()]
+	_rights_label.text = "Kalan feat hakkı: %d / %d   Ağaç puanı: %d (henüz harcanamaz)" % [
+		block.get_feats_left(), block.get_feats_total(), block.get_tree_points_total()]
 	for i: int in StatRules.STAT_COUNT:
 		var stat := i as StatRules.Stat
 		var main_mark: String = "  (ana stat)" if stat == block.class_data.main_stat else ""
@@ -163,13 +169,15 @@ func _refresh_combat(block: StatBlock) -> void:
 		"Can: %d   (can zarı d%d)" % [_player.health.max_health, block.class_data.hit_die],
 		"Normal saldırı hasarı: %d" % _player._attack.damage,
 		"Saldırı hızı: %.2f / sn" % _player._attack.attack_speed,
-		"Saldırı bonusu: %s   (BAB %s, %s %s)" % [
+		"Saldırı bonusu: %s   (BAB %s, %s %s%s)" % [
 			_signed(block.get_attack_bonus(is_ranged)), _signed(block.get_bab()),
 			"DEX" if is_ranged else "STR",
-			_signed(block.get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR))],
-		"AC: %d   (%d, zırh %s, DEX %s)" % [
+			_signed(block.get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR)),
+			_feat_part(int(block.sum_feats(&"attack_bonus")))],
+		"AC: %d   (%d, zırh %s, DEX %s%s)" % [
 			block.get_armor_class(), StatRules.get_rules().base_armor_class,
-			_signed(block.class_data.ac_armor), _signed(block.get_mod(StatRules.Stat.DEX))],
+			_signed(block.class_data.ac_armor), _signed(block.get_mod(StatRules.Stat.DEX)),
+			_feat_part(int(block.sum_feats(&"armor_class")))],
 		"Kurtarma:  Fort %s   Ref %s   Will %s" % [
 			_signed(block.get_fort()), _signed(block.get_ref()), _signed(block.get_will())],
 		"Büyülerinin zorluğu: %d" % block.get_save_dc(),
@@ -192,15 +200,21 @@ func _refresh_skills(block: StatBlock) -> void:
 		var skill := i as SkillDefs.Skill
 		var is_class: bool = block.is_class_skill(skill)
 		_skill_names[i].add_theme_color_override(&"font_color", Color.WHITE if is_class else COLOR_MUTED)
-		_skill_values[i].text = "%s   (değer %s, %s %s)" % [
+		_skill_values[i].text = "%s   (değer %s, %s %s%s)" % [
 			_signed(block.get_skill_total(skill)), str(block.get_skill_ranks(skill)),
-			StatRules.STAT_NAMES[SkillDefs.KEY_STATS[i]], _signed(block.get_mod(SkillDefs.KEY_STATS[i]))]
+			StatRules.STAT_NAMES[SkillDefs.KEY_STATS[i]], _signed(block.get_mod(SkillDefs.KEY_STATS[i])),
+			_feat_part(block.get_skill_feat_bonus(skill))]
 		_skill_minus[i].disabled = not block.can_change_skill(skill, -1)
 		_skill_plus[i].disabled = not block.can_change_skill(skill, 1)
 
 
 func _signed(value: int) -> String:
 	return "%+d" % value
+
+
+## Feat'lerden gelen pay. Yoksa boş.
+func _feat_part(value: int) -> String:
+	return ", feat %s" % _signed(value) if value != 0 else ""
 
 
 func _percent(multiplier: float) -> String:
@@ -232,6 +246,7 @@ func _build_ui() -> void:
 	root.add_child(top)
 	_title = _add_label(top, "", COLOR_ACCENT)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_add_button(top, "Feat'ler (V)", func() -> void: get_tree().call_group(FeatPicker.GROUP, &"open"))
 	_add_button(top, "Kapat (C)", toggle)
 
 	var columns := HBoxContainer.new()

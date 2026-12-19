@@ -18,6 +18,8 @@ const NO_ROLL: int = -1000
 var is_hero: bool = false
 var attack_bonus: int = 0
 var armor_class: int = 10
+## Duruma bağlı ek AC (FeatEffects: yürürken, kalabalıkta).
+var situational_ac: int = 0
 var fort: int = 0
 var ref: int = 0
 var will: int = 0
@@ -75,7 +77,7 @@ static func roll_hit(bonus: int, target: Node3D) -> bool:
 	var stats: CombatStats = find(target)
 	if bonus == NO_ROLL or stats == null or not target.multiplayer.is_server():
 		return true
-	if randf() < StatRules.hit_chance(bonus, stats.armor_class):
+	if randf() < StatRules.hit_chance(bonus, stats.armor_class + stats.situational_ac):
 		return true
 	VfxHelper.spawn_floating_text(target.get_parent(), target.global_position, "Iska", Color(0.78, 0.8, 0.86))
 	return false

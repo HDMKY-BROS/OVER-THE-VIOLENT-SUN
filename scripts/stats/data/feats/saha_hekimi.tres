@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"saha_hekimi"
+display_name = "Saha Hekimi"
+description = "Müttefiki %40 daha hızlı kaldırırsın, kaldırdığın +%20 canla kalkar."
+chain = "Horde"
+sort_order = 160
+required_skill = 3
+required_skill_ranks = 4
+pending_text = "Yere düşme sistemini bekliyor (#85)"

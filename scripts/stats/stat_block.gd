@@ -18,6 +18,12 @@ var bought: PackedInt32Array = PackedInt32Array()
 var level_points: PackedInt32Array = PackedInt32Array()
 ## Becerilere harcanan puanlar, SkillDefs.Skill sırasıyla.
 var skill_points: PackedInt32Array = PackedInt32Array()
+## Alınan feat'lerin id'leri, alınma sırasıyla (issue #83). Tekrar alınabilen birden çok kez bulunur.
+var feats: Array[StringName] = []
+## Şartı bozulduğu için geri verilen feat'lerin adları. Sadece uzar, ekran yenilerini gösterir.
+var dropped_feats: PackedStringArray = PackedStringArray()
+## Kahraman menzilli mi? Bazı feat'lerin şartı.
+var is_ranged: bool = false
 
 
 ## Kahramanın önerilen dağılımıyla başlar. Kahramanın stat sınıfı yoksa null döner.
@@ -26,6 +32,7 @@ static func create_for(hero: ArpgHeroData) -> StatBlock:
 		return null
 	var block := StatBlock.new()
 	block.class_data = hero.stat_class
+	block.is_ranged = hero.is_ranged
 	block.race = load(DEFAULT_RACE_PATH) as RaceData
 	block.background = hero.default_background
 	block.level_points.resize(StatRules.STAT_COUNT)
@@ -38,22 +45,23 @@ static func create_for(hero: ArpgHeroData) -> StatBlock:
 
 func use_recommended() -> void:
 	bought = class_data.recommended_stats.duplicate()
-	_drop_invalid_skill_points()
+	_drop_invalid_choices()
 
 
-## Bütün puanları geri verir: puan alımı, seviye stat puanları ve beceriler. Seviye değişmez.
+## Bütün seçimleri geri verir: puan alımı, seviye stat puanları, beceriler ve feat'ler. Seviye değişmez.
 func reset_points() -> void:
 	bought.fill(StatRules.get_rules().start_stat)
 	level_points.fill(0)
 	skill_points.fill(0)
+	feats.clear()
 
 
-## Seviye düşerse (F2 paneli) fazla kalan seviye ve beceri puanları geri alınır.
+## Seviye düşerse (F2 paneli) fazla kalan seviye puanları, beceri puanları ve feat'ler geri alınır.
 func set_level(new_level: int) -> void:
 	level = new_level
 	if get_level_points_left() < 0:
 		level_points.fill(0)
-	_drop_invalid_skill_points()
+	_drop_invalid_choices()
 
 
 func get_points_left() -> int:
@@ -98,13 +106,18 @@ func change_stat(stat: StatRules.Stat, step: int) -> bool:
 		level_points[stat] += step
 	else:
 		bought[stat] += step
-	_drop_invalid_skill_points()
+	_drop_invalid_choices()
 	return true
 
 
 func set_race(new_race: RaceData) -> void:
 	race = new_race
-	_drop_invalid_skill_points()
+	_drop_invalid_choices()
+
+
+func set_background(new_background: BackgroundData) -> void:
+	background = new_background
+	_drop_invalid_choices()
 
 
 func get_stat(stat: StatRules.Stat) -> int:
@@ -122,11 +135,11 @@ func get_bab() -> int:
 
 
 func get_attack_bonus(is_ranged: bool) -> int:
-	return get_bab() + get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR)
+	return get_bab() + get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR) + int(sum_feats(&"attack_bonus"))
 
 
 func get_armor_class() -> int:
-	return StatRules.armor_class(class_data.ac_armor, get_mod(StatRules.Stat.DEX))
+	return StatRules.armor_class(class_data.ac_armor, get_mod(StatRules.Stat.DEX)) + int(sum_feats(&"armor_class"))
 
 
 func get_fort() -> int:
@@ -145,10 +158,110 @@ func get_save_dc() -> int:
 	return StatRules.save_dc(level, get_mod(class_data.main_stat))
 
 
-# --- Feat ve ağaç hakları (şimdilik sadece sayaç, #83 ve #84 harcayacak) ---
+# --- Feat'ler (issue #83) ---
+
+## Her feat'e harcanabilen haklar.
+func get_general_feats_total() -> int:
+	return StatRules.general_feats(level, race.bonus_feats if race != null else 0)
+
+
+## Sınıfın ek hakları, sadece savaş feat'lerine harcanır.
+func get_class_feats_total() -> int:
+	return StatRules.class_feats(level, class_data.has_class_feats)
+
 
 func get_feats_total() -> int:
-	return StatRules.total_feats(level, class_data.has_class_feats, race.bonus_feats if race != null else 0)
+	return get_general_feats_total() + get_class_feats_total()
+
+
+func get_feats_left() -> int:
+	return get_feats_total() - feats.size()
+
+
+## Boş genel hak. Savaş feat'leri önce ek hakları doldurur, taşanı genel haktan düşer.
+func get_general_feats_left() -> int:
+	var combat: int = _count_combat_feats()
+	return get_general_feats_total() - (feats.size() - combat) - maxi(combat - get_class_feats_total(), 0)
+
+
+func _count_combat_feats() -> int:
+	var count: int = 0
+	for feat_id: StringName in feats:
+		if FeatData.find(feat_id).is_combat_feat:
+			count += 1
+	return count
+
+
+func has_feat(feat_id: StringName) -> bool:
+	return feats.has(feat_id)
+
+
+## Feat'in neden alınamadığı (şartlar ve boş hak). Boş: alınabilir.
+func get_feat_blockers(feat: FeatData) -> PackedStringArray:
+	if has_feat(feat.id) and not feat.is_repeatable:
+		return ["Alındı"]
+	var blockers: PackedStringArray = feat.get_missing(self)
+	if get_feats_left() <= 0:
+		blockers.append("Feat hakkın yok")
+	elif not feat.is_combat_feat and get_general_feats_left() <= 0:
+		blockers.append("Kalan hak sadece savaş feat'leri için")
+	return blockers
+
+
+func take_feat(feat: FeatData) -> bool:
+	if feat == null or not get_feat_blockers(feat).is_empty():
+		return false
+	feats.append(feat.id)
+	return true
+
+
+## Alınan feat'lerin bir alanının toplamı, ör. &"health".
+func sum_feats(property: StringName) -> float:
+	var total: float = 0.0
+	for feat_id: StringName in feats:
+		total += float(FeatData.find(feat_id).get(property))
+	return total
+
+
+## Özel etkisi bu olan, alınmış feat. Yoksa null.
+func get_feat_with(behavior: FeatData.Behavior) -> FeatData:
+	for feat_id: StringName in feats:
+		var feat: FeatData = FeatData.find(feat_id)
+		if feat.behavior == behavior:
+			return feat
+	return null
+
+
+## Şartı bozulan feat'leri geri verir. Biri düşünce ona bağlı olanlar da düşer.
+## Hak azaldıysa en son alınandan başlar.
+func drop_invalid_feats() -> void:
+	var index: int = _find_invalid_feat()
+	while index >= 0:
+		var feat: FeatData = FeatData.find(feats[index])
+		dropped_feats.append(feat.display_name if feat != null else String(feats[index]))
+		feats.remove_at(index)
+		index = _find_invalid_feat()
+
+
+## Geri verilmesi gereken bir feat'in sırası. Hepsi geçerliyse -1.
+func _find_invalid_feat() -> int:
+	for i: int in feats.size():
+		var feat: FeatData = FeatData.find(feats[i])
+		if feat == null or not feat.get_missing(self).is_empty():
+			return i
+		if not feat.is_repeatable and feats.find(feat.id) < i:
+			return i
+	if get_general_feats_left() >= 0:
+		return -1
+	# Savaş feat'i ek haktan düşüyorsa onu geri vermek genel hakkı açmaz.
+	var combat_uses_general: bool = _count_combat_feats() > get_class_feats_total()
+	for i: int in range(feats.size() - 1, -1, -1):
+		if combat_uses_general or not FeatData.find(feats[i]).is_combat_feat:
+			return i
+	return -1
+
+
+# --- Ağaç hakları (şimdilik sadece sayaç, #84 harcayacak) ---
 
 
 func get_tree_points_total() -> int:
@@ -181,6 +294,7 @@ func change_skill(skill: SkillDefs.Skill, step: int) -> bool:
 	if not can_change_skill(skill, step):
 		return false
 	skill_points[skill] += step
+	drop_invalid_feats()
 	return true
 
 
@@ -189,7 +303,16 @@ func get_skill_ranks(skill: SkillDefs.Skill) -> float:
 
 
 func get_skill_total(skill: SkillDefs.Skill) -> int:
-	return StatRules.skill_total(get_skill_ranks(skill), get_mod(SkillDefs.KEY_STATS[skill]))
+	return StatRules.skill_total(get_skill_ranks(skill), get_mod(SkillDefs.KEY_STATS[skill])) + get_skill_feat_bonus(skill)
+
+
+func get_skill_feat_bonus(skill: SkillDefs.Skill) -> int:
+	var total: int = 0
+	for feat_id: StringName in feats:
+		var feat: FeatData = FeatData.find(feat_id)
+		if feat.bonus_skill == skill:
+			total += feat.bonus_skill_amount
+	return total
 
 
 func has_valid_skill_points() -> bool:
@@ -197,6 +320,12 @@ func has_valid_skill_points() -> bool:
 		if points < 0 or points > StatRules.max_skill_points(level):
 			return false
 	return get_skill_points_left() >= 0
+
+
+## Stat, ırk, geçmiş ya da seviye değişince artık kurala uymayan seçimleri geri verir.
+func _drop_invalid_choices() -> void:
+	_drop_invalid_skill_points()
+	drop_invalid_feats()
 
 
 ## INT ya da seviye düşünce beceri puanı da azalır. Harcanan fazla kalırsa beceriler sıfırlanır.

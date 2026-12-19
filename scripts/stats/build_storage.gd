@@ -1,6 +1,6 @@
 class_name BuildStorage
 extends RefCounted
-## Hazır yapılar (issue #82): kahraman, seviye, ırk, geçmiş ve puanları JSON dosyasına
+## Hazır yapılar (issue #82): kahraman, seviye, ırk, geçmiş, puanları ve feat'leri JSON dosyasına
 ## kaydeder ve geri yükler. Dosyalar user://builds/ altındadır, başka birine gönderilebilir.
 ##
 ## Ağ notu: dosya okuma/yazma yereldir. Yüklenen yapı oyunun doğrusunu değiştirdiği için
@@ -30,6 +30,7 @@ static func save_build(slot: int, hero_id: String, block: StatBlock) -> String:
 		"bought": Array(block.bought),
 		"level_points": Array(block.level_points),
 		"skill_points": Array(block.skill_points),
+		"feats": Array(block.feats),
 	}, "\t"))
 	return ""
 
@@ -64,6 +65,13 @@ static func load_build(slot: int) -> Dictionary:
 	block.skill_points = _to_ints(data.get("skill_points"), SkillDefs.NAMES.size())
 	if not _is_valid(block):
 		return {"error": "Seviye ya da puanlar kurallara uymuyor."}
+	# Feat'ten önceki kayıtlarda bu alan yok: liste boş kalır (issue #83).
+	# Tanınmayan ya da şartı tutmayan feat atlanır (block.dropped_feats), kalanı yüklenir.
+	var saved_feats: Variant = data.get("feats")
+	if saved_feats is Array:
+		for feat_id: Variant in saved_feats:
+			block.feats.append(StringName(str(feat_id)))
+	block.drop_invalid_feats()
 	return {"hero": hero, "block": block}
 
 

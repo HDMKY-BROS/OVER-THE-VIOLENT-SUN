@@ -131,13 +131,14 @@ static func level_stat_points(level: int) -> int:
 	return floori(float(level) / float(get_rules().stat_point_every))
 
 
-## 1, 3, 6, 9... Ek feat hakkı olan sınıfta ayrıca 1, 2, 4, 6...
-static func total_feats(level: int, has_class_feats: bool, race_bonus: int) -> int:
-	var rules := get_rules()
-	var total: int = 1 + floori(float(level) / float(rules.feat_every)) + race_bonus
-	if has_class_feats:
-		total += 1 + floori(float(level) / float(rules.class_feat_every))
-	return total
+## Genel feat hakkı: 1, 3, 6, 9... ve ırkın ek hakkı.
+static func general_feats(level: int, race_bonus: int) -> int:
+	return 1 + floori(float(level) / float(get_rules().feat_every)) + race_bonus
+
+
+## Sınıfın ek hakkı (Fighter): 1, 2, 4, 6... Sadece savaş feat'lerine harcanır (issue #83).
+static func class_feats(level: int, has_class_feats: bool) -> int:
+	return 1 + floori(float(level) / float(get_rules().class_feat_every)) if has_class_feats else 0
 
 
 ## Yetenek ağacı (#84) gelene kadar sadece sayaç: her seviye 1 puan.

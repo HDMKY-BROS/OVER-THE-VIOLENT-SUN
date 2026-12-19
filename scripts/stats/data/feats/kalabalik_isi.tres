@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"kalabalik_isi"
+display_name = "Kalabalık İşi"
+description = "6 m içinde 5 ya da daha çok düşman varken AC +2."
+chain = "Horde"
+sort_order = 170
+is_combat_feat = true
+behavior = 8
+behavior_value = 2.0
+behavior_radius = 6.0
+behavior_count = 5

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="FeatData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/feat_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"ince_nisan"
+display_name = "İnce Nişan"
+description = "2,5 m yakınında başka düşman olan hedefe isabet +2."
+chain = "Atış zincirleri"
+sort_order = 100
+is_combat_feat = true
+required_hero_type = 2
+required_feats = Array[StringName]([&"yakin_atis"])
+behavior = 7
+behavior_value = 2.0
+behavior_radius = 2.5
