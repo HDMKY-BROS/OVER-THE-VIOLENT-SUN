@@ -13,9 +13,12 @@ enum BabProgression {
 
 @export var id: StringName = &""
 @export var display_name: String = ""
-## Can zarı (d10 = 10). Seviye atlama işi (#82) kullanacak, şimdilik sadece veri.
+## Can zarı (d10 = 10). Her seviyede ortalaması kadar can verir (StatRules.level_health).
 @export_range(4, 12, 2) var hit_die: int = 8
 @export var bab_progression: BabProgression = BabProgression.FULL
+
+## Fighter gibi sınıfların ek feat hakkı (seviye 1, 2, 4, 6...).
+@export var has_class_feats: bool = false
 
 @export_group("İyi kurtarmalar")
 @export var good_fort: bool = false

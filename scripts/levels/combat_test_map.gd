@@ -63,7 +63,11 @@ func _on_enemy_added(node: Node) -> void:
 
 
 ## Sunucuda çalışır.
-func _on_enemy_killed(_enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
+## XP, tipteki sabit sayı yerine düşmanın gücüne ve kahramanın seviyesine göredir (issue #82).
+func _on_enemy_killed(enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
 	var player := get_node_or_null("Player") as Player
 	if multiplayer.is_server() and player != null:
+		var stats: CombatStats = CombatStats.find(enemy)
+		if stats != null and player.stat_block != null:
+			xp_reward = StatRules.kill_xp(stats.challenge_rating, player.level)
 		player.add_rewards(gold_reward, xp_reward)

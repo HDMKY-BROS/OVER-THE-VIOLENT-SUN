@@ -31,6 +31,8 @@ var ref: int = 1
 var will: int = 0
 ## Alan saldırılarının Ref kurtarma zorluğu.
 var save_dc: int = 12
+## Düşmanın gücü (3.5: CR). Kahramanın seviyesiyle karşılaştırılıp XP verilir (issue #82).
+var challenge_rating: int = 1
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -53,6 +55,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 24
 		"ranged":
 			a._set_combat_stats(12, 6, 1, 3, 2, 12)
+			a.challenge_rating = 2
 			a.display_name = "Gölge Okçusu"
 			a.max_health = 78
 			a.armor = 2.0
@@ -68,6 +71,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 30
 		"golem":
 			a._set_combat_stats(8, 8, 7, -1, 1, 13)
+			a.challenge_rating = 4
 			a.display_name = "Obsidyen Golem"
 			a.max_health = 320
 			a.armor = 7.0
@@ -82,6 +86,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 62
 		"spider":
 			a._set_combat_stats(14, 6, 3, 4, 0, 12)
+			a.challenge_rating = 2
 			a.display_name = "Zehirli Orman Örümceği"
 			a.max_health = 92
 			a.armor = 1.0
@@ -96,6 +101,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 32
 		"stalker":
 			a._set_combat_stats(16, 7, 2, 6, 2, 13)
+			a.challenge_rating = 3
 			a.display_name = "Sis Gölgesi"
 			a.max_health = 118
 			a.armor = 2.0
@@ -110,6 +116,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 38
 		"miniboss":
 			a._set_combat_stats(14, 9, 7, 3, 4, 14)
+			a.challenge_rating = 6
 			a.display_name = "Kara Şövalye Vaelor"
 			a.max_health = 680
 			a.armor = 8.0
@@ -125,6 +132,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 180
 		"miniboss_witch":
 			a._set_combat_stats(13, 9, 4, 4, 7, 15)
+			a.challenge_rating = 7
 			a.display_name = "Sis Cadısı Vespera"
 			a.max_health = 760
 			a.armor = 6.0
@@ -141,6 +149,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 220
 		"miniboss_flame":
 			a._set_combat_stats(15, 10, 8, 4, 5, 15)
+			a.challenge_rating = 8
 			a.display_name = "Alev Başkomutanı Ignis"
 			a.max_health = 920
 			a.armor = 10.0
@@ -156,6 +165,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 280
 		"sun_god_boss":
 			a._set_combat_stats(17, 12, 10, 6, 9, 18)
+			a.challenge_rating = 13
 			a.display_name = "Güneş Tanrısı Solarius"
 			a.max_health = 1520
 			a.armor = 13.0
@@ -171,6 +181,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 520
 		"forest_boss":
 			a._set_combat_stats(15, 11, 10, 5, 7, 17)
+			a.challenge_rating = 10
 			a.display_name = "Orman Efendisi Sylvarok"
 			a.max_health = 1150
 			a.armor = 11.0
@@ -219,6 +230,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.faction = Faction.Id.GOBLINS
 		"boss":
 			a._set_combat_stats(14, 10, 9, 4, 6, 16)
+			a.challenge_rating = 9
 			a.display_name = "Güneş Muhafızı"
 			a.max_health = 920
 			a.armor = 10.0
