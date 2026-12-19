@@ -33,6 +33,10 @@ enum HeroClass {
 
 @export var skills: Array[ArpgSkillData] = []
 
+## Stat sistemi (issue #81). Boşsa kahraman sadece yukarıdaki eski değerlerle oynanır.
+@export var stat_class: ClassData
+@export var default_background: BackgroundData
+
 
 func get_class_label() -> String:
 	match hero_class:

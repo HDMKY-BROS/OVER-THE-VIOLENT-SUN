@@ -6,13 +6,19 @@ extends Node3D
 ## edilip sahneye kaydedilir. Navmesh boş kalmışsa (ör. biri sahneyi elle değiştirip
 ## bake etmeyi unuttuysa) burada, oyun açılırken bir kez bake edilir.
 ##
+## Stat sistemi (issue #81) şimdilik sadece bu haritada açılır: kahraman, HUD ve
+## C tuşundaki karakter ekranı burada bağlanır.
+##
 ## Ağ notu: navmesh her bilgisayarda aynı geometriden çıkar, oyunun doğrusunu
 ## değiştirmez. Bu yüzden is_server() kontrolü yoktur. Tek oyunculu modda da aynı.
+
+const CHARACTER_SHEET_SCENE: PackedScene = preload("res://scenes/ui/character_sheet.tscn")
 
 @export var navigation_region: NavigationRegion3D
 
 
 func _ready() -> void:
+	_setup_player()
 	if navigation_region == null or navigation_region.navigation_mesh == null:
 		return
 	if navigation_region.navigation_mesh.get_polygon_count() > 0:
@@ -20,3 +26,44 @@ func _ready() -> void:
 	push_warning("CombatTestMap: navmesh boş, oyun açılırken bake ediliyor. Editörde 'Bake NavigationMesh' yapıp kaydedin.")
 	# false: aynı karede bake et, böylece kahraman ve düşmanlar ilk karede yol bulur.
 	navigation_region.bake_navigation_mesh(false)
+
+
+## Kahramanın stat sistemini açar, HUD ve karakter ekranını ekler.
+func _setup_player() -> void:
+	var player := get_node_or_null("Player") as Player
+	if player == null:
+		return
+	# Sunucuda çalışır (enable_stats içinde is_server() kontrolü var).
+	player.enable_stats()
+
+	var hud := ArenaHud.new()
+	hud.name = "ArenaHud"
+	add_child(hud)
+	hud.bind(player, null)
+	# Arena'nın kahraman seçme ekranı burada gerekmez: kahraman F2 ya da 1/2/3 ile değişir.
+	hud._hero_select_overlay.hide()
+	hud._wave_label.text = "SAVAŞ TESTİ"
+	hud._enemies_label.hide()
+	hud._kills_label.hide()
+
+	var sheet := CHARACTER_SHEET_SCENE.instantiate() as CharacterSheet
+	add_child(sheet)
+	sheet.bind(player)
+
+	var enemies: Node = get_node_or_null("Enemies")
+	if enemies != null:
+		enemies.child_entered_tree.connect(_on_enemy_added)
+
+
+## F2 panelinden doğan düşmanlar ölünce kahraman XP ve altın alsın.
+func _on_enemy_added(node: Node) -> void:
+	var enemy := node as Enemy
+	if enemy != null and multiplayer.is_server():
+		enemy.killed.connect(_on_enemy_killed)
+
+
+## Sunucuda çalışır.
+func _on_enemy_killed(_enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
+	var player := get_node_or_null("Player") as Player
+	if multiplayer.is_server() and player != null:
+		player.add_rewards(gold_reward, xp_reward)

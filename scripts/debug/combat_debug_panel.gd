@@ -193,6 +193,7 @@ func _build_ui() -> void:
 	immortal.tooltip_text = "Gelen vuruşlar \"KAÇINDI!\" olarak görünür."
 	_add_button(hero_row2, "Bekleme sıfırla", _reset_cooldowns, true).tooltip_text = "Yetenek bekleme sürelerini sıfırlar ve manayı doldurur."
 	_add_button(hero_row2, "Can doldur", _heal_full, true)
+	_add_button(box, "Karakter ekranı (C)", _toggle_character_sheet, true).tooltip_text = "Irk, geçmiş ve puan dağılımı burada değişir."
 
 	# Oyun hızı (yerel)
 	_add_header(box, "Oyun hızı")
@@ -386,6 +387,15 @@ func _heal_full() -> void:
 		return
 	player.health.heal(player.health.max_health)
 	_show_status("Can dolduruldu.")
+
+
+## Yerelde çalışır: karakter ekranını açar/kapar (haritada yoksa söyler).
+func _toggle_character_sheet() -> void:
+	var sheet := get_tree().get_first_node_in_group(CharacterSheet.GROUP) as CharacterSheet
+	if sheet == null:
+		_show_status("Bu haritada karakter ekranı yok.")
+		return
+	sheet.toggle()
 
 
 ## Sunucuda çalışır: kahramanı işaretçinin yerine taşır.

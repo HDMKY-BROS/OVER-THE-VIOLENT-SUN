@@ -48,6 +48,8 @@ signal shrine_buff_changed(buff_label: String, remaining: float, accent: Color)
 signal massacre_changed(streak: int, time_left: float, max_time: float)
 signal talents_changed(skill_points: int, talents: Dictionary)
 signal legendary_picked_up
+## Stat sistemi: puan, ırk, geçmiş, seviye ya da kahraman değişti (sunucuda, issue #81).
+signal stats_refreshed
 ## Co-op'ta ölen kahraman canlandı (sunucuda ve istemcilerde yayılır).
 signal revived
 
@@ -96,6 +98,12 @@ var greed_timer: float = 0.0
 var massacre_streak: int = 0
 var massacre_timer: float = 0.0
 var controls_locked: bool = false
+## Stat sistemi (issue #81). null: kapalı, kahraman eski değerleriyle oynanır.
+## enable_stats() ile açılır. Şimdilik sadece combat_test_01 açıyor.
+var stat_block: StatBlock
+var _stats_enabled: bool = false
+## Kahraman değişip geri gelince seçilen puanlar kaybolmasın: kahraman id -> StatBlock.
+var _stat_blocks: Dictionary = {}
 
 # --- Co-op eşitleme (karar kaydı 0005) ---
 ## Sunucudan istemcilere eşitlenen özellikler (NetSync düğümünün ayarı).
@@ -141,6 +149,8 @@ var _pending_interactable: InteractableProp = null
 var _pending_breakable: BreakableProp = null
 var _ranged_cooldown: float = 0.0
 var _hold_move_timer: float = 0.0
+## Sol tuşa dünyada mı basıldı? Menüde ya da açılır listede başlayan basış yürütmez.
+var _hold_move_armed: bool = false
 var _lantern_light: OmniLight3D
 var _lantern_time: float = 0.0
 
@@ -203,6 +213,7 @@ func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 	if new_hero == null:
 		return
 	arpg_hero_data = new_hero
+	_select_stat_block()
 	_cancel_all_targeting()
 
 	_recalculate_stats(reset_vitals)
@@ -224,6 +235,36 @@ func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 	upgrades_changed.emit(weapon_upgrade_level, armor_upgrade_level)
 	talents_changed.emit(skill_points, talents)
 	evade_changed.emit(evade_charges, MAX_EVADE_CHARGES, 0.0)
+
+
+## Sunucuda çalışır: stat sistemini bu kahraman için açar (issue #81).
+## Ağ notu: değerler sadece sunucuda durur. İstemcinin karakter ekranı için eşitleme ayrı iş.
+func enable_stats() -> void:
+	if not multiplayer.is_server():
+		return
+	_stats_enabled = true
+	_select_stat_block()
+	refresh_stats(true)
+
+
+## Sunucuda çalışır: stat_block değişince hasar, can, AC gibi değerleri yeniden hesaplar.
+func refresh_stats(reset_vitals: bool = false) -> void:
+	if not multiplayer.is_server():
+		return
+	if health.is_dead():
+		# Can yeniden hesaplanırsa ölü kahraman canlanırdı. Canlanınca apply_hero uygular.
+		stats_refreshed.emit()
+		return
+	_recalculate_stats(reset_vitals)
+	progression_changed.emit(level, xp, xp_to_next, gold)
+
+
+func _select_stat_block() -> void:
+	if not _stats_enabled:
+		return
+	if not _stat_blocks.has(arpg_hero_data.id):
+		_stat_blocks[arpg_hero_data.id] = StatBlock.create_for(arpg_hero_data)
+	stat_block = _stat_blocks[arpg_hero_data.id]
 
 
 func _recalculate_stats(reset_vitals: bool) -> void:
@@ -251,21 +292,38 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var frenzy_dmg_mult: float = 1.45 if frenzy_timer > 0.0 else 1.0
 	var frenzy_spd_mult: float = 1.35 if frenzy_timer > 0.0 else 1.0
 
+	# Stat sistemi kapalıysa çarpanlar 1, ek can 0: eski değerler aynen kalır (issue #81).
+	var stat_dmg_mult: float = 1.0
+	var stat_speed_mult: float = 1.0
+	var stat_mana_mult: float = 1.0
+	var stat_hp: int = 0
+	if stat_block != null:
+		stat_block.level = level
+		var dex_mod: int = stat_block.get_mod(StatRules.Stat.DEX)
+		stat_dmg_mult = StatRules.attack_damage_multiplier(arpg_hero_data.is_ranged, stat_block.get_mod(StatRules.Stat.STR), dex_mod)
+		stat_speed_mult = StatRules.attack_speed_multiplier(dex_mod)
+		stat_mana_mult = StatRules.mana_regen_multiplier(stat_block.get_mod(StatRules.Stat.WIS))
+		stat_hp = StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level)
+		CombatStats.get_or_create(self).apply_block(stat_block, arpg_hero_data.is_ranged)
+
 	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult
-	_attack.damage = roundi(float(roundi(float(arpg_hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult)
-	_attack.attack_speed = arpg_hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0)
+	_attack.damage = roundi(float(roundi(float(arpg_hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult * stat_dmg_mult)
+	_attack.attack_speed = arpg_hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0) * stat_speed_mult
 	_attack.attack_range = arpg_hero_data.attack_range
 
 	if abilities != null:
 		abilities.max_mana = arpg_hero_data.max_mana + float(t_wis) * 35.0
 		abilities.mana_regen = arpg_hero_data.mana_regen + float(t_wis) * 1.5
+		abilities.mana_regen_multiplier = stat_mana_mult
 		if reset_vitals:
 			abilities.current_mana = abilities.max_mana
 		abilities.mana_changed.emit(abilities.current_mana, abilities.max_mana)
 
 	if multiplayer.is_server():
-		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp
+		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp + stat_hp
 		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
+	if stat_block != null:
+		stats_refreshed.emit()
 
 
 ## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
@@ -709,6 +767,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	_cancel_all_targeting()
+	_hold_move_armed = mouse_event.button_index == MOUSE_BUTTON_LEFT
 	var hit: Dictionary = _get_click_hit(mouse_event.position)
 	if hit.is_empty():
 		return
@@ -878,6 +937,8 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	if not _is_valid_order_sender():
 		return
 	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
+	if stat_block != null:
+		dmg_scale *= StatRules.skill_damage_multiplier(stat_block.get_mod(stat_block.class_data.main_stat))
 	if abilities.execute_skill(slot_index, target_point, dmg_scale):
 		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
 		if _hero_rig != null:
@@ -902,10 +963,12 @@ func _process(delta: float) -> void:
 	if _aiming_skill_index != -1:
 		_update_aim_indicators()
 
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_hold_move_armed = false
 	# Diablo tarzı sol tık basılı tutarak akıcı yürüme (UI üstünde veya hedeflemede değilken)
 	if not controls_locked and is_multiplayer_authority() and not health.is_dead():
 		if _aiming_skill_index == -1 and not _awaiting_attack_move_click and _pending_interactable == null and not _has_attack_target:
-			if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			if _hold_move_armed:
 				var vp: Viewport = get_viewport()
 				if vp != null and vp.gui_get_hovered_control() == null:
 					_hold_move_timer -= delta
@@ -1070,6 +1133,7 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 		proj.damage = roundi(float(_attack.damage) * 1.65) if is_crit else _attack.damage
 		if is_crit:
 			TopDownCamera.shake_active(0.16)
+		proj.attack_bonus = CombatStats.get_bonus_against(self, target_enemy)
 		proj.target_group = "enemies"
 		proj.homing_target = target_enemy
 		proj.color = arpg_hero_data.projectile_color
@@ -1085,7 +1149,8 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 		if _attack.try_attack(target_enemy.health):
 			if _hero_rig != null:
 				_hero_rig.trigger_attack_anim()
-			abilities.on_auto_attack_hit(target_enemy)
+			if _attack.last_attack_hit:
+				abilities.on_auto_attack_hit(target_enemy)
 
 
 func _on_level_up() -> void:

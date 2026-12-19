@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="RaceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/race_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"purrel"
+display_name = "Purrel"
+trait_text = "+2 DEX, -2 STR. Gece görüşü (henüz etkisiz)."
+str_bonus = -2
+dex_bonus = 2
+night_vision = true

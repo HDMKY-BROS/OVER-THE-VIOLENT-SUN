@@ -1,0 +1,320 @@
+class_name CharacterSheet
+extends CanvasLayer
+## Karakter ekranı (C tuşu, issue #81): statlar, puan alımı, ırk, geçmiş, kurtarmalar,
+## BAB, AC ve beceriler. Haritaya eklenir ve bind() ile kahramana bağlanır.
+##
+## Ağ notu: ekran hesap yapmaz (StatBlock / StatRules yapar). Değişiklikler oyunun
+## doğrusunu değiştirdiği için sadece sunucuda uygulanır (multiplayer.is_server()).
+## Stat durumu istemcilere henüz eşitlenmiyor: co-op istemcisinde ekran boş kalır, ayrı iş.
+
+const GROUP: StringName = &"character_sheet"
+const COLOR_ACCENT := Color(1.0, 0.62, 0.18)
+const COLOR_HEADER := Color(0.85, 0.78, 0.62)
+const COLOR_MUTED := Color(0.62, 0.63, 0.68)
+
+var _player: Player
+var _races: Array[Resource] = []
+var _backgrounds: Array[Resource] = []
+
+var _panel: PanelContainer
+var _title: Label
+var _race_option: OptionButton
+var _background_option: OptionButton
+var _race_text: Label
+var _points_label: Label
+var _combat_label: Label
+var _effects_label: Label
+var _skill_points_label: Label
+## StatRules.Stat / SkillDefs.Skill sırasıyla satırların parçaları.
+var _stat_values: Array[Label] = []
+var _stat_minus: Array[Button] = []
+var _stat_plus: Array[Button] = []
+var _skill_names: Array[Label] = []
+var _skill_values: Array[Label] = []
+var _skill_minus: Array[Button] = []
+var _skill_plus: Array[Button] = []
+
+
+func _ready() -> void:
+	add_to_group(GROUP)
+	GameInput.ensure_actions()
+	_races = StatRules.load_folder(RaceData.FOLDER)
+	_backgrounds = StatRules.load_folder(BackgroundData.FOLDER)
+	_build_ui()
+	_panel.hide()
+
+
+func bind(player: Player) -> void:
+	_player = player
+	_player.stats_refreshed.connect(_refresh)
+	_refresh()
+
+
+func toggle() -> void:
+	_panel.visible = not _panel.visible
+	_refresh()
+
+
+## Yerelde çalışır: C açar/kapar, Esc kapatır.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"character_sheet"):
+		get_viewport().set_input_as_handled()
+		toggle()
+	elif _panel.visible and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_panel.hide()
+
+
+# --- Değişiklikler (sadece sunucuda) ---
+
+## Sunucudaki stat durumu. İstemcide ya da stat sistemi kapalıyken null.
+func _get_block() -> StatBlock:
+	if _player == null or not is_instance_valid(_player) or not multiplayer.is_server():
+		return null
+	return _player.stat_block
+
+
+func _on_stat_pressed(step: int, stat: StatRules.Stat) -> void:
+	var block: StatBlock = _get_block()
+	if block != null and block.change_stat(stat, step):
+		_player.refresh_stats()
+
+
+func _on_skill_pressed(step: int, skill: SkillDefs.Skill) -> void:
+	var block: StatBlock = _get_block()
+	if block != null and block.change_skill(skill, step):
+		_refresh()
+
+
+func _on_recommended_pressed() -> void:
+	var block: StatBlock = _get_block()
+	if block != null:
+		block.use_recommended()
+		_player.refresh_stats()
+
+
+func _on_clear_pressed() -> void:
+	var block: StatBlock = _get_block()
+	if block != null:
+		block.clear_stats()
+		_player.refresh_stats()
+
+
+func _on_race_selected(index: int) -> void:
+	var block: StatBlock = _get_block()
+	if block != null:
+		block.set_race(_races[index] as RaceData)
+		_player.refresh_stats()
+
+
+func _on_background_selected(index: int) -> void:
+	var block: StatBlock = _get_block()
+	if block != null:
+		block.background = _backgrounds[index] as BackgroundData
+		_refresh()
+
+
+# --- Gösterim ---
+
+func _refresh() -> void:
+	if not _panel.visible:
+		return
+	var block: StatBlock = _get_block()
+	if block == null:
+		_title.text = "Stat sistemi bu kahramanda kapalı"
+		return
+
+	_title.text = "%s  |  %s  |  Seviye %d" % [_player.arpg_hero_data.display_name, block.class_data.display_name, block.level]
+	_race_option.select(_races.find(block.race))
+	_background_option.select(_backgrounds.find(block.background))
+	_race_text.text = block.race.trait_text
+
+	var left: int = block.get_points_left()
+	_points_label.text = "Kalan puan: %d / %d" % [left, StatRules.get_rules().point_budget]
+	for i: int in StatRules.STAT_COUNT:
+		var stat := i as StatRules.Stat
+		var main_mark: String = "  (ana stat)" if stat == block.class_data.main_stat else ""
+		var race_bonus: int = block.race.get_bonus(stat)
+		var race_text: String = "  (%d, ırk %s)" % [block.bought[i], _signed(race_bonus)] if race_bonus != 0 else ""
+		_stat_values[i].text = "%d%s   etki %s%s" % [block.get_stat(stat), race_text, _signed(block.get_mod(stat)), main_mark]
+		_stat_minus[i].disabled = not block.can_change_stat(stat, -1)
+		_stat_plus[i].disabled = not block.can_change_stat(stat, 1)
+
+	_refresh_combat(block)
+	_refresh_skills(block)
+
+
+func _refresh_combat(block: StatBlock) -> void:
+	var is_ranged: bool = _player.arpg_hero_data.is_ranged
+	_combat_label.text = "\n".join([
+		"Can: %d   (can zarı d%d)" % [_player.health.max_health, block.class_data.hit_die],
+		"Normal saldırı hasarı: %d" % _player._attack.damage,
+		"Saldırı hızı: %.2f / sn" % _player._attack.attack_speed,
+		"Saldırı bonusu: %s   (BAB %s, %s %s)" % [
+			_signed(block.get_attack_bonus(is_ranged)), _signed(block.get_bab()),
+			"DEX" if is_ranged else "STR",
+			_signed(block.get_mod(StatRules.Stat.DEX if is_ranged else StatRules.Stat.STR))],
+		"AC: %d   (%d, zırh %s, DEX %s)" % [
+			block.get_armor_class(), StatRules.get_rules().base_armor_class,
+			_signed(block.class_data.ac_armor), _signed(block.get_mod(StatRules.Stat.DEX))],
+		"Kurtarma:  Fort %s   Ref %s   Will %s" % [
+			_signed(block.get_fort()), _signed(block.get_ref()), _signed(block.get_will())],
+		"Büyülerinin zorluğu: %d" % block.get_save_dc(),
+	])
+	_effects_label.text = "\n".join([
+		"Normal saldırı hasarı  %s" % _percent(StatRules.attack_damage_multiplier(
+			is_ranged, block.get_mod(StatRules.Stat.STR), block.get_mod(StatRules.Stat.DEX))),
+		"Yetenek gücü  %s" % _percent(StatRules.skill_damage_multiplier(block.get_mod(block.class_data.main_stat))),
+		"Saldırı hızı  %s" % _percent(StatRules.attack_speed_multiplier(block.get_mod(StatRules.Stat.DEX))),
+		"Can  %s" % _signed(StatRules.bonus_health(block.get_mod(StatRules.Stat.CON), block.level)),
+		"Mana yenilenmesi  %s" % _percent(StatRules.mana_regen_multiplier(block.get_mod(StatRules.Stat.WIS))),
+		"Aura gücü  %s   (henüz etkisiz)" % _percent(StatRules.aura_power_multiplier(block.get_mod(StatRules.Stat.CHA))),
+	])
+
+
+func _refresh_skills(block: StatBlock) -> void:
+	_skill_points_label.text = "Kalan beceri puanı: %d / %d   (en fazla %d)" % [
+		block.get_skill_points_left(), block.get_skill_points_total(), StatRules.max_skill_points(block.level)]
+	for i: int in SkillDefs.NAMES.size():
+		var skill := i as SkillDefs.Skill
+		var is_class: bool = block.is_class_skill(skill)
+		_skill_names[i].add_theme_color_override(&"font_color", Color.WHITE if is_class else COLOR_MUTED)
+		_skill_values[i].text = "%s   (değer %s, %s %s)" % [
+			_signed(block.get_skill_total(skill)), str(block.get_skill_ranks(skill)),
+			StatRules.STAT_NAMES[SkillDefs.KEY_STATS[i]], _signed(block.get_mod(SkillDefs.KEY_STATS[i]))]
+		_skill_minus[i].disabled = not block.can_change_skill(skill, -1)
+		_skill_plus[i].disabled = not block.can_change_skill(skill, 1)
+
+
+func _signed(value: int) -> String:
+	return "%+d" % value
+
+
+func _percent(multiplier: float) -> String:
+	return "%+d%%" % roundi((multiplier - 1.0) * 100.0)
+
+
+# --- Arayüz kurulumu ---
+
+func _build_ui() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_panel = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.07, 0.09, 0.96)
+	style.border_color = Color(0.55, 0.42, 0.26)
+	style.set_border_width_all(2)
+	style.set_content_margin_all(14.0)
+	_panel.add_theme_stylebox_override(&"panel", style)
+	center.add_child(_panel)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override(&"separation", 8)
+	_panel.add_child(root)
+
+	var top := HBoxContainer.new()
+	root.add_child(top)
+	_title = _add_label(top, "", COLOR_ACCENT)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_add_button(top, "Kapat (C)", toggle)
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override(&"separation", 28)
+	root.add_child(columns)
+	_build_left(_add_column(columns, 390.0))
+	_build_right(_add_column(columns, 440.0))
+
+
+func _build_left(box: VBoxContainer) -> void:
+	_race_option = _add_option(box, "Irk", _races, _on_race_selected)
+	_race_text = _add_label(box, "", COLOR_MUTED)
+	_race_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_background_option = _add_option(box, "Geçmiş", _backgrounds, _on_background_selected)
+
+	_points_label = _add_label(box, "", COLOR_HEADER)
+	for i: int in StatRules.STAT_COUNT:
+		var row := _add_row(box, StatRules.STAT_NAMES[i], 60.0, _on_stat_pressed.bind(i))
+		_stat_minus.append(row[1])
+		_stat_values.append(row[2])
+		_stat_plus.append(row[3])
+	var buttons := HBoxContainer.new()
+	box.add_child(buttons)
+	_add_button(buttons, "Önerileni kullan", _on_recommended_pressed)
+	_add_button(buttons, "Sıfırla", _on_clear_pressed)
+
+	_add_label(box, "Savaş", COLOR_HEADER)
+	_combat_label = _add_label(box, "", Color.WHITE)
+
+
+func _build_right(box: VBoxContainer) -> void:
+	_skill_points_label = _add_label(box, "", COLOR_HEADER)
+	for i: int in SkillDefs.NAMES.size():
+		var row := _add_row(box, SkillDefs.NAMES[i], 130.0, _on_skill_pressed.bind(i))
+		_skill_names.append(row[0])
+		_skill_minus.append(row[1])
+		_skill_values.append(row[2])
+		_skill_plus.append(row[3])
+	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. Beceriler henüz etkisiz.", COLOR_MUTED)
+
+	_add_label(box, "Stat etkileri", COLOR_HEADER)
+	_effects_label = _add_label(box, "", Color.WHITE)
+
+
+func _add_column(parent: Control, width: float) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = width
+	box.add_theme_constant_override(&"separation", 3)
+	parent.add_child(box)
+	return box
+
+
+## Satır: ad, − düğmesi, değer, + düğmesi. callback(adım) çağrılır. Sırayla dördünü döndürür.
+func _add_row(parent: Control, text: String, name_width: float, callback: Callable) -> Array[Control]:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var name_label := _add_label(row, text, Color.WHITE)
+	name_label.custom_minimum_size.x = name_width
+	var minus := _add_button(row, "−", func() -> void: callback.call(-1))
+	var value := _add_label(row, "", Color.WHITE)
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var plus := _add_button(row, "+", func() -> void: callback.call(1))
+	return [name_label, minus, value, plus]
+
+
+func _add_option(parent: Control, text: String, items: Array[Resource], callback: Callable) -> OptionButton:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	_add_label(row, text, COLOR_HEADER).custom_minimum_size.x = 60.0
+	var option := OptionButton.new()
+	option.focus_mode = Control.FOCUS_NONE
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for item: Resource in items:
+		option.add_item(str(item.get(&"display_name")))
+	option.item_selected.connect(callback)
+	row.add_child(option)
+	return option
+
+
+func _add_label(parent: Control, text: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override(&"font_color", color)
+	label.add_theme_font_size_override(&"font_size", 14)
+	parent.add_child(label)
+	return label
+
+
+## Odak almaz (FOCUS_NONE), yoksa Space odaktaki düğmeye basardı.
+func _add_button(parent: Control, text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size.x = 28.0
+	button.add_theme_font_size_override(&"font_size", 13)
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
