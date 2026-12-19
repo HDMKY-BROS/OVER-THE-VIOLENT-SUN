@@ -27,10 +27,14 @@ var heal_per_tick: int = 0
 var heal_target: Node3D = null
 var spawn_sun_orb: bool = false
 var spawn_pillar_on_burst: bool = false
+## Ref kurtarmasının zorluğu (issue #81). 0: kurtarma yok, hep tam hasar.
+var save_dc: int = 0
 
 var _elapsed: float = 0.0
 var _tick_accum: float = 0.0
 var _burst_done: bool = false
+## Süreli alanda her hedef bir kez kurtarma dener: hedef kimliği -> başarılı mı.
+var _tick_saves: Dictionary = {}
 var _decal_mat: ShaderMaterial
 var _sun_orb: MeshInstance3D
 var _sun_halo: MeshInstance3D
@@ -138,7 +142,10 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 	var status := target_3d.get_node_or_null("StatusEffects") as StatusEffectComponent
 	var was_frozen: bool = status != null and status.is_frozen()
 
-	health.take_damage(dmg, ignore_armor, is_burst and dmg >= 100)
+	var final_dmg: int = dmg
+	if _is_saved(target_3d, is_burst):
+		final_dmg = maxi(roundi(float(dmg) * StatRules.get_rules().saved_damage_multiplier), 1)
+	health.take_damage(final_dmg, ignore_armor, is_burst and final_dmg >= 100)
 
 	if status != null and is_instance_valid(target_3d):
 		if is_skill and was_frozen:
@@ -149,6 +156,18 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 			status.apply_burn(burn_dps, burn_duration)
 		if is_burst and stun_on_burst > 0.0:
 			status.apply_stun(stun_on_burst)
+
+
+## Sunucuda çalışır: hedef Ref kurtarmasını başardı mı? Patlama için yeni zar atılır.
+func _is_saved(target_3d: Node3D, is_burst: bool) -> bool:
+	if save_dc <= 0:
+		return false
+	if is_burst:
+		return CombatStats.roll_ref_save(save_dc, target_3d)
+	var id: int = target_3d.get_instance_id()
+	if not _tick_saves.has(id):
+		_tick_saves[id] = CombatStats.roll_ref_save(save_dc, target_3d)
+	return _tick_saves[id]
 
 
 func _pull_targets(delta: float) -> void:

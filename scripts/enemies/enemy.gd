@@ -156,6 +156,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	_attack.attack_speed = a.attack_speed
 	_attack.attack_range = a.attack_range
 	health.configure(a.max_health, a.armor, false)
+	CombatStats.get_or_create(self).apply_archetype(a)
 
 	_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, a)
 	_connect_rig_relay()
@@ -283,7 +284,9 @@ func _physics_process(delta: float) -> void:
 			if _attack.try_attack_node(_target):
 				if _rig != null:
 					_rig.trigger_attack_anim()
-				if is_elite and elite_affix == "vampiric":
+				if not _attack.last_attack_hit:
+					pass  # Iska: can emme ve buz yazısı yok (issue #81).
+				elif is_elite and elite_affix == "vampiric":
 					var leech: int = maxi(roundi(float(_attack.damage) * 0.40), 5)
 					health.heal(leech)
 					VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, "+%d CAN EMME" % leech, Color(0.95, 0.22, 0.36))
@@ -315,6 +318,7 @@ func _try_ranged_attack(target_player: Node3D) -> void:
 	proj.max_range = _attack.attack_range + 4.0
 	proj.hit_radius = 0.75
 	proj.damage = _attack.damage
+	proj.attack_bonus = CombatStats.get_bonus_against(self, target_player)
 	proj.target_group = _group_of(target_player)
 	proj.homing_target = target_player
 	proj.color = _accent_color
@@ -334,6 +338,7 @@ func _spawn_boss_slam(target_pos: Vector3) -> void:
 	zone.radius = 4.2
 	zone.delay_before_hit = 1.05
 	zone.burst_damage = roundi(float(_attack.damage) * 1.8)
+	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = false
 	zone.target_group = "players"
 	var is_forest: bool = (archetype_id == "forest_boss")
@@ -358,6 +363,7 @@ func _spawn_miniboss_slam(target_pos: Vector3) -> void:
 	zone.radius = 3.5 if is_flame else 3.4
 	zone.delay_before_hit = 0.95
 	zone.burst_damage = roundi(float(_attack.damage) * 1.65)
+	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = false
 	zone.target_group = "players"
 	zone.color = Color(0.76, 0.26, 1.0) if is_witch else (Color(1.0, 0.52, 0.12) if is_flame else Color(0.92, 0.16, 0.34))
@@ -368,6 +374,12 @@ func _spawn_miniboss_slam(target_pos: Vector3) -> void:
 	var m_txt: String = "SİS PATLAMASI!" if is_witch else ("ALEV HALKASI!" if is_flame else "KARA YARIK!")
 	var m_col: Color = Color(0.82, 0.42, 1.0) if is_witch else (Color(1.0, 0.68, 0.18) if is_flame else Color(0.98, 0.30, 0.45))
 	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.4, m_txt, m_col, true)
+
+
+## Alan darbesinin Ref kurtarma zorluğu (issue #81). Değer yoksa 0: kurtarma yok.
+func _get_save_dc() -> int:
+	var stats: CombatStats = CombatStats.find(self)
+	return stats.save_dc if stats != null else 0
 
 
 ## Sunucuda çalışır: kaçınmadan gelen güvenli hızla düşmanı yürütür.
@@ -405,6 +417,7 @@ func _on_died() -> void:
 		blast.radius = 3.4
 		blast.delay_before_hit = 1.15
 		blast.burst_damage = roundi(float(_attack.damage) * 2.0)
+		blast.save_dc = _get_save_dc()
 		blast.target_group = "players"
 		blast.color = Color(1.0, 0.36, 0.10)
 		blast.is_skill = false

@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/character_sheet.gd" id="1_sheet"]
+
+[node name="CharacterSheet" type="CanvasLayer"]
+layer = 40
+script = ExtResource("1_sheet")

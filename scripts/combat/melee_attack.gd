@@ -19,6 +19,9 @@ extends Node
 ## Kapsüller 0.4 m yarıçaplı olduğu için 0.8 m'nin altı değmeden vuramaz.
 @export_range(0.5, 20.0, 0.1, "suffix:m") var attack_range: float = 1.5
 
+## Son vuruş isabet etti mi? Pasif ve can emme gibi "vurunca" etkileri buna bakar (issue #81).
+var last_attack_hit: bool = true
+
 var _cooldown: float = 0.0
 
 
@@ -38,14 +41,17 @@ func is_in_range(attacker: Node3D, target: Node3D) -> bool:
 
 
 ## Sunucuda çalışır: bekleme bitmişse hedefe hasar verir.
-## Vuruş yapıldıysa true döner.
+## Vuruş yapıldıysa (ıska olsa bile) true döner, isabet için last_attack_hit'e bakılır.
 func try_attack(target_health: Health) -> bool:
 	if not multiplayer.is_server():
 		return false
 	if _cooldown > 0.0 or target_health == null or target_health.is_dead():
 		return false
 
-	target_health.take_damage(damage)
+	var target := target_health.get_parent() as Node3D
+	last_attack_hit = CombatStats.roll_hit(CombatStats.get_bonus_against(get_parent(), target), target)
+	if last_attack_hit:
+		target_health.take_damage(damage)
 	_cooldown = 1.0 / attack_speed
 	return true
 
@@ -60,6 +66,8 @@ func try_attack_node(target: Node3D) -> bool:
 		return try_attack(target.get_node_or_null("Health") as Health)
 	if _cooldown > 0.0:
 		return false
+	# Sivile isabet zarı yok (CombatStats'ı yok), vuruş hep isabet eder.
+	last_attack_hit = true
 	target.call("take_damage", damage)
 	_cooldown = 1.0 / attack_speed
 	return true

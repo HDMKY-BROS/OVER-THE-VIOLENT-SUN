@@ -40,10 +40,9 @@
 [ext_resource type="PackedScene" path="res://assets/models/forest/PineTree_3.glb" id="38_g6fsv"]
 [ext_resource type="PackedScene" path="res://assets/models/props/BirchTree_Dead_2.glb" id="39_8y5li"]
 [ext_resource type="PackedScene" path="res://scenes/debug/training_dummy.tscn" id="40_kcfhu"]
-[ext_resource type="PackedScene" path="res://scenes/heroes/veyra/veyra.tscn" id="41_y22te"]
+[ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="41_y22te"]
 [ext_resource type="PackedScene" path="res://scenes/camera/moba_camera.tscn" id="42_ppvpw"]
 [ext_resource type="PackedScene" path="res://scenes/ui/death_screen.tscn" id="43_fh03d"]
-[ext_resource type="PackedScene" path="res://scenes/ui/game_hud.tscn" id="44_yeb8t"]
 [ext_resource type="PackedScene" path="res://scenes/debug/combat_debug_panel.tscn" id="45_aoaqy"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_8mfwm"]
@@ -3021,14 +3020,6 @@ navigation_mesh = SubResource("NavigationMesh_700ev")
 
 [node name="Player" parent="." unique_id=1382715288 instance=ExtResource("41_y22te")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 8)
-sprite_height = 2.6
-mana_regen = 2.0
-xp_per_kill = 40
-auto_attack_when_idle = true
-attack_move_acquire_bonus = 2.0
-health_per_level = 40
-mana_per_level = 20
-damage_per_level = 3
 
 [node name="MobaCamera" parent="." unique_id=223341704 node_paths=PackedStringArray("target") instance=ExtResource("42_ppvpw")]
 edge_margin = 20.0
@@ -3042,8 +3033,5 @@ map_bounds_max = Vector2(55, 55)
 
 [node name="DeathScreen" parent="." unique_id=1973106165 node_paths=PackedStringArray("player") instance=ExtResource("43_fh03d")]
 player = NodePath("../Player")
-
-[node name="GameHUD" parent="." unique_id=512337688 node_paths=PackedStringArray("hero") instance=ExtResource("44_yeb8t")]
-hero = NodePath("../Player")
 
 [node name="CombatDebugPanel" parent="." unique_id=22088614 instance=ExtResource("45_aoaqy")]

@@ -21,12 +21,24 @@ var xp_reward: int = 20
 ## Taraf (issue #77). Bugünkü bütün tipler güneş yaratığıdır.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
 
+# D&D 3.5 tarzı savaş değerleri (issue #81). Sadece stat sistemi açık bir kahramanla
+# vuruşurken kullanılır (CombatStats). Buradaki varsayılanlar "melee" tipinindir.
+## Yüksek AC daha zor vurulur. Çevik düşmanlarda (runner, stalker, goblin) yüksektir.
+var armor_class: int = 10
+var attack_bonus: int = 5
+var fort: int = 2
+var ref: int = 1
+var will: int = 0
+## Alan saldırılarının Ref kurtarma zorluğu.
+var save_dc: int = 12
+
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
 	var a := EnemyArchetype.new()
 	a.id = archetype_id
 	match archetype_id:
 		"runner":
+			a._set_combat_stats(15, 6, 1, 5, 0, 12)
 			a.display_name = "Köz Tazısı"
 			a.max_health = 62
 			a.armor = 0.0
@@ -40,6 +52,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 14
 			a.xp_reward = 24
 		"ranged":
+			a._set_combat_stats(12, 6, 1, 3, 2, 12)
 			a.display_name = "Gölge Okçusu"
 			a.max_health = 78
 			a.armor = 2.0
@@ -54,6 +67,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 18
 			a.xp_reward = 30
 		"golem":
+			a._set_combat_stats(8, 8, 7, -1, 1, 13)
 			a.display_name = "Obsidyen Golem"
 			a.max_health = 320
 			a.armor = 7.0
@@ -67,6 +81,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 36
 			a.xp_reward = 62
 		"spider":
+			a._set_combat_stats(14, 6, 3, 4, 0, 12)
 			a.display_name = "Zehirli Orman Örümceği"
 			a.max_health = 92
 			a.armor = 1.0
@@ -80,6 +95,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 18
 			a.xp_reward = 32
 		"stalker":
+			a._set_combat_stats(16, 7, 2, 6, 2, 13)
 			a.display_name = "Sis Gölgesi"
 			a.max_health = 118
 			a.armor = 2.0
@@ -93,6 +109,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 22
 			a.xp_reward = 38
 		"miniboss":
+			a._set_combat_stats(14, 9, 7, 3, 4, 14)
 			a.display_name = "Kara Şövalye Vaelor"
 			a.max_health = 680
 			a.armor = 8.0
@@ -107,6 +124,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 135
 			a.xp_reward = 180
 		"miniboss_witch":
+			a._set_combat_stats(13, 9, 4, 4, 7, 15)
 			a.display_name = "Sis Cadısı Vespera"
 			a.max_health = 760
 			a.armor = 6.0
@@ -122,6 +140,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 165
 			a.xp_reward = 220
 		"miniboss_flame":
+			a._set_combat_stats(15, 10, 8, 4, 5, 15)
 			a.display_name = "Alev Başkomutanı Ignis"
 			a.max_health = 920
 			a.armor = 10.0
@@ -136,6 +155,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 210
 			a.xp_reward = 280
 		"sun_god_boss":
+			a._set_combat_stats(17, 12, 10, 6, 9, 18)
 			a.display_name = "Güneş Tanrısı Solarius"
 			a.max_health = 1520
 			a.armor = 13.0
@@ -150,6 +170,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.gold_reward = 420
 			a.xp_reward = 520
 		"forest_boss":
+			a._set_combat_stats(15, 11, 10, 5, 7, 17)
 			a.display_name = "Orman Efendisi Sylvarok"
 			a.max_health = 1150
 			a.armor = 11.0
@@ -166,6 +187,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 		# Goblinler (issue #78): kervan baskınının yapanlar, taraf: GOBLINS.
 		# Model sonra yapılacak; şimdilik küçük ve yeşil iskelet (EnemyVisualBuilder).
 		"goblin":
+			a._set_combat_stats(14, 5, 1, 3, 0, 11)
 			a.display_name = "Goblin Akıncı"
 			a.max_health = 70
 			a.armor = 1.0
@@ -180,6 +202,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 16
 			a.faction = Faction.Id.GOBLINS
 		"goblin_archer":
+			a._set_combat_stats(14, 5, 1, 3, 0, 11)
 			a.display_name = "Goblin Sapancı"
 			a.max_health = 55
 			a.armor = 0.0
@@ -195,6 +218,7 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 			a.xp_reward = 20
 			a.faction = Faction.Id.GOBLINS
 		"boss":
+			a._set_combat_stats(14, 10, 9, 4, 6, 16)
 			a.display_name = "Güneş Muhafızı"
 			a.max_health = 920
 			a.armor = 10.0
@@ -232,3 +256,12 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 		a.damage = roundi(float(a.damage) * dmg_mult)
 
 	return a
+
+
+func _set_combat_stats(p_ac: int, p_attack: int, p_fort: int, p_ref: int, p_will: int, p_dc: int) -> void:
+	armor_class = p_ac
+	attack_bonus = p_attack
+	fort = p_fort
+	ref = p_ref
+	will = p_will
+	save_dc = p_dc

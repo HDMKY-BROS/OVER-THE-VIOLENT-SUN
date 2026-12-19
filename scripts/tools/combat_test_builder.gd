@@ -593,14 +593,14 @@ func _build_teleports() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Kahraman, kamera, HUD, ölüm ekranı, debug paneli (test_map ile aynı kurulum)
+# Kahraman, kamera, ölüm ekranı, debug paneli (HUD ve stat sistemi: combat_test_map.gd)
 # ---------------------------------------------------------------------------
 
 func _build_runtime_nodes() -> void:
 	var enemies: Node3D = _node("Enemies", _root)
 	enemies.position = Vector3.ZERO
 
-	var player := (load("res://scenes/heroes/veyra/veyra.tscn") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	var player := (load("res://scenes/player/player.tscn") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	player.name = "Player"
 	player.position = START
 	_own(player, _root)
@@ -620,11 +620,6 @@ func _build_runtime_nodes() -> void:
 	death.name = "DeathScreen"
 	_own(death, _root)
 	death.set("player", player)
-
-	var hud := (load("res://scenes/ui/game_hud.tscn") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
-	hud.name = "GameHUD"
-	_own(hud, _root)
-	hud.set("hero", player)
 
 	var panel := (load("res://scenes/debug/combat_debug_panel.tscn") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
 	panel.name = "CombatDebugPanel"

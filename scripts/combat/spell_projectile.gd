@@ -19,6 +19,8 @@ var explode_radius: float = 0.0
 var color: Color = Color(0.5, 0.9, 1.0)
 var projectile_scale: float = 1.0
 var is_skill: bool = false
+## Normal saldırı mermisinin saldırı bonusu (issue #81). NO_ROLL: zar yok, hep isabet eder.
+var attack_bonus: int = CombatStats.NO_ROLL
 
 var chill_stacks: int = 0
 var burn_dps: float = 0.0
@@ -119,6 +121,8 @@ func _explode_at(center: Vector3) -> void:
 func _apply_single_hit(target_3d: Node3D) -> void:
 	var health := target_3d.get_node_or_null("Health") as Health
 	if health == null or health.is_dead():
+		return
+	if not CombatStats.roll_hit(attack_bonus, target_3d):
 		return
 	var status := target_3d.get_node_or_null("StatusEffects") as StatusEffectComponent
 	var final_dmg: int = damage

@@ -13,6 +13,8 @@ var hero: ArpgHeroData
 var current_mana: float = 250.0
 var max_mana: float = 250.0
 var mana_regen: float = 8.0
+## Stat sisteminden gelen çarpan (WIS, issue #81). 1.0: etkisiz.
+var mana_regen_multiplier: float = 1.0
 var health_regen: float = 2.5
 
 # İndeks 0 = P, 1 = Q, 2 = W, 3 = E, 4 = R
@@ -56,7 +58,7 @@ func _physics_process(delta: float) -> void:
 
 	# Mana yenilenmesi
 	if current_mana < max_mana:
-		current_mana = minf(current_mana + mana_regen * delta, max_mana)
+		current_mana = minf(current_mana + mana_regen * mana_regen_multiplier * delta, max_mana)
 		mana_changed.emit(current_mana, max_mana)
 
 	# Can yenilenmesi
@@ -301,6 +303,7 @@ func _cast_veyra_w(target_point: Vector3, mult: float) -> void:
 	zone.duration = 3.0
 	zone.tick_interval = 0.5
 	zone.tick_damage = roundi(26.0 * mult)
+	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = true
 	zone.chill_per_tick = 1
 	zone.color = Color(0.32, 0.76, 1.0)
@@ -387,6 +390,7 @@ func _cast_solarion_w(target_point: Vector3, mult: float, radius_mult: float) ->
 	zone.radius = 4.2 * radius_mult
 	zone.delay_before_hit = 0.45
 	zone.burst_damage = roundi(120.0 * mult)
+	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = true
 	zone.burn_dps = 14.0
 	zone.burn_duration = 4.0
@@ -425,6 +429,7 @@ func _cast_solarion_r(target_point: Vector3, mult: float, radius_mult: float) ->
 	zone.tick_interval = 0.5
 	zone.tick_damage = roundi(48.0 * mult)
 	zone.burst_damage = roundi(140.0 * mult)
+	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = true
 	zone.burn_dps = 18.0
 	zone.burn_duration = 4.0
@@ -440,6 +445,11 @@ func _cast_solarion_r(target_point: Vector3, mult: float, radius_mult: float) ->
 # ==============================================================================
 # YARDIMCILAR
 # ==============================================================================
+
+## Alan büyülerinin Ref kurtarma zorluğu (issue #81). Stat sistemi kapalıysa 0: kurtarma yok.
+func _get_save_dc() -> int:
+	return _player.stat_block.get_save_dc() if _player.stat_block != null else 0
+
 
 func _get_passive_max() -> int:
 	if hero == null:
