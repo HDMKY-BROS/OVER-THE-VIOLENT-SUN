@@ -17,7 +17,7 @@ extends CanvasLayer
 ##   gizlenir, "decor_proxy" grubundakiler (dekorun yerini tutan sade kutular) görünür olur.
 ##
 ## Ağ notu: düşman doğurma, silme, dondurma, kahraman değiştirme, can, ölümsüzlük,
-## bekleme süreleri ve ışınlanma oyunun doğrusunu değiştirir; bu yüzden sadece
+## bekleme süreleri, XP, seviye, hazır yapı yükleme ve ışınlanma oyunun doğrusunu değiştirir; bu yüzden sadece
 ## sunucuda çalışır (multiplayer.is_server()). Tek oyunculu modda bu bilgisayar
 ## istemcisi olmayan bir host olduğu için hepsi çalışır. Co-op istemcisinde bu
 ## düğmeler kapalıdır. Oyun hızı, dekor gizleme ve FPS yazısı sadece yereldir.
@@ -31,6 +31,8 @@ const ARCHETYPE_IDS: PackedStringArray = [
 ]
 const SPAWN_COUNTS: PackedInt32Array = [1, 5, 20, 50]
 const TIME_SCALES: PackedFloat32Array = [0.25, 0.5, 1.0, 2.0]
+const XP_MULTIPLIERS: PackedInt32Array = [1, 5, 20]
+const LEVEL_TARGETS: PackedInt32Array = [1, 5, 10, 20]
 ## Toplu doğurmada düşmanlar arası yaklaşık mesafe (sarmal yerleşim).
 const SPAWN_SPACING: float = 1.1
 const STATS_INTERVAL: float = 0.25
@@ -43,6 +45,7 @@ var _archetype_option: OptionButton
 var _spawn_count: int = 1
 var _spawn_armed: bool = false
 var _arm_button: Button
+var _build_option: OptionButton
 var _frozen: bool = false
 var _immortal: bool = false
 var _decor_hidden: bool = false
@@ -152,15 +155,41 @@ func _build_ui() -> void:
 	_panel.add_theme_stylebox_override(&"panel", style)
 	add_child(_panel)
 
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 4)
-	_panel.add_child(box)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override(&"separation", 4)
+	_panel.add_child(root)
 
 	var title := Label.new()
 	title.text = "DEBUG PANELİ (F2)"
 	title.add_theme_color_override(&"font_color", Color(1.0, 0.62, 0.18))
-	box.add_child(title)
+	root.add_child(title)
 
+	var tabs := TabContainer.new()
+	tabs.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	tabs.get_tab_bar().focus_mode = Control.FOCUS_NONE
+	root.add_child(tabs)
+	_build_general_tab(_add_tab(tabs, "Genel"))
+	_build_level_tab(_add_tab(tabs, "Seviye"))
+	_build_map_tab(_add_tab(tabs, "Harita"))
+	# Kısa sekmeye geçince panel de kısalsın.
+	tabs.tab_changed.connect(func(_tab: int) -> void: _panel.reset_size.call_deferred())
+
+	_status_label = Label.new()
+	_status_label.add_theme_color_override(&"font_color", Color(0.7, 0.72, 0.78))
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.custom_minimum_size = Vector2(300.0, 0.0)
+	root.add_child(_status_label)
+
+
+func _add_tab(tabs: TabContainer, text: String) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = text
+	box.add_theme_constant_override(&"separation", 4)
+	tabs.add_child(box)
+	return box
+
+
+func _build_general_tab(box: VBoxContainer) -> void:
 	# Düşman doğurma
 	_add_header(box, "Düşman")
 	_archetype_option = OptionButton.new()
@@ -195,6 +224,9 @@ func _build_ui() -> void:
 	_add_button(hero_row2, "Can doldur", _heal_full, true)
 	_add_button(box, "Karakter ekranı (C)", _toggle_character_sheet, true).tooltip_text = "Irk, geçmiş ve puan dağılımı burada değişir."
 
+
+## Oyun hızı, ışınlanma ve görünüm.
+func _build_map_tab(box: VBoxContainer) -> void:
 	# Oyun hızı (yerel)
 	_add_header(box, "Oyun hızı")
 	var speed_row := _add_row(box)
@@ -224,11 +256,36 @@ func _build_ui() -> void:
 	_add_header(box, "Görünüm")
 	_add_button(box, "Dekoru gizle", _on_decor_toggled, false, true)
 
-	_status_label = Label.new()
-	_status_label.add_theme_color_override(&"font_color", Color(0.7, 0.72, 0.78))
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.custom_minimum_size = Vector2(300.0, 0.0)
-	box.add_child(_status_label)
+
+## Seviye, XP ve hazır yapı düğmeleri (issue #82).
+func _build_level_tab(box: VBoxContainer) -> void:
+	_add_header(box, "XP çarpanı")
+	var xp_row := _add_row(box)
+	var xp_group := ButtonGroup.new()
+	for multiplier: int in XP_MULTIPLIERS:
+		var b: Button = _add_button(xp_row, "%dx" % multiplier, _set_xp_multiplier.bind(multiplier), true)
+		b.toggle_mode = true
+		b.button_group = xp_group
+		b.button_pressed = multiplier == 1
+
+	_add_header(box, "Seviye")
+	var level_row := _add_row(box)
+	_add_button(level_row, "Seviye +1", _add_level, true)
+	for target: int in LEVEL_TARGETS:
+		_add_button(level_row, str(target), _set_level.bind(target), true).tooltip_text = "Doğrudan seviye %d yapar." % target
+	var points_row := _add_row(box)
+	_add_button(points_row, "Puanları sıfırla", _reset_points, true).tooltip_text = "Stat, seviye ve beceri puanlarını geri verir."
+	_add_button(points_row, "Karakter ekranı (C)", _toggle_character_sheet, true)
+
+	_add_header(box, "Hazır yapı")
+	_build_option = OptionButton.new()
+	_build_option.focus_mode = Control.FOCUS_NONE
+	for slot: int in range(1, BuildStorage.SLOT_COUNT + 1):
+		_build_option.add_item(BuildStorage.describe(slot))
+	box.add_child(_build_option)
+	var build_row := _add_row(box)
+	_add_button(build_row, "Yükle", _load_build, true)
+	_add_button(build_row, "Kaydet", _save_build, true).tooltip_text = "Seçili kayıt yerinin üstüne yazar."
 
 
 func _add_header(parent: Control, text: String) -> void:
@@ -387,6 +444,79 @@ func _heal_full() -> void:
 		return
 	player.health.heal(player.health.max_health)
 	_show_status("Can dolduruldu.")
+
+
+# --- Seviye ve hazır yapı (sunucu, issue #82) ---
+
+## Stat sistemi açık kahraman. Yoksa durumu yazar ve null döner.
+func _get_stat_player() -> Player:
+	var player: Player = _get_player()
+	if player == null or not multiplayer.is_server():
+		_show_status("Yaşayan kahraman yok.")
+		return null
+	if player.stat_block == null:
+		_show_status("Stat sistemi bu haritada kapalı.")
+		return null
+	return player
+
+
+func _set_xp_multiplier(multiplier: int) -> void:
+	var player: Player = _get_player()
+	if player == null or not multiplayer.is_server():
+		return
+	player.debug_xp_multiplier = float(multiplier)
+	_show_status("XP çarpanı: %dx" % multiplier)
+
+
+func _add_level() -> void:
+	var player: Player = _get_stat_player()
+	if player != null:
+		_set_level(player.level + 1)
+
+
+func _set_level(new_level: int) -> void:
+	var player: Player = _get_stat_player()
+	if player == null:
+		return
+	if player.set_level(new_level):
+		_show_status("Seviye %d. Puanları C ile dağıt." % player.level)
+	else:
+		_show_status("Kahraman ölüyken seviye değişmez.")
+
+
+func _reset_points() -> void:
+	var player: Player = _get_stat_player()
+	if player == null:
+		return
+	player.stat_block.reset_points()
+	player.refresh_stats()
+	_show_status("Bütün puanlar geri verildi.")
+
+
+func _save_build() -> void:
+	var player: Player = _get_stat_player()
+	if player == null:
+		return
+	var slot: int = _build_option.selected + 1
+	var error: String = BuildStorage.save_build(slot, player.arpg_hero_data.id, player.stat_block)
+	_build_option.set_item_text(_build_option.selected, BuildStorage.describe(slot))
+	_show_status(error if not error.is_empty() else "Kaydedildi: %s" % ProjectSettings.globalize_path(BuildStorage.get_file_path(slot)))
+
+
+func _load_build() -> void:
+	var player: Player = _get_stat_player()
+	if player == null:
+		return
+	var slot: int = _build_option.selected + 1
+	var build: Dictionary = BuildStorage.load_build(slot)
+	# Dosya oyun açıkken dışarıdan konmuş olabilir: adı yenile.
+	_build_option.set_item_text(_build_option.selected, BuildStorage.describe(slot))
+	if build.has("error"):
+		_show_status(build["error"])
+	elif player.apply_build(build["hero"], build["block"]):
+		_show_status("Yüklendi: %s" % BuildStorage.describe(slot))
+	else:
+		_show_status("Kahraman ölüyken yapı yüklenmez.")
 
 
 ## Yerelde çalışır: karakter ekranını açar/kapar (haritada yoksa söyler).

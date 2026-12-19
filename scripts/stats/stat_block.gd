@@ -14,6 +14,8 @@ var background: BackgroundData
 var level: int = 1
 ## Puan alımıyla seçilen statlar (ırk bonusu hariç), StatRules.Stat sırasıyla.
 var bought: PackedInt32Array = PackedInt32Array()
+## Seviye atlayınca gelen stat puanlarından her stata verilen (issue #82). Maliyeti hep 1.
+var level_points: PackedInt32Array = PackedInt32Array()
 ## Becerilere harcanan puanlar, SkillDefs.Skill sırasıyla.
 var skill_points: PackedInt32Array = PackedInt32Array()
 
@@ -26,6 +28,7 @@ static func create_for(hero: ArpgHeroData) -> StatBlock:
 	block.class_data = hero.stat_class
 	block.race = load(DEFAULT_RACE_PATH) as RaceData
 	block.background = hero.default_background
+	block.level_points.resize(StatRules.STAT_COUNT)
 	block.skill_points.resize(SkillDefs.NAMES.size())
 	block.use_recommended()
 	return block
@@ -38,8 +41,18 @@ func use_recommended() -> void:
 	_drop_invalid_skill_points()
 
 
-func clear_stats() -> void:
+## Bütün puanları geri verir: puan alımı, seviye stat puanları ve beceriler. Seviye değişmez.
+func reset_points() -> void:
 	bought.fill(StatRules.get_rules().start_stat)
+	level_points.fill(0)
+	skill_points.fill(0)
+
+
+## Seviye düşerse (F2 paneli) fazla kalan seviye ve beceri puanları geri alınır.
+func set_level(new_level: int) -> void:
+	level = new_level
+	if get_level_points_left() < 0:
+		level_points.fill(0)
 	_drop_invalid_skill_points()
 
 
@@ -50,7 +63,24 @@ func get_points_left() -> int:
 	return StatRules.get_rules().point_budget - spent
 
 
+func get_level_points_total() -> int:
+	return StatRules.level_stat_points(level)
+
+
+func get_level_points_left() -> int:
+	var spent: int = 0
+	for points: int in level_points:
+		spent += points
+	return get_level_points_total() - spent
+
+
 func can_change_stat(stat: StatRules.Stat, step: int) -> bool:
+	if step > 0:
+		return _can_buy(stat, step) or step <= get_level_points_left()
+	return level_points[stat] + step >= 0 or _can_buy(stat, step)
+
+
+func _can_buy(stat: StatRules.Stat, step: int) -> bool:
 	var rules := StatRules.get_rules()
 	var next: int = bought[stat] + step
 	if next < rules.start_stat or next > rules.max_bought_stat:
@@ -59,10 +89,15 @@ func can_change_stat(stat: StatRules.Stat, step: int) -> bool:
 
 
 ## step: +1 ya da -1. Yapılamazsa false döner.
+## Artırırken önce puan alımı, yetmezse seviye puanı harcanır. Azaltırken önce seviye puanı geri gelir.
 func change_stat(stat: StatRules.Stat, step: int) -> bool:
 	if not can_change_stat(stat, step):
 		return false
-	bought[stat] += step
+	var use_level_point: bool = not _can_buy(stat, step) if step > 0 else level_points[stat] + step >= 0
+	if use_level_point:
+		level_points[stat] += step
+	else:
+		bought[stat] += step
 	_drop_invalid_skill_points()
 	return true
 
@@ -73,7 +108,7 @@ func set_race(new_race: RaceData) -> void:
 
 
 func get_stat(stat: StatRules.Stat) -> int:
-	return bought[stat] + (race.get_bonus(stat) if race != null else 0)
+	return bought[stat] + level_points[stat] + (race.get_bonus(stat) if race != null else 0)
 
 
 func get_mod(stat: StatRules.Stat) -> int:
@@ -108,6 +143,16 @@ func get_will() -> int:
 
 func get_save_dc() -> int:
 	return StatRules.save_dc(level, get_mod(class_data.main_stat))
+
+
+# --- Feat ve ağaç hakları (şimdilik sadece sayaç, #83 ve #84 harcayacak) ---
+
+func get_feats_total() -> int:
+	return StatRules.total_feats(level, class_data.has_class_feats, race.bonus_feats if race != null else 0)
+
+
+func get_tree_points_total() -> int:
+	return StatRules.total_tree_points(level)
 
 
 # --- Beceriler ---
@@ -147,7 +192,14 @@ func get_skill_total(skill: SkillDefs.Skill) -> int:
 	return StatRules.skill_total(get_skill_ranks(skill), get_mod(SkillDefs.KEY_STATS[skill]))
 
 
-## INT düşünce beceri puanı da azalır. Harcanan fazla kalırsa beceriler sıfırlanır.
+func has_valid_skill_points() -> bool:
+	for points: int in skill_points:
+		if points < 0 or points > StatRules.max_skill_points(level):
+			return false
+	return get_skill_points_left() >= 0
+
+
+## INT ya da seviye düşünce beceri puanı da azalır. Harcanan fazla kalırsa beceriler sıfırlanır.
 func _drop_invalid_skill_points() -> void:
-	if get_skill_points_left() < 0:
+	if not has_valid_skill_points():
 		skill_points.fill(0)

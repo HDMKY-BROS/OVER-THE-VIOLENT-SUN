@@ -25,6 +25,7 @@ var _points_label: Label
 var _combat_label: Label
 var _effects_label: Label
 var _skill_points_label: Label
+var _rights_label: Label
 ## StatRules.Stat / SkillDefs.Skill sırasıyla satırların parçaları.
 var _stat_values: Array[Label] = []
 var _stat_minus: Array[Button] = []
@@ -47,6 +48,8 @@ func _ready() -> void:
 func bind(player: Player) -> void:
 	_player = player
 	_player.stats_refreshed.connect(_refresh)
+	# Düşman öldürünce başlıktaki XP de yenilensin.
+	_player.progression_changed.connect(func(_level: int, _xp: int, _next: int, _gold: int) -> void: _refresh())
 	_refresh()
 
 
@@ -96,7 +99,7 @@ func _on_recommended_pressed() -> void:
 func _on_clear_pressed() -> void:
 	var block: StatBlock = _get_block()
 	if block != null:
-		block.clear_stats()
+		block.reset_points()
 		_player.refresh_stats()
 
 
@@ -124,19 +127,29 @@ func _refresh() -> void:
 		_title.text = "Stat sistemi bu kahramanda kapalı"
 		return
 
-	_title.text = "%s  |  %s  |  Seviye %d" % [_player.arpg_hero_data.display_name, block.class_data.display_name, block.level]
+	var xp_text: String = "en yüksek seviye" if block.level >= StatRules.get_rules().max_level else "XP %d / %d" % [_player.xp, _player.xp_to_next]
+	_title.text = "%s  |  %s  |  Seviye %d  |  %s" % [
+		_player.arpg_hero_data.display_name, block.class_data.display_name, block.level, xp_text]
 	_race_option.select(_races.find(block.race))
 	_background_option.select(_backgrounds.find(block.background))
 	_race_text.text = block.race.trait_text
 
 	var left: int = block.get_points_left()
-	_points_label.text = "Kalan puan: %d / %d" % [left, StatRules.get_rules().point_budget]
+	_points_label.text = "Kalan puan: %d / %d   Seviye puanı: %d / %d" % [
+		left, StatRules.get_rules().point_budget, block.get_level_points_left(), block.get_level_points_total()]
+	_rights_label.text = "Feat hakkı: %d   Ağaç puanı: %d   (henüz harcanamaz)" % [
+		block.get_feats_total(), block.get_tree_points_total()]
 	for i: int in StatRules.STAT_COUNT:
 		var stat := i as StatRules.Stat
 		var main_mark: String = "  (ana stat)" if stat == block.class_data.main_stat else ""
 		var race_bonus: int = block.race.get_bonus(stat)
-		var race_text: String = "  (%d, ırk %s)" % [block.bought[i], _signed(race_bonus)] if race_bonus != 0 else ""
-		_stat_values[i].text = "%d%s   etki %s%s" % [block.get_stat(stat), race_text, _signed(block.get_mod(stat)), main_mark]
+		var parts: PackedStringArray = [str(block.bought[i])]
+		if race_bonus != 0:
+			parts.append("ırk %s" % _signed(race_bonus))
+		if block.level_points[i] != 0:
+			parts.append("seviye %s" % _signed(block.level_points[i]))
+		var parts_text: String = "  (%s)" % ", ".join(parts) if parts.size() > 1 else ""
+		_stat_values[i].text = "%d%s   etki %s%s" % [block.get_stat(stat), parts_text, _signed(block.get_mod(stat)), main_mark]
 		_stat_minus[i].disabled = not block.can_change_stat(stat, -1)
 		_stat_plus[i].disabled = not block.can_change_stat(stat, 1)
 
@@ -243,13 +256,14 @@ func _build_left(box: VBoxContainer) -> void:
 	var buttons := HBoxContainer.new()
 	box.add_child(buttons)
 	_add_button(buttons, "Önerileni kullan", _on_recommended_pressed)
-	_add_button(buttons, "Sıfırla", _on_clear_pressed)
+	_add_button(buttons, "Puanları sıfırla", _on_clear_pressed)
 
 	_add_label(box, "Savaş", COLOR_HEADER)
 	_combat_label = _add_label(box, "", Color.WHITE)
 
 
 func _build_right(box: VBoxContainer) -> void:
+	_rights_label = _add_label(box, "", COLOR_HEADER)
 	_skill_points_label = _add_label(box, "", COLOR_HEADER)
 	for i: int in SkillDefs.NAMES.size():
 		var row := _add_row(box, SkillDefs.NAMES[i], 130.0, _on_skill_pressed.bind(i))

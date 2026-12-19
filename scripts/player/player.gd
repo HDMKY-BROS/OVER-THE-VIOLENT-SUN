@@ -102,6 +102,8 @@ var controls_locked: bool = false
 ## enable_stats() ile açılır. Şimdilik sadece combat_test_01 açıyor.
 var stat_block: StatBlock
 var _stats_enabled: bool = false
+## F2 panelinin XP çarpanı (issue #82). Normal oyunda hep 1.
+var debug_xp_multiplier: float = 1.0
 ## Kahraman değişip geri gelince seçilen puanlar kaybolmasın: kahraman id -> StatBlock.
 var _stat_blocks: Dictionary = {}
 
@@ -244,6 +246,8 @@ func enable_stats() -> void:
 		return
 	_stats_enabled = true
 	_select_stat_block()
+	if stat_block != null:
+		xp_to_next = StatRules.xp_to_next(level)
 	refresh_stats(true)
 
 
@@ -257,6 +261,30 @@ func refresh_stats(reset_vitals: bool = false) -> void:
 		return
 	_recalculate_stats(reset_vitals)
 	progression_changed.emit(level, xp, xp_to_next, gold)
+
+
+## Sunucuda çalışır: seviyeyi doğrudan ayarlar, can ve mana dolar (F2 paneli, issue #82).
+## Stat sistemi kapalıysa ya da kahraman ölüyse false döner.
+func set_level(new_level: int) -> bool:
+	if not multiplayer.is_server() or stat_block == null or health.is_dead():
+		return false
+	var max_level: int = StatRules.get_rules().max_level
+	level = clampi(new_level, 1, max_level)
+	xp_to_next = StatRules.xp_to_next(level)
+	# Tavanda XP çubuğu dolu görünür.
+	xp = xp_to_next if level == max_level else 0
+	apply_hero(arpg_hero_data, true)
+	return true
+
+
+## Sunucuda çalışır: kayıtlı bir yapıyı (kahraman, seviye, puanlar) yükler (BuildStorage, issue #82).
+func apply_build(hero: ArpgHeroData, block: StatBlock) -> bool:
+	if not multiplayer.is_server() or not _stats_enabled or health.is_dead():
+		return false
+	_stat_blocks[hero.id] = block
+	arpg_hero_data = hero
+	stat_block = block
+	return set_level(block.level)
 
 
 func _select_stat_block() -> void:
@@ -296,14 +324,19 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var stat_dmg_mult: float = 1.0
 	var stat_speed_mult: float = 1.0
 	var stat_mana_mult: float = 1.0
+	var mana_scale: float = 1.0
 	var stat_hp: int = 0
 	if stat_block != null:
-		stat_block.level = level
+		stat_block.set_level(level)
+		# Can artık yüzdeyle değil, can zarı ve CON ile büyür (issue #82).
+		hp_scale = 1.0
+		# abilities.setup ile aynı artış: puan değişince mana seviye 1 değerine düşmesin.
+		mana_scale = 1.0 + float(maxi(level - 1, 0)) * 0.08
 		var dex_mod: int = stat_block.get_mod(StatRules.Stat.DEX)
 		stat_dmg_mult = StatRules.attack_damage_multiplier(arpg_hero_data.is_ranged, stat_block.get_mod(StatRules.Stat.STR), dex_mod)
 		stat_speed_mult = StatRules.attack_speed_multiplier(dex_mod)
 		stat_mana_mult = StatRules.mana_regen_multiplier(stat_block.get_mod(StatRules.Stat.WIS))
-		stat_hp = StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level)
+		stat_hp = StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(stat_block.class_data.hit_die, level)
 		CombatStats.get_or_create(self).apply_block(stat_block, arpg_hero_data.is_ranged)
 
 	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult
@@ -312,7 +345,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	_attack.attack_range = arpg_hero_data.attack_range
 
 	if abilities != null:
-		abilities.max_mana = arpg_hero_data.max_mana + float(t_wis) * 35.0
+		abilities.max_mana = arpg_hero_data.max_mana * mana_scale + float(t_wis) * 35.0
 		abilities.mana_regen = arpg_hero_data.mana_regen + float(t_wis) * 1.5
 		abilities.mana_regen_multiplier = stat_mana_mult
 		if reset_vitals:
@@ -604,13 +637,17 @@ func add_rewards(gold_gain: int, xp_gain: int) -> void:
 	if not multiplayer.is_server() or health.is_dead():
 		return
 	gold += maxi(gold_gain, 0)
-	xp += maxi(xp_gain, 0)
+	xp += roundi(float(maxi(xp_gain, 0)) * debug_xp_multiplier)
 
-	while xp >= xp_to_next:
+	# Stat sistemi açıksa 3.5 XP eğrisi ve seviye tavanı, kapalıysa eski eğri (issue #82).
+	var max_level: int = StatRules.get_rules().max_level
+	while xp >= xp_to_next and (stat_block == null or level < max_level):
 		xp -= xp_to_next
 		level += 1
-		xp_to_next = roundi(float(xp_to_next) * 1.45)
+		xp_to_next = roundi(float(xp_to_next) * 1.45) if stat_block == null else StatRules.xp_to_next(level)
 		_on_level_up()
+	if stat_block != null and level >= max_level:
+		xp = xp_to_next
 
 	progression_changed.emit(level, xp, xp_to_next, gold)
 
@@ -1154,14 +1191,17 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 
 
 func _on_level_up() -> void:
-	skill_points += 1
+	# Ustalık puanı kampanyanındır. Stat sisteminde puanlar StatBlock'tadır (issue #82).
+	if stat_block == null:
+		skill_points += 1
 	if arpg_hero_data != null:
 		apply_hero(arpg_hero_data, false)
 	health.heal(100)
 	abilities.restore_mana(60.0)
 	TopDownCamera.shake_active(0.22)
+	var level_text: String = ("SEVİYE %d! (+1 Yetenek Puanı)" if stat_block == null else "SEVİYE %d! Puan dağıt (C)") % level
 	VfxHelper.spawn_pillar(get_parent(), global_position, 1.8, Color(1.0, 0.85, 0.25), 0.65)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.7, "SEVİYE %d! (+1 Yetenek Puanı)" % level, Color(1.0, 0.88, 0.28), true)
+	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.7, level_text, Color(1.0, 0.88, 0.28), true)
 	talents_changed.emit(skill_points, talents)
 
 

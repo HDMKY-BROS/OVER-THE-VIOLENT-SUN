@@ -34,6 +34,26 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## Eksi statlar çarpanları en fazla buraya kadar düşürür.
 @export_range(0.0, 1.0, 0.05) var min_multiplier: float = 0.1
 
+@export_group("Seviye")
+## Şimdilik 20. Epik seviyeler (21-40) ayrı iş.
+@export_range(1, 40) var max_level: int = 20
+## Bir sonraki seviye için gereken XP = bu sayı × seviye.
+@export_range(1, 10000) var xp_per_level: int = 1000
+## Kendi gücünde (CR = seviye) kaç düşman bir seviye eder.
+@export_range(1, 1000) var kills_per_level: int = 40
+## Düşman bu kadar CR güçlüyse XP iki katına çıkar, bu kadar zayıfsa yarıya iner.
+@export_range(1, 20) var cr_step_for_double_xp: int = 2
+## XP artışında sayılan en büyük güç farkı (çok güçlü boss tek seferde seviyeler atlatmasın).
+@export_range(0, 40) var max_cr_advantage: int = 8
+## Can zarı ve CON her seviye kaç kat can verir (can zarının 1 puanı = 10 can).
+@export_range(1, 100) var health_per_hit_die: int = 10
+## Kaç seviyede bir +1 stat puanı. 4 yapılırsa saf 3.5.
+@export_range(1, 20) var stat_point_every: int = 2
+## İlk seviyedeki feat'ten sonra kaç seviyede bir feat hakkı (3, 6, 9...).
+@export_range(1, 20) var feat_every: int = 3
+## Ek feat hakkı olan sınıflarda (Fighter) ilk seviyeden sonra kaç seviyede bir (2, 4, 6...).
+@export_range(1, 20) var class_feat_every: int = 2
+
 @export_group("İsabet ve kurtarma")
 @export_range(0, 30) var base_armor_class: int = 10
 @export_range(0, 30) var base_save_dc: int = 10
@@ -85,6 +105,44 @@ static func stat_cost(stat_value: int) -> int:
 	for i: int in mini(stat_value - rules.start_stat, rules.step_costs.size()):
 		total += rules.step_costs[i]
 	return total
+
+
+# --- Seviye atlama (issue #82) ---
+
+## Bu seviyeden bir sonrakine geçmek için gereken XP. Toplamı 1000 × seviye × (seviye - 1) ÷ 2 eder.
+static func xp_to_next(level: int) -> int:
+	return get_rules().xp_per_level * level
+
+
+## Öldürülen düşmanın XP'si: düşmanın gücü (CR) kahramanın seviyesinden ne kadar düşükse o kadar az.
+static func kill_xp(challenge_rating: int, level: int) -> int:
+	var rules := get_rules()
+	var even_xp: float = float(xp_to_next(level)) / float(rules.kills_per_level)
+	var difference: int = mini(challenge_rating - level, rules.max_cr_advantage)
+	return maxi(roundi(even_xp * pow(2.0, float(difference) / float(rules.cr_step_for_double_xp))), 1)
+
+
+## İlk seviyeden sonraki her seviye için can zarı ortalaması (d10 = 5,5). CON payı bonus_health'tedir.
+static func level_health(hit_die: int, level: int) -> int:
+	return roundi(float(hit_die + 1) / 2.0 * float(level - 1) * float(get_rules().health_per_hit_die))
+
+
+static func level_stat_points(level: int) -> int:
+	return floori(float(level) / float(get_rules().stat_point_every))
+
+
+## 1, 3, 6, 9... Ek feat hakkı olan sınıfta ayrıca 1, 2, 4, 6...
+static func total_feats(level: int, has_class_feats: bool, race_bonus: int) -> int:
+	var rules := get_rules()
+	var total: int = 1 + floori(float(level) / float(rules.feat_every)) + race_bonus
+	if has_class_feats:
+		total += 1 + floori(float(level) / float(rules.class_feat_every))
+	return total
+
+
+## Yetenek ağacı (#84) gelene kadar sadece sayaç: her seviye 1 puan.
+static func total_tree_points(level: int) -> int:
+	return level
 
 
 # --- Saldırı, savunma, kurtarma ---
