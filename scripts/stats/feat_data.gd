@@ -20,6 +20,10 @@ enum Behavior {
 	MANYSHOT, ## Ek oklar (value = ek okun hasar oranı, count = en fazla ok)
 	PRECISE_SHOT, ## Kalabalıktaki hedefe isabet (value, radius)
 	CROWD_FIGHTER, ## Yakında count düşman varken AC (value, radius)
+	ENDURANCE, ## Can çekişirken her tur stabil olma ihtimali (value)
+	DIEHARD, ## Canı eksiyken de ayakta kalır, can kaybetmez (DownedState)
+	FIELD_MEDIC, ## Kaldırma süresi kısalır (value = oran), kaldırılan +count% canla kalkar
+	RALLY, ## Kaldırılan müttefik hızlanır (value = oran, count = saniye)
 }
 
 @export var id: StringName = &""
@@ -52,6 +56,7 @@ enum Behavior {
 @export_range(-20, 20) var attack_bonus: int = 0
 @export_range(-20, 20) var armor_class: int = 0
 @export_range(0, 1000) var health: int = 0
+@export_range(-20, 20) var fort: int = 0
 ## Normal saldırı hasarı, 0.2 = +%20.
 @export_range(-1.0, 5.0, 0.01) var attack_damage: float = 0.0
 ## Saldırı hızı, 0.2 = +%20.

@@ -1,5 +1,5 @@
 class_name CombatTestMap
-extends Node3D
+extends CoopMap
 ## Savaş test haritalarının kök scripti (combat_test_01, issue #75).
 ##
 ## Harita scripts/tools/combat_test_builder.gd ile kurulur ve navmesh orada bake
@@ -8,6 +8,9 @@ extends Node3D
 ##
 ## Stat sistemi (issue #81) şimdilik sadece bu haritada açılır: kahraman, HUD ve
 ## C (karakter), V (feat) ve T (yetenek ağacı) ekranları burada bağlanır.
+## Yere düşme (issue #85) de stat sistemiyle açılır, arayüzü DownedHud'dur.
+##
+## Co-op: ana menüdeki "HOST (savaş testi)" ile açılır (sadece debug build), ortak kod CoopMap'te.
 ##
 ## Ağ notu: navmesh her bilgisayarda aynı geometriden çıkar, oyunun doğrusunu
 ## değiştirmez. Bu yüzden is_server() kontrolü yoktur. Tek oyunculu modda da aynı.
@@ -20,7 +23,11 @@ const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen
 
 
 func _ready() -> void:
-	_setup_player()
+	# İstemci kendi kahramanı doğana kadar host'un ölüm ekranını görmesin.
+	if not multiplayer.is_server():
+		_bind_local_nodes(null)
+	setup_coop($Player as Player, $Enemies)
+	($Enemies as Node).child_entered_tree.connect(_on_enemy_added)
 	if navigation_region == null or navigation_region.navigation_mesh == null:
 		return
 	if navigation_region.navigation_mesh.get_polygon_count() > 0:
@@ -30,14 +37,21 @@ func _ready() -> void:
 	navigation_region.bake_navigation_mesh(false)
 
 
-## Kahramanın stat sistemini açar, HUD ve karakter ekranını ekler.
-func _setup_player() -> void:
-	var player := get_node_or_null("Player") as Player
-	if player == null:
-		return
-	# Sunucuda çalışır (enable_stats içinde is_server() kontrolü var).
+## Sunucuda çalışır: her kahramanın stat ve yere düşme sistemini açar.
+func _on_player_joined(player: Player) -> void:
 	player.enable_stats()
 
+
+## Ölüm ekranını ve kamerayı yerel kahramana bağlar.
+func _bind_local_nodes(player: Player) -> void:
+	($DeathScreen as DeathScreen).bind_player(player)
+	($MobaCamera as MobaCamera).target = player
+
+
+## Her bilgisayarda: HUD ve karakter ekranlarını kendi kahramanına bağlar.
+func _on_local_player_ready(player: Player) -> void:
+	if not multiplayer.is_server():
+		_bind_local_nodes(player)
 	var hud := ArenaHud.new()
 	hud.name = "ArenaHud"
 	add_child(hud)
@@ -47,6 +61,11 @@ func _setup_player() -> void:
 	hud._wave_label.text = "SAVAŞ TESTİ"
 	hud._enemies_label.hide()
 	hud._kills_label.hide()
+
+	var downed_hud := DownedHud.new()
+	downed_hud.name = "DownedHud"
+	add_child(downed_hud)
+	downed_hud.bind(player)
 
 	var sheet := CHARACTER_SHEET_SCENE.instantiate() as CharacterSheet
 	add_child(sheet)
@@ -60,12 +79,8 @@ func _setup_player() -> void:
 	add_child(tree_screen)
 	tree_screen.bind(player)
 
-	var enemies: Node = get_node_or_null("Enemies")
-	if enemies != null:
-		enemies.child_entered_tree.connect(_on_enemy_added)
 
-
-## F2 panelinden doğan düşmanlar ölünce kahraman XP ve altın alsın.
+## F2 panelinden doğan düşmanlar ölünce kahramanlar XP ve altın alsın.
 func _on_enemy_added(node: Node) -> void:
 	var enemy := node as Enemy
 	if enemy != null and multiplayer.is_server():
@@ -73,11 +88,13 @@ func _on_enemy_added(node: Node) -> void:
 
 
 ## Sunucuda çalışır.
-## XP, tipteki sabit sayı yerine düşmanın gücüne ve kahramanın seviyesine göredir (issue #82).
+## XP, tipteki sabit sayı yerine düşmanın gücüne ve her kahramanın seviyesine göredir (issue #82).
 func _on_enemy_killed(enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
-	var player := get_node_or_null("Player") as Player
-	if multiplayer.is_server() and player != null:
-		var stats: CombatStats = CombatStats.find(enemy)
+	if not multiplayer.is_server():
+		return
+	var stats: CombatStats = CombatStats.find(enemy)
+	for player: Player in get_all_players():
+		var xp: int = xp_reward
 		if stats != null and player.stat_block != null:
-			xp_reward = StatRules.kill_xp(stats.challenge_rating, player.level)
-		player.add_rewards(gold_reward, xp_reward)
+			xp = StatRules.kill_xp(stats.challenge_rating, player.level)
+		player.add_rewards(gold_reward, xp)
