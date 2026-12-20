@@ -19,6 +19,7 @@ const DEFAULTS: Dictionary = {
 	&"character_sheet": [KEY_C],
 	&"feat_picker": [KEY_V],
 	&"skill_tree": [KEY_T],
+	&"revive": [KEY_X],
 }
 
 

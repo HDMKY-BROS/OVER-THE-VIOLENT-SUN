@@ -104,6 +104,8 @@ var stat_block: StatBlock
 var _stats_enabled: bool = false
 ## Feat'lerin savaş etkileri (issue #83). Stat sistemi kapalıyken null.
 var _feat_effects: FeatEffects
+## Yere düşme durumu (issue #85). Stat sistemi kapalıysa null: can 0 olunca eskisi gibi ölür.
+var downed: DownedState
 ## F2 panelinin XP çarpanı (issue #82). Normal oyunda hep 1.
 var debug_xp_multiplier: float = 1.0
 ## Kahraman değişip geri gelince seçilen puanlar kaybolmasın: kahraman id -> StatBlock.
@@ -113,15 +115,15 @@ var _stat_blocks: Dictionary = {}
 ## Sunucudan istemcilere eşitlenen özellikler (NetSync düğümünün ayarı).
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
-	".:net_mana", ".:net_progress", ".:net_cooldowns",
+	".:net_mana", ".:net_progress", ".:net_cooldowns", ".:net_downed",
 ]
 ## Sunucu _update_net_state ile doldurur; istemcide setter'lar uygular. Boş / -1: henüz gelmedi.
 var net_hero_id: String = "":
 	set(value):
 		net_hero_id = value
 		_apply_net_hero()
-## (can, en yüksek can, kalkan)
-var net_vitals: Vector3i = Vector3i(-1, -1, 0):
+## (can, en yüksek can, kalkan, ölüm sınırı). Can eksi olabilir; en yüksek can -1: henüz gelmedi.
+var net_vitals: Vector4i = Vector4i(-1, -1, 0, 0):
 	set(value):
 		net_vitals = value
 		_apply_net_vitals()
@@ -139,6 +141,11 @@ var net_cooldowns: PackedFloat32Array = PackedFloat32Array():
 	set(value):
 		net_cooldowns = value
 		_apply_net_cooldowns()
+## DownedState.to_net. Boş: yere düşme sistemi kapalı.
+var net_downed: PackedFloat32Array = PackedFloat32Array():
+	set(value):
+		net_downed = value
+		_apply_net_downed()
 var _net_sync: MultiplayerSynchronizer
 
 var _marker_tween: Tween
@@ -206,6 +213,7 @@ func _ready() -> void:
 		_apply_net_mana()
 		_apply_net_progress()
 		_apply_net_cooldowns()
+		_apply_net_downed()
 
 
 func _exit_tree() -> void:
@@ -250,6 +258,7 @@ func enable_stats() -> void:
 	_select_stat_block()
 	if stat_block != null:
 		xp_to_next = StatRules.xp_to_next(level)
+		downed = DownedState.get_or_create(self)
 	refresh_stats(true)
 
 
@@ -370,6 +379,8 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 
 	if multiplayer.is_server():
 		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp + stat_hp
+		if downed != null:
+			total_hp = roundi(float(total_hp) * downed.get_max_health_multiplier())
 		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
 	if stat_block != null:
 		if abilities != null and abilities.hero == arpg_hero_data:
@@ -380,7 +391,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 
 ## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
 func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
-	if not multiplayer.is_server() or controls_locked or health.is_dead():
+	if not multiplayer.is_server() or controls_locked or health.is_dead() or is_down():
 		return false
 	if evade_charges <= 0:
 		return false
@@ -621,9 +632,9 @@ func gamble_mystery_item(tier: int = 3) -> LootItem:
 	return rolled
 
 
-## Sunucuda çalışır: kan iksiri (F tuşu) içer ve %45 can yeniler.
+## Sunucuda çalışır: kan iksiri (F tuşu) içer ve %45 can yeniler. Yerdeyken içilemez.
 func use_potion() -> bool:
-	if not multiplayer.is_server() or health.is_dead():
+	if not multiplayer.is_server() or health.is_dead() or is_lying():
 		return false
 	if potions <= 0 or health.current_health >= health.max_health:
 		return false
@@ -683,7 +694,7 @@ func apply_wave_clear_recovery() -> void:
 
 ## Yetenek (HUD tıklaması veya kısayol) ile hedefleme/kullanım başlatır.
 func trigger_skill_slot(slot_index: int) -> void:
-	if controls_locked or health.is_dead() or not is_multiplayer_authority():
+	if controls_locked or health.is_dead() or is_lying() or not is_multiplayer_authority():
 		return
 	var skill: ArpgSkillData = abilities.get_skill(slot_index)
 	if skill == null or skill.target_type == ArpgSkillData.TargetType.PASSIVE:
@@ -909,7 +920,7 @@ func _request_attack(enemy: Enemy) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_attack_path(enemy_path: NodePath) -> void:
-	if not _is_valid_order_sender():
+	if not _is_valid_order_sender() or is_lying():
 		return
 	var enemy := get_node_or_null(enemy_path) as Enemy
 	if enemy == null or enemy.health.is_dead():
@@ -935,7 +946,7 @@ func _request_stop() -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_attack_move(world_position: Vector3) -> void:
-	if not _is_valid_order_sender():
+	if not _is_valid_order_sender() or is_lying():
 		return
 	_pending_interactable = null
 	_attack_target = null
@@ -961,7 +972,7 @@ func _request_evade(target_point: Vector3) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_break_prop(prop_path: NodePath) -> void:
-	if not _is_valid_order_sender():
+	if not _is_valid_order_sender() or is_lying():
 		return
 	var bp := get_node_or_null(prop_path) as BreakableProp
 	if bp == null or bp.is_broken:
@@ -976,7 +987,7 @@ func _request_break_prop(prop_path: NodePath) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_interact(prop_path: NodePath) -> void:
-	if not _is_valid_order_sender():
+	if not _is_valid_order_sender() or is_lying():
 		return
 	var prop := get_node_or_null(prop_path) as InteractableProp
 	if prop == null:
@@ -990,7 +1001,7 @@ func _request_interact(prop_path: NodePath) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
-	if not _is_valid_order_sender():
+	if not _is_valid_order_sender() or is_lying():
 		return
 	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
 	if stat_block != null:
@@ -999,11 +1010,14 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
 		if _hero_rig != null:
 			_hero_rig.trigger_cast_anim(slot_index)
+		if downed != null:
+			downed.on_strenuous_action()
 
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_switch_hero(hero_id: String) -> void:
-	if not _is_valid_order_sender():
+	# Kahraman değişince can dolar: yere düşen (Aciz dahil) böyle kalkamasın.
+	if not _is_valid_order_sender() or is_down():
 		return
 	apply_hero(HeroCatalog.get_by_id(hero_id), true)
 	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, arpg_hero_data.accent_color, 0.45)
@@ -1167,7 +1181,7 @@ func _physics_process(delta: float) -> void:
 		return
 	direction = direction.normalized()
 
-	velocity = direction * move_speed
+	velocity = direction * move_speed * (downed.get_speed_multiplier() if downed != null else 1.0)
 	move_and_slide()
 	_turn_towards(direction, delta)
 	_attack_while_moving()
@@ -1175,7 +1189,7 @@ func _physics_process(delta: float) -> void:
 
 ## Sunucuda çalışır: Vur-Kaç feat'i varsa yürürken menzildeki en yakın düşmana vurur (issue #83).
 func _attack_while_moving() -> void:
-	if _feat_effects == null or not _feat_effects.can_attack_while_moving():
+	if _feat_effects == null or is_down() or not _feat_effects.can_attack_while_moving():
 		return
 	var enemy: Enemy = _find_nearest_enemy(_attack.attack_range)
 	if enemy != null:
@@ -1197,6 +1211,8 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 			for extra_target: Enemy in _feat_effects.get_extra_shot_targets(target_enemy):
 				_fire_auto_attack_projectile(extra_target, _feat_effects.get_extra_shot_multiplier(), side * 0.6)
 				side = -side if side > 0.0 else 1.0 - side
+		if downed != null:
+			downed.on_strenuous_action()
 	else:
 		if _attack.try_attack(target_enemy.health):
 			var was_killed: bool = target_enemy.health.is_dead()
@@ -1206,6 +1222,8 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 				abilities.on_auto_attack_hit(target_enemy)
 			if was_killed and _feat_effects != null:
 				_feat_effects.on_melee_kill(target_enemy)
+			if downed != null:
+				downed.on_strenuous_action()
 
 
 ## Sunucuda çalışır: normal saldırının tek mermisi. damage_mult ve side_offset Çoklu Ok içindir.
@@ -1244,7 +1262,8 @@ func _on_level_up() -> void:
 		skill_points += 1
 	if arpg_hero_data != null:
 		apply_hero(arpg_hero_data, false)
-	health.heal(100)
+	if not is_down():
+		health.heal(100)
 	abilities.restore_mana(60.0)
 	TopDownCamera.shake_active(0.22)
 	var level_text: String = ("SEVİYE %d! (+1 Yetenek Puanı)" if stat_block == null else "SEVİYE %d! Puan dağıt (C, T)") % level
@@ -1304,6 +1323,42 @@ func _find_nearest_enemy(max_range: float) -> Enemy:
 	return nearest
 
 
+# --- Yere düşme (issue #85) ---
+
+## Yerde mi (can çekişiyor ya da stabil)? Stat sistemi kapalıysa hep false.
+func is_lying() -> bool:
+	return downed != null and downed.is_lying()
+
+
+## Canı 0 puan ya da altında mı (Aciz dahil)? Stat sistemi kapalıysa hep false.
+func is_down() -> bool:
+	return downed != null and downed.is_down()
+
+
+## Duruyor ve saldırmıyor mu? Kaldırma için gerekir.
+func is_idle() -> bool:
+	return velocity.length_squared() < 0.01 and not _has_attack_target and not health.is_dead()
+
+
+## Sunucuda çalışır: bütün emirleri bırakır ve durur.
+func halt() -> void:
+	_pending_interactable = null
+	_pending_breakable = null
+	_attack_target = null
+	_has_attack_target = false
+	_attack_move_active = false
+	_nav_agent.target_position = global_position
+	velocity = Vector3.ZERO
+
+
+## DownedState çağırır (sunucuda ve istemcide): modeli yatırır ya da kaldırır.
+func set_lying(lying: bool) -> void:
+	if lying:
+		_cancel_all_targeting()
+	if _hero_rig != null:
+		_hero_rig.set_lying(lying)
+
+
 ## Sunucuda çalışır: can bitince karakter durur, girdi ve hareket kapanır.
 func _on_died() -> void:
 	_cancel_all_targeting()
@@ -1348,7 +1403,9 @@ func set_net_visible_for(peer_id: int, net_visible: bool) -> void:
 func _update_net_state() -> void:
 	if arpg_hero_data != null:
 		net_hero_id = arpg_hero_data.id
-	net_vitals = Vector3i(health.current_health, health.max_health, health.current_shield)
+	net_vitals = Vector4i(health.current_health, health.max_health, health.current_shield, health.death_threshold)
+	if downed != null:
+		net_downed = downed.to_net()
 	if abilities != null:
 		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
 		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
@@ -1385,11 +1442,12 @@ func _apply_net_hero() -> void:
 	apply_hero(HeroCatalog.get_by_id(net_hero_id), false)
 
 
-## İstemcide çalışır: can ve kalkanı uygular. Can sıfıra inerse ölüm, geri gelirse canlanma.
+## İstemcide çalışır: can ve kalkanı uygular. Can ölüm sınırına inerse ölüm, geri gelirse canlanma.
 func _apply_net_vitals() -> void:
-	if not _is_net_client() or net_vitals.x < 0:
+	if not _is_net_client() or net_vitals.y < 0:
 		return
 	var was_dead: bool = health.is_dead()
+	health.death_threshold = net_vitals.w
 	health.max_health = maxi(net_vitals.y, 1)
 	health.current_health = net_vitals.x
 	health.current_shield = net_vitals.z
@@ -1400,6 +1458,15 @@ func _apply_net_vitals() -> void:
 	elif was_dead and not health.is_dead():
 		apply_hero(arpg_hero_data, false)
 		_on_revived()
+
+
+## İstemcide çalışır: yere düşme durumu. İlk gelişte DownedState'i de kurar.
+func _apply_net_downed() -> void:
+	if not _is_net_client() or net_downed.is_empty():
+		return
+	if downed == null:
+		downed = DownedState.get_or_create(self)
+	downed.apply_net(net_downed)
 
 
 func _apply_net_mana() -> void:

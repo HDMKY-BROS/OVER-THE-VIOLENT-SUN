@@ -38,6 +38,8 @@ const CAMPAIGN_ACT2_PATH: String = "res://scenes/levels/campaign_act2.tscn"
 const CAMPAIGN_ACT3_PATH: String = "res://scenes/levels/campaign_act3.tscn"
 ## Co-op'ta açılan harita (karar kaydı 0005: co-op önce Arena'da).
 const COOP_MAP_PATH: String = "res://scenes/levels/arena_map.tscn"
+## Sadece debug build'de görünen düğmeyle açılır: yere düşme ve kaldırma iki oyuncuyla denensin (issue #85).
+const COOP_TEST_MAP_PATH: String = "res://scenes/maps/combat_test_01.tscn"
 const COOP_PORT: int = 7777
 ## Host hariç en fazla kaç oyuncu bağlanabilir (toplam 4 oyuncu).
 const COOP_MAX_CLIENTS: int = 3
@@ -264,9 +266,13 @@ func _on_sound_pressed() -> void:
 
 ## HOST: ENet sunucusu açılır ve Arena yüklenir. Bu bilgisayar sunucudur.
 func _on_host_pressed() -> void:
-	var target_scene := load(COOP_MAP_PATH) as PackedScene
+	_host_map(COOP_MAP_PATH)
+
+
+func _host_map(map_path: String) -> void:
+	var target_scene := load(map_path) as PackedScene
 	if target_scene == null:
-		push_error("MainMenu: co-op haritası yüklenemedi: " + COOP_MAP_PATH)
+		push_error("MainMenu: co-op haritası yüklenemedi: " + map_path)
 		return
 	var peer := ENetMultiplayerPeer.new()
 	var error: Error = peer.create_server(COOP_PORT, COOP_MAX_CLIENTS)
@@ -389,7 +395,7 @@ func _after_server_disconnected() -> void:
 func _client_load_map(scene_path: String) -> void:
 	if multiplayer.is_server():
 		return
-	if scene_path != COOP_MAP_PATH:
+	if scene_path != COOP_MAP_PATH and scene_path != COOP_TEST_MAP_PATH:
 		push_warning("MainMenu: host bilinmeyen bir harita istedi: " + scene_path)
 		return
 	var target_scene := load(scene_path) as PackedScene
@@ -454,6 +460,8 @@ func _hide_menu() -> void:
 # --- Kurulum ---
 
 func _setup_menu_buttons() -> void:
+	if OS.is_debug_build():
+		_add_test_host_button()
 	_single_player_button.pressed.connect(_on_single_player_pressed)
 	_host_button.pressed.connect(_on_host_pressed)
 	_join_button.pressed.connect(_on_join_pressed)
@@ -470,6 +478,17 @@ func _setup_menu_buttons() -> void:
 		button.mouse_entered.connect(button.grab_focus)
 		button.focus_entered.connect(_set_button_highlight.bind(button, true))
 		button.focus_exited.connect(_set_button_highlight.bind(button, false))
+
+
+## Sadece debug build: savaş test haritasını co-op açan küçük düğme, HOST'un altında.
+func _add_test_host_button() -> void:
+	var button := Button.new()
+	button.name = "TestHostButton"
+	button.text = "HOST (savaş testi)"
+	button.add_theme_font_size_override(&"font_size", 14)
+	button.pressed.connect(_host_map.bind(COOP_TEST_MAP_PATH))
+	var host_slot: Node = _host_button.get_parent()
+	host_slot.add_sibling(button)
 
 
 ## Ekranın üstünde ortada duran uyarı yazısı. Boşken görünmez.

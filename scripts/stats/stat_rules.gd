@@ -67,6 +67,37 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(0, 10) var max_skill_over_level: int = 3
 @export_range(0.0, 1.0, 0.05) var cross_class_value: float = 0.5
 
+@export_group("Yere düşme")
+## Yere düşmede 1 puan kaç can eder (issue #85). Can zarıyla aynı ölçek: 3.5'in 1 canı = 10 can.
+@export_range(1, 100) var health_per_downed_point: int = 10
+## Bu kadar puan altına inen ölür (3.5: -10).
+@export_range(1, 50) var death_points: int = 10
+## Can çekişirken bir tur.
+@export_range(0.5, 30.0, 0.5, "suffix:s") var downed_turn_seconds: float = 3.0
+## Her tur kendiliğinden stabil olma ihtimali.
+@export_range(0.0, 1.0, 0.01) var stabilize_chance: float = 0.1
+## Aciz (ve İnatçı) yürüme hızı oranı.
+@export_range(0.0, 1.0, 0.05) var disabled_speed: float = 0.4
+## Yerde sürünme hızı oranı.
+@export_range(0.0, 1.0, 0.01) var crawl_speed: float = 0.1
+## Her Yara azami canı bu kadar düşürür.
+@export_range(0.0, 0.3, 0.01) var max_health_per_wound: float = 0.1
+## Bu kadar Yara'yla tekrar düşen doğrudan ölür.
+@export_range(1, 10) var max_wounds: int = 3
+
+@export_group("Kaldırma")
+@export_range(0.5, 30.0, 0.5, "suffix:s") var revive_seconds: float = 4.0
+@export_range(0.1, 10.0, 0.1, "suffix:s") var min_revive_seconds: float = 1.0
+@export_range(0.5, 10.0, 0.1, "suffix:m") var revive_range: float = 2.0
+## Şifa becerisinin her puanı ve her CHA değiştiricisi süreyi bu kadar kısaltır.
+@export_range(0.0, 1.0, 0.01) var revive_time_per_healing: float = 0.05
+@export_range(0.0, 1.0, 0.01) var revive_time_per_cha: float = 0.05
+## Kaldırılan, azami canın bu oranı + 1 canla kalkar.
+@export_range(0.0, 1.0, 0.05) var revive_health: float = 0.3
+## Kaldıran ya da yerdeki hasar alınca ilerleme bu hıza düşer ve bu kadar sürer.
+@export_range(0.0, 1.0, 0.05) var revive_hurt_speed: float = 0.5
+@export_range(0.0, 10.0, 0.1, "suffix:s") var revive_hurt_seconds: float = 1.0
+
 static var _rules: StatRules
 
 
@@ -213,6 +244,20 @@ static func aura_power_multiplier(cha_mod: int) -> float:
 
 static func bonus_health(con_mod: int, level: int) -> int:
 	return con_mod * level * get_rules().health_per_con
+
+
+# --- Yere düşme ve kaldırma (issue #85) ---
+
+## Canın yere düşme puanı: 0 ile -9 can = 0, -10 ile -19 = -1 ... -100 = -10. Can artıysa 0.
+static func downed_points(current_health: int) -> int:
+	return mini(ceili(float(current_health) / float(get_rules().health_per_downed_point)), 0)
+
+
+## Kaldırma süresi (sn). feat_reduction: Saha Hekimi, 0.4 = %40 kısa.
+static func revive_time(healing_ranks: float, cha_mod: int, feat_reduction: float) -> float:
+	var rules := get_rules()
+	var reduction: float = rules.revive_time_per_healing * floorf(healing_ranks) + rules.revive_time_per_cha * float(cha_mod)
+	return maxf(rules.revive_seconds * (1.0 - reduction) * (1.0 - feat_reduction), rules.min_revive_seconds)
 
 
 static func _multiplier(per_modifier: float, mod: int) -> float:

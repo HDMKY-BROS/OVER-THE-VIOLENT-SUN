@@ -536,10 +536,12 @@ func _on_status_popup(text: String, color: Color) -> void:
 
 ## Sunucuda çalışır: tarafına göre en yakın hedefi döndürür, yoksa null (issue #77).
 ## Oyuncular her mesafeden, siviller CIVILIAN_NOTICE_RANGE, rakip taraftaki düşmanlar
-## RIVAL_NOTICE_RANGE içindeyse aday olur.
+## RIVAL_NOTICE_RANGE içindeyse aday olur. Yere düşmüş oyuncu sadece başka hedef yoksa seçilir (issue #85).
 func _find_nearest_target() -> Node3D:
 	var nearest: Node3D = null
 	var nearest_distance: float = INF
+	var nearest_lying: Node3D = null
+	var nearest_lying_distance: float = INF
 	var tree: SceneTree = get_tree()
 	if Faction.is_hostile(faction, Faction.Id.PLAYERS):
 		for node: Node in tree.get_nodes_in_group("players"):
@@ -547,6 +549,12 @@ func _find_nearest_target() -> Node3D:
 			if player == null or not _is_target_valid(player):
 				continue
 			var distance: float = global_position.distance_squared_to(player.global_position)
+			var downed: DownedState = DownedState.find(player)
+			if downed != null and downed.is_lying():
+				if distance < nearest_lying_distance:
+					nearest_lying_distance = distance
+					nearest_lying = player
+				continue
 			if distance < nearest_distance:
 				nearest_distance = distance
 				nearest = player
@@ -568,7 +576,7 @@ func _find_nearest_target() -> Node3D:
 		if distance < nearest_distance and distance <= rival_range_sq and _is_target_valid(other):
 			nearest_distance = distance
 			nearest = other
-	return nearest
+	return nearest if nearest != null else nearest_lying
 
 
 ## Sunucuda çalışır: hedef hâlâ saldırılabilir mi? Sivil sadece saklanırken ya da

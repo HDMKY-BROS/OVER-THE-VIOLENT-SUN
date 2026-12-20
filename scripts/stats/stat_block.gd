@@ -148,7 +148,7 @@ func get_armor_class() -> int:
 
 
 func get_fort() -> int:
-	return StatRules.base_save(class_data.good_fort, level) + get_mod(StatRules.Stat.CON)
+	return StatRules.base_save(class_data.good_fort, level) + get_mod(StatRules.Stat.CON) + int(sum_feats(&"fort"))
 
 
 func get_ref() -> int:

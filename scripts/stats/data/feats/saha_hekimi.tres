@@ -11,4 +11,6 @@ chain = "Horde"
 sort_order = 160
 required_skill = 3
 required_skill_ranks = 4
-pending_text = "Yere düşme sistemini bekliyor (#85)"
+behavior = 11
+behavior_value = 0.4
+behavior_count = 20

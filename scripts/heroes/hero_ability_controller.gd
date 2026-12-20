@@ -123,7 +123,8 @@ func _physics_process(delta: float) -> void:
 		mana_changed.emit(current_mana, max_mana)
 
 	# Can yenilenmesi
-	if health_regen > 0.0 and _player.health.current_health < _player.health.max_health:
+	# Yere düşen (Aciz dahil) kendiliğinden iyileşmez, yoksa herkes bedavaya kalkardı (issue #85).
+	if health_regen > 0.0 and not _player.is_down() and _player.health.current_health < _player.health.max_health:
 		_health_regen_accum += health_regen * delta
 		if _health_regen_accum >= 1.0:
 			var whole: int = int(_health_regen_accum)

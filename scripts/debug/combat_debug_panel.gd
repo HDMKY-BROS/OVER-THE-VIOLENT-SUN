@@ -17,7 +17,7 @@ extends CanvasLayer
 ##   gizlenir, "decor_proxy" grubundakiler (dekorun yerini tutan sade kutular) görünür olur.
 ##
 ## Ağ notu: düşman doğurma, silme, dondurma, kahraman değiştirme, can, ölümsüzlük,
-## bekleme süreleri, XP, seviye, hazır yapı yükleme ve ışınlanma oyunun doğrusunu değiştirir; bu yüzden sadece
+## bekleme süreleri, XP, seviye, hazır yapı yükleme, yere düşme ve ışınlanma oyunun doğrusunu değiştirir; bu yüzden sadece
 ## sunucuda çalışır (multiplayer.is_server()). Tek oyunculu modda bu bilgisayar
 ## istemcisi olmayan bir host olduğu için hepsi çalışır. Co-op istemcisinde bu
 ## düğmeler kapalıdır. Oyun hızı, dekor gizleme ve FPS yazısı sadece yereldir.
@@ -170,6 +170,7 @@ func _build_ui() -> void:
 	root.add_child(tabs)
 	_build_general_tab(_add_tab(tabs, "Genel"))
 	_build_level_tab(_add_tab(tabs, "Seviye"))
+	_build_downed_tab(_add_tab(tabs, "Düşme"))
 	_build_map_tab(_add_tab(tabs, "Harita"))
 	# Kısa sekmeye geçince panel de kısalsın.
 	tabs.tab_changed.connect(func(_tab: int) -> void: _panel.reset_size.call_deferred())
@@ -290,6 +291,25 @@ func _build_level_tab(box: VBoxContainer) -> void:
 	_add_button(build_row, "Kaydet", _save_build, true).tooltip_text = "Seçili kayıt yerinin üstüne yazar."
 
 
+## Yere düşme testleri (issue #85).
+func _build_downed_tab(box: VBoxContainer) -> void:
+	_add_header(box, "Kendini düşür")
+	var row := _add_row(box)
+	_add_button(row, "0'a (Aciz)", _set_own_points.bind(0), true)
+	_add_button(row, "-5'e", _set_own_points.bind(-5), true).tooltip_text = "Can çekişiyor. 1 puan = %d can." % StatRules.get_rules().health_per_downed_point
+	_add_button(box, "Yara'ları sıfırla", _reset_wounds, true).tooltip_text = "İkinci Nefes hakkını da geri verir."
+
+	_add_header(box, "İkinci Nefes")
+	var mode_row := _add_row(box)
+	var mode_group := ButtonGroup.new()
+	var modes: PackedStringArray = ["Yalnızken", "Açık", "Kapalı"]
+	for mode: int in modes.size():
+		var b: Button = _add_button(mode_row, modes[mode], _set_second_wind_mode.bind(mode), true)
+		b.toggle_mode = true
+		b.button_group = mode_group
+		b.button_pressed = mode == DownedState.second_wind_mode
+
+
 func _add_header(parent: Control, text: String) -> void:
 	var label := Label.new()
 	label.text = text
@@ -371,6 +391,7 @@ func spawn_enemies(archetype_id: String, count: int, center: Vector3) -> void:
 			pos = NavigationServer3D.map_get_closest_point(nav_map, pos)
 		var enemy := ENEMY_SCENE.instantiate() as Enemy
 		enemy.configure_archetype(EnemyArchetype.create(archetype_id, 1))
+		enemy.net_archetype = "%s|1" % archetype_id  # Co-op istemcisi aynı türü kurar.
 		# Konum add_child'dan önce verilir: düşman _ready'de kendi yerini hedef alır (HordeSpawner gibi).
 		if container is Node3D:
 			enemy.position = (container as Node3D).to_local(pos)
@@ -446,6 +467,36 @@ func _heal_full() -> void:
 		return
 	player.health.heal(player.health.max_health)
 	_show_status("Can dolduruldu.")
+
+
+# --- Yere düşme (sunucu, issue #85) ---
+
+## Yere düşme sistemi açık, yaşayan kahraman. Yoksa durumu yazar ve null döner.
+func _get_downed_player() -> Player:
+	var player: Player = _get_stat_player()
+	if player != null and player.downed == null:
+		_show_status("Yere düşme sistemi bu haritada kapalı.")
+		return null
+	return player
+
+
+func _set_own_points(points: int) -> void:
+	var player: Player = _get_downed_player()
+	if player != null:
+		player.health.set_health(points * StatRules.get_rules().health_per_downed_point)
+		_show_status("Can %d puana indirildi." % points)
+
+
+func _reset_wounds() -> void:
+	var player: Player = _get_downed_player()
+	if player != null:
+		player.downed.reset_wounds()
+		_show_status("Yara'lar ve İkinci Nefes sıfırlandı.")
+
+
+func _set_second_wind_mode(mode: int) -> void:
+	if multiplayer.is_server():
+		DownedState.second_wind_mode = mode as DownedState.SecondWindMode
 
 
 # --- Seviye ve hazır yapı (sunucu, issue #82) ---

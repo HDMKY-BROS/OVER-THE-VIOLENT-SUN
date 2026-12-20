@@ -18,7 +18,7 @@ signal damaged(amount: int, is_critical: bool)
 ## İyileşme olduğunda yayılır (sunucuda).
 signal healed(amount: int)
 
-## Can sıfıra indiğinde bir kez yayılır (sunucuda).
+## Can ölüm sınırına (death_threshold, normalde 0) indiğinde bir kez yayılır (sunucuda).
 signal died
 
 ## En yüksek can. Oyun başında can bu değerle başlar.
@@ -29,6 +29,10 @@ signal died
 
 ## Şu anki can. Sadece sunucu değiştirir, diğerleri sadece okur.
 var current_health: int = 0
+
+## Can bu sayıya inince ölür. 0: can bitince ölür (düşman, sivil, eski haritalar).
+## Yere düşebilen kahramanda DownedState bunu eksi yapar (issue #85).
+var death_threshold: int = 0
 
 ## Gelen hasarı candan önce emen geçici kalkan ve kaçınma dokunulmazlığı (i-frame).
 var current_shield: int = 0
@@ -60,19 +64,22 @@ func set_invulnerable(duration: float) -> void:
 
 
 func is_dead() -> bool:
-	return current_health <= 0
+	return current_health <= death_threshold
 
 
 ## Sunucuda çalışır: kahraman veya düşman tipine göre maksimum can ve zırhı ayarlar.
 func configure(new_max_health: int, new_armor: float = 0.0, keep_ratio: bool = false) -> void:
 	if not multiplayer.is_server():
 		return
+	# Yere düşmüş kahramanın (can 0 ya da altı) canı, azami can değişince dolmasın (issue #85).
+	var is_down: bool = keep_ratio and current_health <= 0 and not is_dead()
 	var ratio: float = 1.0
 	if keep_ratio and max_health > 0 and current_health > 0:
 		ratio = clampf(float(current_health) / float(max_health), 0.05, 1.0)
 	max_health = maxi(new_max_health, 1)
 	armor = maxf(new_armor, 0.0)
-	current_health = maxi(roundi(float(max_health) * ratio), 1)
+	if not is_down:
+		current_health = maxi(roundi(float(max_health) * ratio), 1)
 	current_shield = 0
 	_shield_timer = 0.0
 	health_changed.emit(current_health, max_health)
@@ -101,7 +108,17 @@ func heal(amount: int) -> int:
 	return gained
 
 
-## Sunucuda çalışır: canı azaltır (önce zırh ve kalkan uygulanır), sıfıra inerse died yayar.
+## Sunucuda çalışır: canı doğrudan ayarlar; zırh, kalkan ve dokunulmazlık sayılmaz (DownedState, F2).
+func set_health(value: int) -> void:
+	if not multiplayer.is_server() or is_dead():
+		return
+	current_health = clampi(value, death_threshold, max_health)
+	health_changed.emit(current_health, max_health)
+	if is_dead():
+		_die()
+
+
+## Sunucuda çalışır: canı azaltır (önce zırh ve kalkan uygulanır), ölüm sınırına inerse died yayar.
 func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = false) -> int:
 	if not multiplayer.is_server():
 		return 0
@@ -127,14 +144,18 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 		shield_changed.emit(current_shield)
 
 	if remaining > 0:
-		current_health = maxi(current_health - remaining, 0)
+		current_health = maxi(current_health - remaining, death_threshold)
 		health_changed.emit(current_health, max_health)
 
 	damaged.emit(final_damage, is_critical)
-	if current_health == 0:
-		current_shield = 0
-		_shield_timer = 0.0
-		shield_changed.emit(0)
-		died.emit()
+	if is_dead():
+		_die()
 
 	return final_damage
+
+
+func _die() -> void:
+	current_shield = 0
+	_shield_timer = 0.0
+	shield_changed.emit(0)
+	died.emit()

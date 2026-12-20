@@ -206,9 +206,18 @@ func play_action(kind: StringName, slot_index: int) -> void:
 			trigger_hit_flash()
 
 
-## Ölüm animasyonunu oynatır ve son karede bırakır.
+## Yere düşen kahraman yatar, kaldırılınca normal animasyona döner (issue #85).
+func set_lying(lying: bool) -> void:
+	if lying:
+		trigger_death_anim()
+	elif _is_dead:
+		_is_dead = false
+		_current_anim = &""
+
+
+## Ölüm animasyonunu oynatır ve son karede bırakır. Zaten yatıyorsa baştan oynatmaz.
 func trigger_death_anim() -> void:
-	if _anim_player == null or _death_anim.is_empty():
+	if _anim_player == null or _death_anim.is_empty() or _is_dead:
 		return
 	_is_dead = true
 	_action_lock_timer = 0.0

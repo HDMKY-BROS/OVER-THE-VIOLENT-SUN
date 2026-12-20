@@ -294,7 +294,7 @@ func _build_right(box: VBoxContainer) -> void:
 		_skill_minus.append(row[1])
 		_skill_values.append(row[2])
 		_skill_plus.append(row[3])
-	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. Beceriler henüz etkisiz.", COLOR_MUTED)
+	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. Şifa kaldırmayı hızlandırır, diğerleri henüz etkisiz.", COLOR_MUTED)
 
 	_add_label(box, "Stat etkileri", COLOR_HEADER)
 	_effects_label = _add_label(box, "", Color.WHITE)
