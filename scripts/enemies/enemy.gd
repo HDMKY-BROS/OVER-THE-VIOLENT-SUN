@@ -11,6 +11,9 @@ extends CharacterBody3D
 ## (multiplayer.is_server()). Co-op'ta (karar kaydı 0005, adım 4) düşmanı
 ## ArenaMap'in EnemySpawner'ı istemcilere doğurur; konum, dönüş, hız, tür
 ## (net_archetype) ve can (net_vitals) NetSync ile sunucudan gelir.
+##
+## Davranış profili (issue #86): behavior doluysa hedefi, gidilecek noktayı ve durma kararını o verir
+## (scripts/enemies/behaviors). Boşsa (combat_test_01 dışındaki her yer) düşman eskisi gibi davranır.
 
 signal killed(enemy: Enemy, gold_reward: int, xp_reward: int)
 
@@ -20,6 +23,11 @@ signal killed(enemy: Enemy, gold_reward: int, xp_reward: int)
 const CIVILIAN_NOTICE_RANGE: float = 12.0
 const RIVAL_NOTICE_RANGE: float = 14.0
 signal boss_summon_requested(origin: Vector3)
+
+## Hızlı elitin yürüme ve saldırı hızı çarpanı.
+const HASTED_MULTIPLIER: float = 1.32
+## Saklanan düşmanın saydamlığı (0 = görünür, 1 = hiç görünmez).
+const HIDDEN_TRANSPARENCY: float = 0.82
 
 ## Düşmanın yürüme hızı.
 @export_range(0.5, 20.0, 0.1, "suffix:m/s") var move_speed: float = 3.5
@@ -50,6 +58,8 @@ var gold_reward: int = 12
 var xp_reward: int = 20
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
+## Sadece sunucuda dolar, set_behavior ile değişir.
+var behavior: EnemyBehavior
 
 var _base_color: Color = Color(0.9, 0.15, 0.15)
 var _accent_color: Color = Color(1.0, 0.45, 0.2)
@@ -64,9 +74,9 @@ var _pending_archetype: EnemyArchetype = null
 
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
 const NET_SYNC_PROPERTIES: PackedStringArray = [
-	".:position", ".:rotation", ".:velocity", ".:net_archetype", ".:net_vitals",
+	".:position", ".:rotation", ".:velocity", ".:net_archetype", ".:net_vitals", ".:net_hidden",
 ]
-## "tür|dalga" (ör. "golem|3"). Sunucuda WaveManager doğurmadan önce yazar; istemcide
+## "tür|dalga" (ör. "golem|3"), elitse "tür|dalga|özellik" (ör. "golem|1|molten"). Sunucuda WaveManager doğurmadan önce yazar; istemcide
 ## setter aynı türü kurar (model, boy, can barı).
 var net_archetype: String = "":
 	set(value):
@@ -83,6 +93,14 @@ var net_vitals: Vector2i = Vector2i(-1, -1):
 			health.max_health = maxi(value.y, 1)
 			health.current_health = value.x
 			health.health_changed.emit(health.current_health, health.max_health)
+## Pusucu saklanıyor: model yarı saydam, can barı gizli. Her bilgisayarda görüntüyü günceller.
+var net_hidden: bool = false:
+	set(value):
+		if net_hidden == value:
+			return
+		net_hidden = value
+		if is_node_ready():
+			_apply_hidden()
 var _net_sync: MultiplayerSynchronizer
 
 
@@ -114,6 +132,42 @@ func _ready() -> void:
 	if is_elite:
 		_assign_elite_affix()
 		_add_elite_aura()
+	if net_hidden:
+		_apply_hidden()
+
+
+## Sunucuda çalışır: davranış profilini değiştirir. null: eski davranış.
+func set_behavior(new_behavior: EnemyBehavior) -> void:
+	if not multiplayer.is_server():
+		return
+	if behavior != null:
+		behavior.removed()
+	behavior = new_behavior
+	if behavior != null:
+		behavior.setup(self)
+
+
+## Sunucuda çalışır: yaşayan düşmanın sayılarını değiştirir (F2 kaydırıcıları). Model ve can oranı korunur.
+func retune(a: EnemyArchetype) -> void:
+	if not multiplayer.is_server() or health.is_dead():
+		return
+	faction = a.faction
+	move_speed = a.move_speed
+	gold_reward = a.gold_reward
+	xp_reward = a.xp_reward
+	_attack.damage = a.damage
+	_attack.attack_speed = a.attack_speed
+	health.configure(a.max_health, a.armor, true)
+	CombatStats.get_or_create(self).apply_archetype(a)
+
+
+func _apply_hidden() -> void:
+	for node: Node in find_children("*", "GeometryInstance3D", true, false):
+		(node as GeometryInstance3D).transparency = HIDDEN_TRANSPARENCY if net_hidden else 0.0
+	if _health_bar != null:
+		# Can barı her karede kendini görünür yapar, bu yüzden işlemesi de durur.
+		_health_bar.set_process(not net_hidden)
+		_health_bar.visible = not net_hidden
 
 
 ## Düşmanı uyandırır ve yakınındaki sürüyü de harekete geçirir.
@@ -220,7 +274,7 @@ func _physics_process(delta: float) -> void:
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
 		_repath_timer = repath_interval
-		var candidate: Node3D = _find_nearest_target()
+		var candidate: Node3D = behavior.update_target() if behavior != null else _find_nearest_target()
 		if not _is_awake:
 			if candidate != null and global_position.distance_to(candidate.global_position) <= aggro_range:
 				wake_up()
@@ -228,7 +282,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			_target = candidate
 		if _is_awake and _target != null:
-			_nav_agent.target_position = _target.global_position
+			_nav_agent.target_position = behavior.get_move_point(_target) if behavior != null else _target.global_position
 
 	if not _is_awake:
 		velocity = Vector3.ZERO
@@ -275,8 +329,12 @@ func _physics_process(delta: float) -> void:
 					var offset_dir: Vector3 = (_target.global_position - global_position).normalized()
 					_spawn_miniboss_slam(_target.global_position + offset_dir * 3.0)
 
+	if behavior != null:
+		behavior.tick(delta)
 	var desired_velocity: Vector3 = Vector3.ZERO
-	if _target != null and _attack.is_in_range(self, _target):
+	var in_range: bool = _target != null and _attack.is_in_range(self, _target)
+	var stands: bool = in_range and (behavior == null or behavior.holds_position(_target))
+	if in_range and (behavior == null or behavior.can_attack(_target)):
 		_face(_target.global_position - global_position, delta)
 		if is_ranged:
 			_try_ranged_attack(_target)
@@ -292,11 +350,15 @@ func _physics_process(delta: float) -> void:
 					VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, "+%d CAN EMME" % leech, Color(0.95, 0.22, 0.36))
 				elif is_elite and elite_affix == "frost":
 					VfxHelper.spawn_floating_text(get_parent(), _target.global_position + Vector3.UP * 0.4, "BUZLU DARBE!", Color(0.45, 0.88, 1.0))
-	elif _target != null and not _nav_agent.is_navigation_finished():
+				if behavior != null:
+					behavior.attacked()
+	if not stands and _target != null and not _nav_agent.is_navigation_finished():
 		var direction: Vector3 = _nav_agent.get_next_path_position() - global_position
 		direction.y = 0.0
 		if direction.length_squared() > 0.0001:
 			var current_speed: float = move_speed * status.get_speed_multiplier()
+			if behavior != null:
+				current_speed *= behavior.get_speed_multiplier()
 			desired_velocity = direction.normalized() * current_speed
 
 	# Kaçınma açıksa güvenli hız velocity_computed sinyaliyle gelir.
@@ -313,6 +375,8 @@ func _try_ranged_attack(target_player: Node3D) -> void:
 	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
 	if _rig != null:
 		_rig.trigger_attack_anim()
+	if behavior != null:
+		behavior.attacked()
 	var proj := SpellProjectile.new()
 	proj.speed = 15.0
 	proj.max_range = _attack.attack_range + 4.0
@@ -436,6 +500,8 @@ func _on_died() -> void:
 
 func _on_damaged(amount: int, is_critical: bool) -> void:
 	wake_up()
+	if behavior != null:
+		behavior.damaged()
 	AudioManager.play_sfx("melee_hit", -9.0)
 	if _rig != null:
 		_rig.trigger_hit_flash()
@@ -450,8 +516,8 @@ func _assign_elite_affix() -> void:
 	var pool: Array[String] = ["molten", "frost", "vampiric", "hasted"]
 	elite_affix = pool[randi() % pool.size()]
 	if elite_affix == "hasted":
-		move_speed *= 1.32
-		_attack.attack_speed *= 1.32
+		move_speed *= HASTED_MULTIPLIER
+		_attack.attack_speed *= HASTED_MULTIPLIER
 
 
 func _get_affix_label() -> String:
@@ -647,8 +713,11 @@ func _show_rig_action(kind: StringName, slot_index: int) -> void:
 
 func _archetype_from_net() -> EnemyArchetype:
 	var parts: PackedStringArray = net_archetype.split("|")
-	if parts.size() != 2 or parts[0].is_empty():
+	if parts.size() < 2 or parts[0].is_empty():
 		return null
+	if parts.size() > 2:
+		is_elite = true
+		elite_affix = parts[2]
 	return EnemyArchetype.create(parts[0], parts[1].to_int())
 
 

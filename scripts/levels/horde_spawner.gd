@@ -11,6 +11,9 @@ extends Node3D
 ## (ör. goblinler); group_size 1'den büyükse düşmanlar aynı noktadan grup halinde doğar ve
 ## ölenlerin yerine grup, eksik sayısı group_size'a ulaşınca birlikte gelir.
 ##
+## Dışarıdan çağırma (issue #86): auto_fill kapalıysa nüfusu kendisi tamamlamaz, sadece spawn_at ile
+## istenen düşmanı doğurur. Dalgaları HordeDirector kurar.
+##
 ## Ağ notu: düşman doğurma ve sayaç yalnızca sunucuda çalışır
 ## (multiplayer.is_server()). Tek oyunculu modda is_server() true döner.
 
@@ -42,6 +45,12 @@ extends Node3D
 ## Aynı noktadan birlikte doğan düşman sayısı. 1 ise eskisi gibi tek tek doğar.
 @export_range(1, 20, 1) var group_size: int = 1
 
+## Açıksa nüfusu kendisi tamamlar (eskisi gibi). Kapalıysa düşman sadece spawn_at ile doğar.
+@export var auto_fill: bool = true
+
+## Navmesh yüzeyi yerden bu kadar yukarıdadır (enemy.tscn > NavigationAgent3D.path_height_offset).
+const NAVMESH_HEIGHT: float = 0.5
+
 ## Uygun nokta bulunamazsa yeniden deneme aralığı.
 const RETRY_INTERVAL: float = 0.5
 
@@ -52,6 +61,8 @@ var _respawn_timers: Array[float] = []
 
 func _ready() -> void:
 	if not multiplayer.is_server():
+		return
+	if not auto_fill:
 		return
 	# Ertelenir: sahnenin geri kalanı (oyuncu, düşman kabı) hazır olsun.
 	_fill_initial.call_deferred()
@@ -83,6 +94,30 @@ func _physics_process(delta: float) -> void:
 ## Şu an sahnede yaşayan (spawner'ın doğurduğu) düşman sayısı.
 func get_alive_count() -> int:
 	return _alive_count
+
+
+## Sunucuda çalışır: verilen yerde tek bir düşman doğurur (auto_fill kapalıyken kullanılır).
+## affix doluysa elittir (ör. "molten"). Düşmanı döndürür.
+func spawn_at(archetype: EnemyArchetype, spawn_position: Vector3, affix: String = "") -> Enemy:
+	if not multiplayer.is_server():
+		return null
+	var container: Node3D = enemies_container if enemies_container != null else self
+	var enemy := enemy_scene.instantiate() as Enemy
+	enemy.configure_archetype(archetype)
+	enemy.is_elite = not affix.is_empty()
+	enemy.elite_affix = affix
+	enemy.net_archetype = "%s|1" % archetype.id if affix.is_empty() else "%s|1|%s" % [archetype.id, affix]
+	enemy.position = container.to_local(spawn_position)
+	container.add_child(enemy, true)
+	return enemy
+
+
+## İstenen noktaya en yakın yürünebilir yer. Navmesh yüzeyi değil, zemin yüksekliği döner:
+## yukarıda doğan düşman yolun ilk noktasına "varamaz" ve yürümez.
+static func get_ground_point(nav_map: RID, wanted: Vector3) -> Vector3:
+	if NavigationServer3D.map_get_regions(nav_map).is_empty():
+		return wanted
+	return NavigationServer3D.map_get_closest_point(nav_map, wanted) + Vector3.DOWN * NAVMESH_HEIGHT
 
 
 ## Sunucuda çalışır: başlangıçta düşman sayısını max_alive'a tamamlar.

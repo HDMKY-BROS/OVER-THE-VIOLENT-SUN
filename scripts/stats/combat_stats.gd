@@ -27,6 +27,7 @@ var will: int = 0
 var save_dc: int = 0
 ## Düşmanın gücü, XP hesabında kullanılır (issue #82). Kahramanda kullanılmaz.
 var challenge_rating: int = 1
+var xp_multiplier: float = 1.0
 
 
 static func find(target: Node) -> CombatStats:
@@ -60,6 +61,7 @@ func apply_archetype(a: EnemyArchetype) -> void:
 	will = a.will
 	save_dc = a.save_dc
 	challenge_rating = a.challenge_rating
+	xp_multiplier = a.xp_multiplier
 
 
 ## Saldıranın bu hedefe karşı saldırı bonusu. Zar gerekmiyorsa NO_ROLL.

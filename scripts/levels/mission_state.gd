@@ -8,6 +8,9 @@ extends Node
 ## ceset listesi ve seçim ekranı RPC ile gider; istemci sadece seçtiği kahramanı bildirir ve sunucu
 ## bunu kontrol eder. Tek oyunculuda bu bilgisayar istemcisi olmayan bir host'tur.
 
+## Sunucuda: görev bitti (parti öldü ya da başarıyla), düşmanlar silinmek üzere (issue #86).
+signal mission_ended
+
 const GROUP: StringName = &"mission_state"
 ## Bütün parti öldükten kaç saniye sonra başlangıca dönülür (yazı okunsun).
 const WIPE_DELAY: float = 3.0
@@ -113,6 +116,7 @@ func finish_mission() -> void:
 
 ## Yeni bölüm başlar: Hardcore'da ölenler yeni karakter seçer, diğerleri tam canla başlangıca döner.
 func _end_mission() -> void:
+	mission_ended.emit()
 	for node: Node in _enemies.get_children():
 		if node is Enemy:
 			node.queue_free()
