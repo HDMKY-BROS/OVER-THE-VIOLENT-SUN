@@ -106,6 +106,8 @@ var _stats_enabled: bool = false
 var _feat_effects: FeatEffects
 ## Yere düşme durumu (issue #85). Stat sistemi kapalıysa null: can 0 olunca eskisi gibi ölür.
 var downed: DownedState
+## Hardcore'da ölen kahramanlar (sunucuda): 1/2/3 ile bunlara dönülemez.
+var lost_hero_ids: Array[String] = []
 ## F2 panelinin XP çarpanı (issue #82). Normal oyunda hep 1.
 var debug_xp_multiplier: float = 1.0
 ## Kahraman değişip geri gelince seçilen puanlar kaybolmasın: kahraman id -> StatBlock.
@@ -292,7 +294,7 @@ func set_level(new_level: int) -> bool:
 func apply_build(hero: ArpgHeroData, block: StatBlock) -> bool:
 	if not multiplayer.is_server() or not _stats_enabled or health.is_dead():
 		return false
-	_stat_blocks[hero.id] = block
+	_stat_blocks[hero.get_net_id()] = block
 	arpg_hero_data = hero
 	stat_block = block
 	return set_level(block.level)
@@ -301,9 +303,9 @@ func apply_build(hero: ArpgHeroData, block: StatBlock) -> bool:
 func _select_stat_block() -> void:
 	if not _stats_enabled:
 		return
-	if not _stat_blocks.has(arpg_hero_data.id):
-		_stat_blocks[arpg_hero_data.id] = StatBlock.create_for(arpg_hero_data)
-	stat_block = _stat_blocks[arpg_hero_data.id]
+	if not _stat_blocks.has(arpg_hero_data.get_net_id()):
+		_stat_blocks[arpg_hero_data.get_net_id()] = StatBlock.create_for(arpg_hero_data)
+	stat_block = _stat_blocks[arpg_hero_data.get_net_id()]
 
 
 func _recalculate_stats(reset_vitals: bool) -> void:
@@ -352,6 +354,8 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 		stat_dmg_mult *= 1.0 + stat_block.sum_feats(&"attack_damage")
 		stat_speed_mult *= 1.0 + stat_block.sum_feats(&"attack_speed")
 		_feat_effects = FeatEffects.get_or_create(self)
+		if downed != null:
+			stat_dmg_mult *= downed.get_survival_multiplier()
 		# Yetenek ağacının pasifleri (issue #84).
 		stat_dmg_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.ATTACK_DAMAGE)
 		stat_speed_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.ATTACK_SPEED)
@@ -380,7 +384,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	if multiplayer.is_server():
 		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp + stat_hp
 		if downed != null:
-			total_hp = roundi(float(total_hp) * downed.get_max_health_multiplier())
+			total_hp = roundi(float(total_hp) * downed.get_max_health_multiplier() * downed.get_survival_multiplier())
 		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
 	if stat_block != null:
 		if abilities != null and abilities.hero == arpg_hero_data:
@@ -1006,6 +1010,8 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
 	if stat_block != null:
 		dmg_scale *= StatRules.skill_damage_multiplier(stat_block.get_mod(stat_block.class_data.main_stat))
+	if downed != null:
+		dmg_scale *= downed.get_survival_multiplier()
 	if abilities.execute_skill(slot_index, target_point, dmg_scale):
 		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
 		if _hero_rig != null:
@@ -1017,7 +1023,7 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func _request_switch_hero(hero_id: String) -> void:
 	# Kahraman değişince can dolar: yere düşen (Aciz dahil) böyle kalkamasın.
-	if not _is_valid_order_sender() or is_down():
+	if not _is_valid_order_sender() or is_down() or hero_id in lost_hero_ids:
 		return
 	apply_hero(HeroCatalog.get_by_id(hero_id), true)
 	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, arpg_hero_data.accent_color, 0.45)
@@ -1359,6 +1365,57 @@ func set_lying(lying: bool) -> void:
 		_hero_rig.set_lying(lying)
 
 
+# --- Ölüm bedeli ve yeni karakter (issue #85, MissionState çağırır) ---
+
+## Sunucuda çalışır: Normal modun ölüm bedelini alır. Seviye düşmez. Sonuç: (XP, altın).
+func take_death_penalty() -> Vector2i:
+	if not multiplayer.is_server():
+		return Vector2i.ZERO
+	var rules := StatRules.get_rules()
+	# Seviye tavanında XP çubuğu sadece dolu görünür, kaybedilecek XP yoktur.
+	var xp_loss: int = 0 if level >= rules.max_level else mini(roundi(float(xp_to_next) * rules.death_xp_loss), xp)
+	var gold_loss: int = roundi(float(gold) * rules.death_gold_loss)
+	xp -= xp_loss
+	gold -= gold_loss
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	return Vector2i(xp_loss, gold_loss)
+
+
+## Sunucuda çalışır: ceset alındı. Sahibi hâlâ ölüyse seviye atlama bir sonraki ödülü bekler.
+func restore_death_penalty(xp_amount: int, gold_amount: int) -> void:
+	if not multiplayer.is_server():
+		return
+	gold += gold_amount
+	if stat_block == null or level < StatRules.get_rules().max_level:
+		xp += xp_amount
+	progression_changed.emit(level, xp, xp_to_next, gold)
+	add_rewards(0, 0)
+
+
+## Sunucuda çalışır: şu anki kahraman Hardcore'da kalıcı öldü. Paralı askerin yerine yenisi bulunur.
+func lose_current_hero() -> void:
+	if multiplayer.is_server() and not arpg_hero_data.is_mercenary:
+		lost_hero_ids.append(arpg_hero_data.id)
+
+
+## Sunucuda çalışır: ölen karakterin yerine yenisi. Eşya, altın ve puanlar eskisiyle gider.
+func start_new_character(hero: ArpgHeroData, new_level: int) -> void:
+	if not multiplayer.is_server() or not health.is_dead():
+		return
+	equipped_items.clear()
+	backpack.clear()
+	weapon_upgrade_level = 0
+	armor_upgrade_level = 0
+	potions = 3
+	gold = 0
+	xp = 0
+	level = new_level
+	xp_to_next = StatRules.xp_to_next(level)
+	_stat_blocks[hero.get_net_id()] = StatBlock.create_for(hero)
+	apply_hero(hero, true)
+	_on_revived()
+
+
 ## Sunucuda çalışır: can bitince karakter durur, girdi ve hareket kapanır.
 func _on_died() -> void:
 	_cancel_all_targeting()
@@ -1402,7 +1459,7 @@ func set_net_visible_for(peer_id: int, net_visible: bool) -> void:
 ## Sunucuda çalışır: eşitlenen özellikleri günceller (NetSync değişeni gönderir).
 func _update_net_state() -> void:
 	if arpg_hero_data != null:
-		net_hero_id = arpg_hero_data.id
+		net_hero_id = arpg_hero_data.get_net_id()
 	net_vitals = Vector4i(health.current_health, health.max_health, health.current_shield, health.death_threshold)
 	if downed != null:
 		net_downed = downed.to_net()
@@ -1437,9 +1494,9 @@ func _is_net_client() -> bool:
 func _apply_net_hero() -> void:
 	if not _is_net_client() or net_hero_id.is_empty():
 		return
-	if arpg_hero_data != null and arpg_hero_data.id == net_hero_id:
+	if arpg_hero_data != null and arpg_hero_data.get_net_id() == net_hero_id:
 		return
-	apply_hero(HeroCatalog.get_by_id(net_hero_id), false)
+	apply_hero(HeroCatalog.get_by_net_id(net_hero_id), false)
 
 
 ## İstemcide çalışır: can ve kalkanı uygular. Can ölüm sınırına inerse ölüm, geri gelirse canlanma.

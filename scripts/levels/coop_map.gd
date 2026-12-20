@@ -4,13 +4,11 @@ extends Node3D
 ## aynısıdır: her oyuncuya bir kahraman doğar, düşmanlar ve efektler istemcilere gider.
 ## Haritanın scripti bundan türer, _ready'de setup_coop çağırır ve alttaki _on_... yöntemlerini doldurur.
 ##
-## Ağ notu: doğurma, eşitleme ve canlandırma sadece sunucudadır (multiplayer.is_server()). Sahnedeki
+## Ağ notu: doğurma ve eşitleme sadece sunucudadır (multiplayer.is_server()). Sahnedeki
 ## kahraman host'undur; tek oyunculuda istemci olmadığı için hiçbir şey doğmaz ve gönderilmez.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const ENEMY_SCENE_PATH: String = "res://scenes/enemies/enemy.tscn"
-## Co-op'ta ölen kahramanın kaç saniye sonra canlanacağı.
-const REVIVE_DELAY: float = 6.0
 
 ## Bu bilgisayarın kahramanı. Host'ta sahnedeki; istemcide doğunca atanır.
 var local_player: Player
@@ -63,6 +61,11 @@ func _on_player_joined(_player: Player) -> void:
 
 ## Her bilgisayarda: kendi kahramanı hazır; kamera ve arayüz buna bağlanır.
 func _on_local_player_ready(_player: Player) -> void:
+	pass
+
+
+## Sunucuda: bir kahraman öldü.
+func _on_player_died(_player: Player) -> void:
 	pass
 
 
@@ -127,16 +130,6 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		p.queue_free()
 
 
-## Sunucuda: co-op'ta ölen kahraman bir süre sonra canlanır. Tek oyunculuda ölüm ekranı
-## haritayı baştan başlatır, burada bir şey yapılmaz.
-func _on_player_died(p: Player) -> void:
-	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-		return
-	get_tree().create_timer(REVIVE_DELAY).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.revive())
-
-
 # --- Düşmanlar ve efektler ---
 
 ## Sunucuda: yeni düşman hazır olunca haritayı yüklemiş oyunculara açılır (doğar).
@@ -151,17 +144,18 @@ func _on_enemy_entered(node: Node) -> void:
 
 ## Sunucuda: VfxHelper efektini istemcilere iletir.
 func relay_effect(method: StringName, args: Array) -> void:
-	for peer_id: int in _relay_peers():
+	for peer_id: int in get_ready_peers():
 		_show_effect.rpc_id(peer_id, method, args)
 
 
 ## Sunucuda: mermi / alan görüntüsünü istemcilere iletir (kind: projectile, aoe).
 func relay_node_spawn(kind: StringName, props: Dictionary) -> void:
-	for peer_id: int in _relay_peers():
+	for peer_id: int in get_ready_peers():
 		_show_node_spawn.rpc_id(peer_id, kind, props)
 
 
-func _relay_peers() -> Array[int]:
+## Sunucuda: haritayı yüklemiş ve hâlâ bağlı oyuncular.
+func get_ready_peers() -> Array[int]:
 	var connected: PackedInt32Array = multiplayer.get_peers()
 	return _ready_peers.filter(func(peer_id: int) -> bool: return peer_id in connected)
 

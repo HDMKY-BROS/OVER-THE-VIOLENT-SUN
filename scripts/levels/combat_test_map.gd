@@ -8,7 +8,8 @@ extends CoopMap
 ##
 ## Stat sistemi (issue #81) şimdilik sadece bu haritada açılır: kahraman, HUD ve
 ## C (karakter), V (feat) ve T (yetenek ağacı) ekranları burada bağlanır.
-## Yere düşme (issue #85) de stat sistemiyle açılır, arayüzü DownedHud'dur.
+## Yere düşme (issue #85) de stat sistemiyle açılır, arayüzü DownedHud'dur. Ölüm bedeli, ceset ve
+## görev sonu MissionState'tedir.
 ##
 ## Co-op: ana menüdeki "HOST (savaş testi)" ile açılır (sadece debug build), ortak kod CoopMap'te.
 ##
@@ -21,11 +22,17 @@ const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen
 
 @export var navigation_region: NavigationRegion3D
 
+var mission: MissionState
+
 
 func _ready() -> void:
 	# İstemci kendi kahramanı doğana kadar host'un ölüm ekranını görmesin.
 	if not multiplayer.is_server():
 		_bind_local_nodes(null)
+	mission = MissionState.new()
+	mission.name = "MissionState"
+	mission.setup(self, $Enemies, $DeathScreen as DeathScreen, ($Player as Player).position)
+	add_child(mission)
 	setup_coop($Player as Player, $Enemies)
 	($Enemies as Node).child_entered_tree.connect(_on_enemy_added)
 	if navigation_region == null or navigation_region.navigation_mesh == null:
@@ -40,6 +47,24 @@ func _ready() -> void:
 ## Sunucuda çalışır: her kahramanın stat ve yere düşme sistemini açar.
 func _on_player_joined(player: Player) -> void:
 	player.enable_stats()
+	mission.on_player_joined(player)
+
+
+## Sunucuda çalışır.
+func _on_player_died(player: Player) -> void:
+	mission.on_player_died(player)
+
+
+## Yerelde çalışır: ölen oyuncu, yaşayan bir müttefiki izler. Canlanınca kamera kendine döner.
+func _process(_delta: float) -> void:
+	if not is_instance_valid(local_player):
+		return
+	var watched: Player = local_player
+	if local_player.health.is_dead():
+		for player: Player in get_all_players():
+			if not player.health.is_dead():
+				watched = player
+	($MobaCamera as MobaCamera).target = watched
 
 
 ## Ölüm ekranını ve kamerayı yerel kahramana bağlar.

@@ -98,6 +98,17 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(0.0, 1.0, 0.05) var revive_hurt_speed: float = 0.5
 @export_range(0.0, 10.0, 0.1, "suffix:s") var revive_hurt_seconds: float = 1.0
 
+@export_group("Ölüm ve hayatta kalma")
+## Normal modda ölünce kaybedilen: seviyenin toplam XP'sinin ve altının oranı.
+@export_range(0.0, 1.0, 0.01) var death_xp_loss: float = 0.1
+@export_range(0.0, 1.0, 0.01) var death_gold_loss: float = 0.1
+## Ceset alınınca kaybın geri gelen oranı.
+@export_range(0.0, 1.0, 0.05) var corpse_recovery: float = 0.75
+## Ölmeden ve düşmeden geçen her süre hasar ve azami can verir.
+@export_range(1.0, 600.0, 1.0, "suffix:s") var survival_seconds: float = 60.0
+@export_range(0.0, 0.2, 0.01) var survival_bonus_per_step: float = 0.01
+@export_range(0, 50) var survival_max_steps: int = 10
+
 static var _rules: StatRules
 
 

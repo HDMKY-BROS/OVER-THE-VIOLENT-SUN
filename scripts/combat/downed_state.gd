@@ -12,6 +12,8 @@ extends Node
 
 ## Durum değişince yayılır (sunucuda ve istemcilerde).
 signal state_changed(state: State)
+## Sunucuda: ayaktaki kahraman X'e bastı ve yanında kaldıracak kimse yok (MissionState ceset alır).
+signal interact_pressed
 
 enum State {
 	UP, ## Ayakta
@@ -35,6 +37,8 @@ static var second_wind_mode: SecondWindMode = SecondWindMode.AUTO
 
 var state: State = State.UP
 var wounds: int = 0
+## Hayatta kalma bonusu: ölmeden ve düşmeden geçen dakika sayısı (en fazla StatRules.survival_max_steps).
+var survival_steps: int = 0
 ## Bu kahramanın kaldırılması ne kadar ilerledi (0-1). Yerdeki kahramanda tutulur.
 var revive_progress: float = 0.0
 ## İkinci Nefes şu an kullanılabilir mi?
@@ -45,6 +49,7 @@ var _turn_timer: float = 0.0
 var _hurt_timer: float = 0.0
 var _haste_timer: float = 0.0
 var _haste_bonus: float = 0.0
+var _survival_timer: float = 0.0
 var _second_wind_used: bool = false
 ## Sunucuda: bu oyuncu kaldırma tuşunu basılı tutuyor.
 var _is_holding: bool = false
@@ -109,6 +114,11 @@ func get_max_health_multiplier() -> float:
 	return 1.0 - StatRules.get_rules().max_health_per_wound * float(wounds)
 
 
+## Hayatta kalma bonusunun hasar ve azami can çarpanı.
+func get_survival_multiplier() -> float:
+	return 1.0 + StatRules.get_rules().survival_bonus_per_step * float(survival_steps)
+
+
 ## Bu kahramanın kaldırabileceği, menzildeki en yakın düşmüş müttefik. Yoksa null.
 func find_ally_to_revive() -> DownedState:
 	if state != State.UP:
@@ -154,8 +164,12 @@ func set_holding(holding: bool) -> void:
 	if not multiplayer.is_server() or holding == _is_holding:
 		return
 	_is_holding = holding
-	if holding and (find_ally_to_revive() != null or (has_second_wind and is_down())):
+	if not holding:
+		return
+	if find_ally_to_revive() != null or (has_second_wind and is_down()):
 		_player.halt()
+	elif state == State.UP:
+		interact_pressed.emit()
 
 
 ## Sunucuda çalışır: durumu candan çıkarır, turu ve kaldırmayı yürütür.
@@ -173,6 +187,35 @@ func _physics_process(delta: float) -> void:
 			_turn_timer -= StatRules.get_rules().downed_turn_seconds
 			_take_turn()
 	_update_revive(delta)
+	_update_survival(delta)
+
+
+## Ayaktayken her dakika bonus bir basamak artar. Aciz'ken sayaç durur.
+func _update_survival(delta: float) -> void:
+	var rules := StatRules.get_rules()
+	if state != State.UP or survival_steps >= rules.survival_max_steps:
+		return
+	_survival_timer += delta
+	if _survival_timer >= rules.survival_seconds:
+		add_survival_step()
+
+
+## Sunucuda çalışır: bonusu bir basamak artırır (dakika doldu ya da F2 paneli).
+func add_survival_step() -> void:
+	if multiplayer.is_server() and state == State.UP:
+		_set_survival_steps(mini(survival_steps + 1, StatRules.get_rules().survival_max_steps))
+
+
+func _set_survival_steps(steps: int) -> void:
+	_survival_timer = 0.0
+	if steps == survival_steps:
+		return
+	survival_steps = steps
+	# Azami can değişince Health kalkanı siler; bonus yüzünden kalkan kaybolmasın.
+	var shield: int = _player.health.current_shield
+	var shield_time: float = _player.health._shield_timer
+	_player.refresh_stats()
+	_player.health.apply_shield(shield, shield_time)
 
 
 func _update_state() -> void:
@@ -191,7 +234,10 @@ func _update_state() -> void:
 		else:
 			wounds += 1
 			_turn_timer = 0.0
+			_set_survival_steps(floori(float(survival_steps) / 2.0))
 			_player.refresh_stats()
+	if next == State.DEAD:
+		_set_survival_steps(0)
 	if next != State.UP:
 		_player.halt()
 	_set_state(next)
@@ -332,15 +378,16 @@ func _show_text(text: String, color: Color) -> void:
 
 ## Sunucuda: Player.net_downed'a yazılan değerler.
 func to_net() -> PackedFloat32Array:
-	return PackedFloat32Array([state, wounds, snappedf(revive_progress, 0.01), 1.0 if has_second_wind else 0.0])
+	return PackedFloat32Array([state, wounds, snappedf(revive_progress, 0.01), 1.0 if has_second_wind else 0.0, survival_steps])
 
 
 ## İstemcide: sunucudan gelen değerleri uygular.
 func apply_net(values: PackedFloat32Array) -> void:
-	if multiplayer.is_server() or values.size() < 4:
+	if multiplayer.is_server() or values.size() < 5:
 		return
 	wounds = int(values[1])
 	has_second_wind = values[3] > 0.5
+	survival_steps = int(values[4])
 	_set_state(int(values[0]) as State)
 	revive_progress = values[2]
 

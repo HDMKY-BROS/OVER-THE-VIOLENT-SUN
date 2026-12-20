@@ -309,6 +309,19 @@ func _build_downed_tab(box: VBoxContainer) -> void:
 		b.button_group = mode_group
 		b.button_pressed = mode == DownedState.second_wind_mode
 
+	_add_header(box, "Hayatta kalma bonusu")
+	_add_button(box, "+1 dakika", _add_survival_step, true)
+
+	_add_header(box, "Ölüm ve görev")
+	var death_row := _add_row(box)
+	var death_group := ButtonGroup.new()
+	for mode: int in GameRules.DEATH_MODE_NAMES.size():
+		var b: Button = _add_button(death_row, GameRules.DEATH_MODE_NAMES[mode], _set_death_mode.bind(mode), true)
+		b.toggle_mode = true
+		b.button_group = death_group
+		b.button_pressed = mode == GameRules.death_mode
+	_add_button(box, "Görevi bitir", _finish_mission, true).tooltip_text = "Düşmanlar silinir, herkes başlangıca döner. Hardcore'da ölen yeni karakter seçer."
+
 
 func _add_header(parent: Control, text: String) -> void:
 	var label := Label.new()
@@ -497,6 +510,28 @@ func _reset_wounds() -> void:
 func _set_second_wind_mode(mode: int) -> void:
 	if multiplayer.is_server():
 		DownedState.second_wind_mode = mode as DownedState.SecondWindMode
+
+
+func _add_survival_step() -> void:
+	var player: Player = _get_downed_player()
+	if player != null:
+		player.downed.add_survival_step()
+		_show_status("Hayatta kalma: %d dakika." % player.downed.survival_steps)
+
+
+func _set_death_mode(mode: int) -> void:
+	if multiplayer.is_server():
+		GameRules.death_mode = mode as GameRules.DeathMode
+		_show_status("Ölüm kuralı: %s." % GameRules.DEATH_MODE_NAMES[mode])
+
+
+func _finish_mission() -> void:
+	var mission := get_tree().get_first_node_in_group(MissionState.GROUP) as MissionState
+	if mission == null or not multiplayer.is_server():
+		_show_status("Bu haritada görev sistemi yok.")
+		return
+	mission.finish_mission()
+	_show_status("Görev bitti.")
 
 
 # --- Seviye ve hazır yapı (sunucu, issue #82) ---

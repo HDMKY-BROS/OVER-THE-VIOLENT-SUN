@@ -1,7 +1,7 @@
 class_name DownedHud
 extends CanvasLayer
 ## Yere düşme arayüzü (issue #85): kahramanların başı üstünde durum ve kaldırma çubuğu,
-## kendi Yara sayın ve "X basılı tut" ipucu. Haritaya eklenir, bind() ile yerel kahramana bağlanır.
+## kendi Yara sayın, hayatta kalma bonusun ve "X" ipucu. Haritaya eklenir, bind() ile yerel kahramana bağlanır.
 ##
 ## Ağ notu: sadece görüntüdür, her bilgisayarda yerelde çalışır. Değerler DownedState'ten okunur
 ## (istemcide sunucudan eşitlenir).
@@ -16,6 +16,7 @@ const COLOR_STATE: Dictionary = {
 }
 const COLOR_PROGRESS := Color(0.45, 0.95, 0.55)
 const COLOR_WOUND := Color(1.0, 0.45, 0.4)
+const COLOR_SURVIVAL := Color(1.0, 0.85, 0.4)
 ## Yazı, can barının (2,35 m) üstünde durur.
 const HEAD_HEIGHT: float = 2.75
 const BAR_SIZE := Vector2(120.0, 9.0)
@@ -26,6 +27,7 @@ var _player: Player
 var _canvas: Control
 var _wound_label: Label
 var _hint_label: Label
+var _survival_label: Label
 
 
 func _ready() -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_wound_label = _make_label(18, -232.0)
 	_wound_label.add_theme_color_override(&"font_color", COLOR_WOUND)
 	_hint_label = _make_label(22, -272.0)
+	_survival_label = _make_label(14, -203.0)
+	_survival_label.add_theme_color_override(&"font_color", COLOR_SURVIVAL)
 
 
 ## Yerel kahramanı değiştirir. null olabilir (istemcide kahraman doğana kadar).
@@ -51,11 +55,13 @@ func _process(_delta: float) -> void:
 	if downed == null:
 		_wound_label.text = ""
 		_hint_label.text = ""
+		_survival_label.text = ""
 		return
 	var rules := StatRules.get_rules()
 	_wound_label.text = "Yara: %d / %d   (azami can -%%%d)" % [
 		downed.wounds, rules.max_wounds, roundi(rules.max_health_per_wound * float(downed.wounds) * 100.0)] if downed.wounds > 0 else ""
 	_hint_label.text = _get_hint(downed)
+	_survival_label.text = "Hayatta kalma: +%%%d hasar ve can" % roundi((downed.get_survival_multiplier() - 1.0) * 100.0) if downed.survival_steps > 0 else ""
 
 
 func _get_hint(downed: DownedState) -> String:
@@ -66,7 +72,16 @@ func _get_hint(downed: DownedState) -> String:
 			return "Yerdesin. Bir müttefikin seni kaldırmasını bekle."
 		return "Yavaşsın. Saldırırsan ya da yetenek kullanırsan 1 puan can kaybedersin."
 	var ally: DownedState = downed.find_ally_to_revive()
-	return "X basılı tut: %s kahramanını kaldır" % ally.get_player().arpg_hero_data.display_name if ally != null else ""
+	if ally != null:
+		return "X basılı tut: %s kahramanını kaldır" % ally.get_player().arpg_hero_data.display_name
+	if downed.state == DownedState.State.UP:
+		for node: Node in get_tree().get_nodes_in_group(HeroCorpse.GROUP):
+			var corpse := node as HeroCorpse
+			var offset: Vector3 = corpse.global_position - _player.global_position
+			offset.y = 0.0
+			if offset.length() <= StatRules.get_rules().revive_range:
+				return "X: cesedi al (%s)" % corpse.hero_name
+	return ""
 
 
 ## Her kahramanın başı üstünde can, durum ve kaldırma ilerlemesi.
