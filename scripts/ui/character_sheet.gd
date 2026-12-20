@@ -61,6 +61,11 @@ func toggle() -> void:
 	_refresh()
 
 
+func open() -> void:
+	if not _panel.visible:
+		toggle()
+
+
 func close() -> void:
 	_panel.hide()
 

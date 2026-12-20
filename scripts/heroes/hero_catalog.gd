@@ -18,6 +18,20 @@ static func get_by_id(hero_id: String) -> ArpgHeroData:
 	return create_veyra()
 
 
+## Paralı asker: şimdilik Barok'un geçici adla kopyası (issue #85).
+static func create_mercenary() -> ArpgHeroData:
+	var hero: ArpgHeroData = create_barok()
+	hero.display_name = "Paralı Asker"
+	hero.title = "Kiralık Kılıç"
+	hero.is_mercenary = true
+	return hero
+
+
+## ArpgHeroData.get_net_id'nin tersi.
+static func get_by_net_id(net_id: String) -> ArpgHeroData:
+	return create_mercenary() if net_id.ends_with("*") else get_by_id(net_id)
+
+
 ## 1. TANK — Barok "Demir Siper"
 static func create_barok() -> ArpgHeroData:
 	var h := ArpgHeroData.new()

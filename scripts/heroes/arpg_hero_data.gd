@@ -39,6 +39,14 @@ enum HeroClass {
 ## Yetenek ağacı (issue #84). Boşsa ya da stat sistemi kapalıysa skills listesi aynen kullanılır.
 @export var skill_tree: SkillTreeData
 
+## Paralı asker: var olan bir kahramanın geçici adla kopyası (HeroCatalog.create_mercenary, issue #85).
+var is_mercenary: bool = false
+
+
+## Co-op'ta istemciye giden kimlik. Paralı asker aynı id'yi taşır ama ayırt edilir.
+func get_net_id() -> String:
+	return id + "*" if is_mercenary else id
+
 
 func get_class_label() -> String:
 	match hero_class:
