@@ -12,6 +12,10 @@ extends Node
 
 const Effect = SkillModifier.Effect
 
+## Tank yeteneklerinin vurduğu düşman başına tehdit puanı (issue #87) ve Meydan okumanın süresi.
+const BAROK_THREAT: Dictionary[String, float] = {"q": 60.0, "w": 80.0, "e": 40.0, "r": 100.0}
+const TAUNT_SECONDS: float = 3.0
+
 ## Takılı yetenekler ya da sayıları değişince (HUD yenilensin).
 signal skills_changed
 signal mana_changed(current_mana: float, max_mana: float)
@@ -38,6 +42,8 @@ var _tree_skills: Array[ArpgSkillData] = []
 var _stored_cooldowns: Dictionary[String, float] = {}
 ## Şu an çalışan yeteneğin ağaç düğümü. Ağaç yoksa null.
 var _cast_node: SkillTreeNode
+## Şu anki ağır darbenin kalan kombo hakkı (Combo).
+var _combos_left: int = 0
 var _health_regen_accum: float = 0.0
 var _cd_emit_timer: float = 0.0
 
@@ -213,6 +219,7 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 			VfxHelper.spawn_floating_text(_player.get_parent(), _player.global_position + Vector3.UP * 0.5, "GÜÇLENDİRİLDİ!", Color(1.0, 0.72, 0.15), true)
 		passive_stacks_changed.emit(passive_counter, 3)
 
+	_combos_left = Combo.MAX_PER_BLOW
 	var mult: float = damage_scale * (1.35 if empowered else 1.0)
 	var tree: SkillTreeState = _get_tree_state()
 	_cast_node = tree.get_equipped(slot_index) if tree != null else null
@@ -265,9 +272,24 @@ func _tree_bonus(effect: Effect) -> int:
 # BAROK (TANK) YETENEKLERİ
 # ==============================================================================
 
+## Sunucuda çalışır: ağır darbe değdi, hasardan önce çağrılır. Donmuşu parçalar, yananı patlatır.
+## Stat sistemi kapalı haritalarda (Arena, kampanya) hiçbir şey yapmaz.
+func _heavy_blow(enemy: Enemy) -> void:
+	if _player.stat_block != null and _combos_left > 0:
+		_combos_left -= Combo.detonate(enemy, _player.get_skill_scale(), _combos_left)
+
+
+func _add_threat(points: float) -> void:
+	var threat: Threat = Threat.find(_player)
+	if threat != null:
+		threat.add_skill_threat(points)
+
+
 func _barok_passive_cleave(center: Vector3) -> void:
+	_combos_left = Combo.MAX_PER_BLOW
 	VfxHelper.spawn_ring(_player.get_parent(), center, 2.8, Color(1.0, 0.8, 0.3), 0.35)
 	for enemy: Enemy in _get_enemies_in_radius(center, 2.8):
+		_heavy_blow(enemy)
 		enemy.health.take_damage(35, false, true)
 
 
@@ -284,6 +306,8 @@ func _cast_barok_q(target_point: Vector3, mult: float) -> void:
 		var to_enemy: Vector3 = enemy.global_position - origin
 		to_enemy.y = 0.0
 		if to_enemy.length_squared() < 0.01 or dir.dot(to_enemy.normalized()) >= 0.35:
+			_heavy_blow(enemy)
+			_add_threat(BAROK_THREAT["q"])
 			enemy.health.take_damage(dmg, false, false)
 			if enemy.status != null:
 				enemy.status.apply_knockback(dir, 11.0 * _tree_mult(Effect.KNOCKBACK))
@@ -296,9 +320,14 @@ func _cast_barok_w(mult: float) -> void:
 	_player.health.apply_shield(shield_amount, 4.0 * _tree_mult(Effect.DURATION))
 	VfxHelper.spawn_ring(_player.get_parent(), _player.global_position, radius, Color(0.45, 0.88, 1.0), 0.45)
 	VfxHelper.spawn_floating_text(_player.get_parent(), _player.global_position + Vector3.UP * 0.4, "KALKAN +%d" % shield_amount, Color(0.45, 0.9, 1.0), true)
+	# Demir Kalkan aynı zamanda Meydan okumadır (issue #87).
+	var threat: Threat = Threat.find(_player)
 
 	for enemy: Enemy in _get_enemies_in_radius(_player.global_position, radius):
 		enemy.health.take_damage(roundi(25.0 * mult), false, false)
+		_add_threat(BAROK_THREAT["w"])
+		if threat != null:
+			threat.taunt(enemy, TAUNT_SECONDS)
 		if enemy.status != null:
 			enemy.status.apply_slow(0.35, 2.5)
 
@@ -318,6 +347,7 @@ func _cast_barok_e(target_point: Vector3, mult: float) -> void:
 		if _flat_dist(enemy.global_position, closest) <= 2.1:
 			hit_set[enemy.get_instance_id()] = true
 			enemy.health.take_damage(path_dmg, false, false)
+			_add_threat(BAROK_THREAT["e"])
 			if enemy.status != null:
 				enemy.status.apply_slow(0.35, 2.0)
 
@@ -325,7 +355,9 @@ func _cast_barok_e(target_point: Vector3, mult: float) -> void:
 	var blast_radius: float = 3.2 * _tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_ring(_player.get_parent(), dest, blast_radius, Color(1.0, 0.65, 0.2), 0.4)
 	for enemy: Enemy in _get_enemies_in_radius(dest, blast_radius):
+		_heavy_blow(enemy)
 		if not hit_set.has(enemy.get_instance_id()):
+			_add_threat(BAROK_THREAT["e"])
 			enemy.health.take_damage(roundi(45.0 * mult), false, false)
 		if enemy.status != null:
 			enemy.status.apply_stun(0.7 * _tree_mult(Effect.STUN_DURATION))
@@ -340,6 +372,8 @@ func _cast_barok_r(mult: float) -> void:
 
 	var dmg: int = roundi(145.0 * mult)
 	for enemy: Enemy in _get_enemies_in_radius(origin, radius):
+		_heavy_blow(enemy)
+		_add_threat(BAROK_THREAT["r"])
 		enemy.health.take_damage(dmg, true, true)
 		if enemy.status != null:
 			enemy.status.apply_stun(2.2 * _tree_mult(Effect.STUN_DURATION))

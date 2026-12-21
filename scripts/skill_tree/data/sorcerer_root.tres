@@ -61,7 +61,20 @@ required_level = 18
 required_nodes = Array[StringName]([&"buyu_odagi"])
 modifiers = Array[ExtResource("3_q7btg")]([SubResource("Resource_3nq5s")])
 
+[sub_resource type="Resource" id="Resource_sk87m"]
+script = ExtResource("3_q7btg")
+effect = 27
+value = 0.1
+
+[sub_resource type="Resource" id="Resource_sk87n"]
+script = ExtResource("1_m4q72")
+id = &"son_kivilcim"
+display_name = "Son Kıvılcım"
+description = "Canın %35'in altına inince 4 saniyelik kalkan: puan başına azami canın %10'u. 45 saniyede bir çalışır."
+max_rank = 3
+modifiers = Array[ExtResource("3_q7btg")]([SubResource("Resource_sk87m")])
+
 [resource]
 script = ExtResource("4_um1x2")
 display_name = "Büyücü kökü"
-nodes = Array[ExtResource("1_m4q72")]([SubResource("Resource_07o06"), SubResource("Resource_jqw47"), SubResource("Resource_neoyh"), SubResource("Resource_d5kis")])
+nodes = Array[ExtResource("1_m4q72")]([SubResource("Resource_07o06"), SubResource("Resource_sk87n"), SubResource("Resource_jqw47"), SubResource("Resource_neoyh"), SubResource("Resource_d5kis")])

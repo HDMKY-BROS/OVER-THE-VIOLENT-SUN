@@ -61,6 +61,8 @@ enum Behavior {
 @export_range(-1.0, 5.0, 0.01) var attack_damage: float = 0.0
 ## Saldırı hızı, 0.2 = +%20.
 @export_range(-1.0, 5.0, 0.01) var attack_speed: float = 0.0
+## Yaydığı auranın yarıçapı, 0.5 = +%50 (issue #87).
+@export_range(0.0, 5.0, 0.01) var aura_radius: float = 0.0
 @export var bonus_skill: SkillDefs.Skill = SkillDefs.Skill.PERCEPTION
 @export_range(0, 20) var bonus_skill_amount: int = 0
 

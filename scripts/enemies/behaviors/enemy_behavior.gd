@@ -1,10 +1,13 @@
 class_name EnemyBehavior
 extends RefCounted
-## Düşman davranış profili (issue #86). Bu temel sınıf "Koşucu"dur: en yakın hedefe düz koşar,
+## Düşman davranış profili (issue #86). Bu temel sınıf "Koşucu"dur: hedefe düz koşar,
 ## menzile girince durup vurur. Diğer profiller bundan türer ve sadece değişen kararı yeniden yazar.
 ##
 ## Enemy.behavior boşsa düşman bunların hiçbirini kullanmaz, eskisi gibi davranır (bridge_01,
 ## Arena, kampanya). Profili sadece combat_test_01'deki HordeDirector takar.
+##
+## Hedef, yakınlık ve tehdide göre seçilir (issue #87, StatRules.threat_score): işini yapan tank düşmanı
+## üstüne çeker. Meydan okuma (taunt) hedefi kısa süre kilitler.
 ##
 ## Ağ notu: bütün yöntemler sadece sunucuda çağrılır (Enemy._physics_process).
 
@@ -16,6 +19,9 @@ const AVOIDANCE_PRIORITY: float = 0.5
 var _enemy: Enemy
 var _current_target: Node3D
 var _search_timer: float = 0.0
+## Meydan okuyan oyuncu. Oyundan çıkmış olabilir.
+var _taunter: Variant = null
+var _taunt_time: float = 0.0
 
 
 ## Düşman hazır olunca bir kez çağrılır.
@@ -33,11 +39,27 @@ func removed() -> void:
 
 ## Enemy.repath_interval'da bir çağrılır, hedefi döndürür (yoksa null).
 func update_target() -> Node3D:
+	if _taunt_time > 0.0:
+		_taunt_time -= _enemy.repath_interval
+		if is_instance_valid(_taunter) and _enemy._is_target_valid(_taunter) and not (_taunter as Player).is_lying():
+			_current_target = _taunter
+			return _current_target
+		_taunt_time = 0.0
 	_search_timer -= _enemy.repath_interval
 	if _search_timer <= 0.0 or not is_instance_valid(_current_target) or not _enemy._is_target_valid(_current_target):
 		_search_timer = SEARCH_INTERVAL
 		_current_target = pick_target()
 	return _current_target
+
+
+## Hedefi süre boyunca bu oyuncuya kilitler. Etkilenmeyen profilde false döner.
+func taunt(player: Player, seconds: float) -> bool:
+	if not can_be_taunted():
+		return false
+	_taunter = player
+	_taunt_time = seconds
+	_enemy._repath_timer = 0.0
+	return true
 
 
 ## Her fizik karesinde çağrılır (sersem ya da donmuşken çağrılmaz).
@@ -47,8 +69,30 @@ func tick(_delta: float) -> void:
 
 # --- Profillerin değiştirdiği kararlar ---
 
+## Tehdidi yüksek oyuncu daha yakınmış gibi sayılır.
 func pick_target() -> Node3D:
-	return _enemy._find_nearest_target()
+	var nearest: Node3D = _enemy._find_nearest_target()
+	var players: Array[Player] = _get_players(false)
+	# Yakındaki sivil, rakip düşman ve tek kalan oyuncu için eski kural geçerli.
+	if not (nearest is Player) or players.size() < 2:
+		return nearest
+	var highest: float = 0.0
+	for player: Player in players:
+		highest = maxf(highest, _get_threat(player))
+	var best: Player = null
+	var best_score: float = INF
+	for player: Player in players:
+		var distance: float = _flat_offset(_enemy.global_position, player.global_position).length()
+		var score: float = StatRules.threat_score(distance, _get_threat(player), highest, player == _current_target)
+		if score < best_score:
+			best_score = score
+			best = player
+	return best
+
+
+## false: Meydan okuma işlemez.
+func can_be_taunted() -> bool:
+	return true
 
 
 ## Enemy.repath_interval'da bir çağrılır: yürünecek nokta.
@@ -88,6 +132,11 @@ func _get_players(include_lying: bool) -> Array[Player]:
 		if player != null and _enemy._is_target_valid(player) and (include_lying or not player.is_lying()):
 			result.append(player)
 	return result
+
+
+func _get_threat(player: Player) -> float:
+	var threat: Threat = Threat.find(player)
+	return threat.value if threat != null else 0.0
 
 
 func _flat_offset(from: Vector3, to: Vector3) -> Vector3:

@@ -75,6 +75,7 @@ var _pending_archetype: EnemyArchetype = null
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_archetype", ".:net_vitals", ".:net_hidden",
+	".:net_status",
 ]
 ## "tür|dalga" (ör. "golem|3"), elitse "tür|dalga|özellik" (ör. "golem|1|molten"). Sunucuda WaveManager doğurmadan önce yazar; istemcide
 ## setter aynı türü kurar (model, boy, can barı).
@@ -101,6 +102,9 @@ var net_hidden: bool = false:
 		net_hidden = value
 		if is_node_ready():
 			_apply_hidden()
+## Donma, yanma, işaret... (StatusEffectComponent.Flag toplamı). İstemci rengi ve işareti bundan çizer.
+var net_status: int = 0
+var _mark_ring: MeshInstance3D
 var _net_sync: MultiplayerSynchronizer
 
 
@@ -593,7 +597,24 @@ func _on_shattered(origin: Vector3, radius: float, shatter_damage: int) -> void:
 		if offset.length() <= radius:
 			other.health.take_damage(shatter_damage, true, true)
 			if other.status != null:
+				var previous: Node = CombatLog.swap_source(status.get_freeze_source())
 				other.status.apply_chill(1)
+				CombatLog.swap_source(previous)
+
+
+## Sunucuda çalışır: yanan düşman ağır darbeyle patladı, kendisi ve çevresi hasar alır (issue #87).
+func _on_burn_blasted(origin: Vector3, radius: float, blast_damage: int) -> void:
+	AudioManager.play_sfx("slam", -6.0)
+	VfxHelper.spawn_burst(get_parent(), origin, radius, Color(1.0, 0.45, 0.12), 0.35)
+	VfxHelper.spawn_ring(get_parent(), origin, radius, Color(1.0, 0.62, 0.2), 0.45)
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var other := node as Enemy
+		if other == null or other.health.is_dead():
+			continue
+		var offset: Vector3 = other.global_position - origin
+		offset.y = 0.0
+		if offset.length() <= radius:
+			other.health.take_damage(blast_damage, true, true)
 
 
 func _on_status_popup(text: String, color: Color) -> void:
@@ -728,10 +749,34 @@ func _ensure_status_component() -> void:
 		status.name = "StatusEffects"
 		add_child(status)
 	status.shattered.connect(_on_shattered)
+	status.burn_blasted.connect(_on_burn_blasted)
 	status.status_popup.connect(_on_status_popup)
 
 
 func _update_visual_tint() -> void:
 	if _rig == null or status == null:
 		return
-	_rig.set_status_tint(status.get_visual_tint())
+	if multiplayer.is_server():
+		net_status = status.get_flags()
+	_rig.set_status_tint(StatusEffectComponent.get_tint(net_status))
+	_update_mark_ring(net_status & StatusEffectComponent.Flag.MARKED != 0)
+
+
+## Her bilgisayarda: Av İşareti'nin kırmızı halkası.
+func _update_mark_ring(is_marked: bool) -> void:
+	if _mark_ring == null:
+		if not is_marked:
+			return
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.6
+		torus.outer_radius = 0.72
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(1.0, 0.12, 0.1)
+		torus.material = material
+		_mark_ring = MeshInstance3D.new()
+		_mark_ring.mesh = torus
+		_mark_ring.position.y = 0.1
+		_mark_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_mark_ring)
+	_mark_ring.visible = is_marked

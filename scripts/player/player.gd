@@ -61,6 +61,8 @@ const MAX_EVADE_CHARGES: int = 2
 const BASE_EVADE_COOLDOWN: float = 4.0
 const EVADE_DISTANCE: float = 5.4
 const MASSACRE_WINDOW: float = 5.0
+## Av İşareti'nin süresi (issue #87).
+const MARK_SECONDS: float = 5.0
 const POTION_SHOP_COST: int = 40
 const GAMBLE_SHOP_COST: int = 160
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
@@ -118,6 +120,7 @@ var _stat_blocks: Dictionary = {}
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
 	".:net_mana", ".:net_progress", ".:net_cooldowns", ".:net_downed",
+	".:net_aura",
 ]
 ## Sunucu _update_net_state ile doldurur; istemcide setter'lar uygular. Boş / -1: henüz gelmedi.
 var net_hero_id: String = "":
@@ -148,6 +151,11 @@ var net_downed: PackedFloat32Array = PackedFloat32Array():
 	set(value):
 		net_downed = value
 		_apply_net_downed()
+## Yaydığı auranın yarıçapı (PartyAura halkası). 0: aura yok.
+var net_aura: float = 0.0:
+	set(value):
+		net_aura = value
+		_apply_net_aura()
 var _net_sync: MultiplayerSynchronizer
 
 var _marker_tween: Tween
@@ -216,6 +224,7 @@ func _ready() -> void:
 		_apply_net_progress()
 		_apply_net_cooldowns()
 		_apply_net_downed()
+		_apply_net_aura()
 
 
 func _exit_tree() -> void:
@@ -261,6 +270,10 @@ func enable_stats() -> void:
 	if stat_block != null:
 		xp_to_next = StatRules.xp_to_next(level)
 		downed = DownedState.get_or_create(self)
+		# Tehdit, aura ve can simidi (issue #87).
+		Threat.get_or_create(self)
+		PartyAura.get_or_create(self)
+		Lifeline.get_or_create(self)
 	refresh_stats(true)
 
 
@@ -402,6 +415,8 @@ func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
 	evade_charges -= 1
 	if evade_recharge_timer <= 0.0:
 		evade_recharge_timer = get_evade_cooldown()
+	if stat_block != null and stat_block.get_tree_multiplier(SkillModifier.Effect.EVADE_COOLDOWN) < 1.0:
+		CombatLog.report_event("%s, Tetikte: kaçınma %.1f sn" % [CombatLog.get_actor_name(self), get_evade_cooldown()])
 
 	var dir: Vector3
 	if target_point.is_finite():
@@ -446,7 +461,9 @@ func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
 
 func get_evade_cooldown() -> float:
 	var t_agi: int = int(talents.get("agility", 0))
-	return maxf(BASE_EVADE_COOLDOWN - float(t_agi) * 0.35, 1.8)
+	var cooldown: float = maxf(BASE_EVADE_COOLDOWN - float(t_agi) * 0.35, 1.8)
+	# Tetikte düğümü (issue #87).
+	return cooldown * stat_block.get_tree_multiplier(SkillModifier.Effect.EVADE_COOLDOWN) if stat_block != null else cooldown
 
 
 ## Diablo Dünya Sunaklarından geçici güçlendirme uygular (Öfke / Koruma / Servet).
@@ -1003,17 +1020,22 @@ func _request_interact(prop_path: NodePath) -> void:
 	_nav_agent.target_position = prop.global_position
 
 
+## Yetenek hasarının seviye, ana stat ve hayatta kalma çarpanı. Kombo hasarı da bununla büyür.
+func get_skill_scale() -> float:
+	var result: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
+	if stat_block != null:
+		result *= StatRules.skill_damage_multiplier(stat_block.get_mod(stat_block.class_data.main_stat))
+	if downed != null:
+		result *= downed.get_survival_multiplier()
+	return result
+
+
 @rpc("any_peer", "call_local", "reliable")
 func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	if not _is_valid_order_sender() or is_lying():
 		return
-	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
-	if stat_block != null:
-		dmg_scale *= StatRules.skill_damage_multiplier(stat_block.get_mod(stat_block.class_data.main_stat))
-	if downed != null:
-		dmg_scale *= downed.get_survival_multiplier()
 	var previous: Node = CombatLog.swap_source(self)
-	var did_cast: bool = abilities.execute_skill(slot_index, target_point, dmg_scale)
+	var did_cast: bool = abilities.execute_skill(slot_index, target_point, get_skill_scale())
 	CombatLog.swap_source(previous)
 	if did_cast:
 		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
@@ -1261,6 +1283,9 @@ func _fire_auto_attack_projectile(target_enemy: Enemy, damage_mult: float = 1.0,
 	proj.projectile_scale = 0.75
 	if arpg_hero_data.id == "veyra":
 		proj.chill_stacks = 1
+	if stat_block != null:
+		proj.mark_bonus = stat_block.get_tree_multiplier(SkillModifier.Effect.MARK) - 1.0
+		proj.mark_duration = MARK_SECONDS
 	var dir: Vector3 = target_enemy.global_position - global_position
 	dir.y = 0.0
 	proj.direction = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
@@ -1469,6 +1494,9 @@ func _update_net_state() -> void:
 	net_vitals = Vector4i(health.current_health, health.max_health, health.current_shield, health.death_threshold)
 	if downed != null:
 		net_downed = downed.to_net()
+	var aura: PartyAura = PartyAura.find(self)
+	if aura != null:
+		net_aura = aura.radius
 	if abilities != null:
 		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
 		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
@@ -1530,6 +1558,12 @@ func _apply_net_downed() -> void:
 	if downed == null:
 		downed = DownedState.get_or_create(self)
 	downed.apply_net(net_downed)
+
+
+## İstemcide çalışır: auranın yerdeki halkası.
+func _apply_net_aura() -> void:
+	if _is_net_client() and (net_aura > 0.0 or PartyAura.find(self) != null):
+		PartyAura.get_or_create(self).set_radius(net_aura)
 
 
 func _apply_net_mana() -> void:

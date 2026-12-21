@@ -102,7 +102,7 @@ func _build_metrics_controls() -> void:
 	var row := _panel._add_row(self)
 	_box_button = _panel._add_button(row, "Ölçüm kutusu (F4)", func(on: bool) -> void: _metrics.box.visible = on, false, true)
 	var lines: Button = _panel._add_button(row, "Hedef çizgileri", func(on: bool) -> void: _metrics.lines.is_enabled = on, true, true)
-	lines.tooltip_text = "Mavi: ayaktaki oyuncu. Kırmızı: yerdeki oyuncu. Mor: başka düşman ya da sivil."
+	lines.tooltip_text = "Mavi: ön cephe. Kırmızı: arka sıra. Sarı: yerdeki oyuncu. Mor: başka düşman ya da sivil."
 	row = _panel._add_row(self)
 	_panel._add_button(row, "Bitir ve kaydet", _on_record_pressed, true)
 	var restart: Button = _panel._add_button(row, "Sıfırla", _metrics.start, true)

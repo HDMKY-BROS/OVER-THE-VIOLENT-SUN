@@ -7,6 +7,8 @@ extends CanvasLayer
 
 const REFRESH_INTERVAL: float = 0.25
 const TOP: float = 80.0
+## Dört kişilik parti de 720 piksele sığsın.
+const MAX_EVENT_LINES: int = 4
 
 var metrics: TestMetrics
 
@@ -31,7 +33,7 @@ func _ready() -> void:
 	panel.offset_right = -10.0
 	add_child(panel)
 	_label = Label.new()
-	_label.add_theme_font_size_override(&"font_size", 14)
+	_label.add_theme_font_size_override(&"font_size", 12)
 	panel.add_child(_label)
 
 
@@ -73,6 +75,13 @@ func _build_text(view: Dictionary) -> String:
 			_format_rate(row["misses"], row["attacks"]), _format_rate(row["dodged"], row["received"])])
 		lines.append("Düşme %d   ölüm %d   kaldırma %d   İkinci Nefes %d" % [
 			row["downs"], row["deaths"], row["revives"], row["second_winds"]])
+		if row.has("threat"):
+			lines.append("Tehdit %d   Meydan okuma %s%s" % [row["threat"],
+				_format_seconds(row["taunt"]) if row["taunt"] > 0.0 else "-",
+				"   Aura %s" % row["aura"] if not row["aura"].is_empty() else ""])
+	if not view["events"].is_empty():
+		lines.append("\nSon olaylar:")
+		lines.append_array(view["events"].slice(-MAX_EVENT_LINES))
 	return "\n".join(lines)
 
 

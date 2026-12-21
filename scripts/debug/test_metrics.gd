@@ -210,11 +210,14 @@ func _publish_view() -> void:
 		recent_total += damage
 	var players: Array = []
 	for s: PlayerStats in get_all_stats():
-		players.append({
+		var row: Dictionary = {
 			"name": s.hero_name, "dealt": s.damage_dealt, "taken": s.damage_taken, "kills": s.kills,
 			"attacks": s.attacks, "misses": s.misses, "received": s.attacks_received, "dodged": s.attacks_dodged,
 			"downs": s.downs, "deaths": s.deaths, "revives": s.revives, "second_winds": s.second_winds,
-		})
+		}
+		if is_instance_valid(s.player):
+			_add_party_state(row, s.player)
+		players.append(row)
 	view = {
 		"active": is_active,
 		"elapsed": elapsed,
@@ -226,9 +229,19 @@ func _publish_view() -> void:
 		"last_clear": cleared.back()["clear_seconds"] if not cleared.is_empty() else -1.0,
 		"average_clear": get_average_clear_seconds(),
 		"players": players,
+		"events": CombatLog.recent_events.duplicate(),
 	}
 	for peer_id: int in _map.get_ready_peers():
 		_client_set_view.rpc_id(peer_id, view)
+
+
+## Kahramanın anlık tehdidi, Meydan okuma süresi ve aldığı aura (issue #87).
+func _add_party_state(row: Dictionary, player: Player) -> void:
+	var threat: Threat = Threat.find(player)
+	var aura: PartyAura = PartyAura.find(player)
+	row["threat"] = roundi(threat.value) if threat != null else 0
+	row["taunt"] = threat.taunt_time if threat != null else 0.0
+	row["aura"] = aura.describe() if aura != null else ""
 
 
 ## İstemcide çalışır, sadece sunucu çağırabilir: ekrandaki özeti yeniler.

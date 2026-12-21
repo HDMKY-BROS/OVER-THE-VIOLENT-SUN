@@ -8,10 +8,21 @@ enum HeroClass {
 	MAGE,
 }
 
+## Partideki rol (issue #87).
+enum Role { NONE, FRONTLINE, DAMAGE, CONTROL, SUPPORT }
+const ROLE_NAMES: PackedStringArray = ["", "Ön cephe", "Hasar", "Kontrol", "Destek"]
+
+## Aynı türden sadece en güçlü aura çalışır (PartyAura).
+enum AuraType { NONE, DAMAGE }
+const AURA_NAMES: PackedStringArray = ["", "hasar"]
+
 @export var id: String = ""
 @export var display_name: String = ""
 @export var title: String = ""
 @export var hero_class: HeroClass = HeroClass.WARRIOR
+@export var main_role: Role = Role.DAMAGE
+## NONE: yan rolü yok.
+@export var side_role: Role = Role.NONE
 @export_multiline var summary: String = ""
 @export var portrait_path: String = ""
 
@@ -39,6 +50,11 @@ enum HeroClass {
 ## Yetenek ağacı (issue #84). Boşsa ya da stat sistemi kapalıysa skills listesi aynen kullanılır.
 @export var skill_tree: SkillTreeData
 
+## Kahramanın her zaman yaydığı aura (stat sistemi açıksa). Gücü oran, 0.1 = +%10.
+@export var aura_type: AuraType = AuraType.NONE
+@export var aura_power: float = 0.0
+@export var aura_radius: float = 0.0
+
 ## Paralı asker: var olan bir kahramanın geçici adla kopyası (HeroCatalog.create_mercenary, issue #85).
 var is_mercenary: bool = false
 
@@ -46,6 +62,11 @@ var is_mercenary: bool = false
 ## Co-op'ta istemciye giden kimlik. Paralı asker aynı id'yi taşır ama ayırt edilir.
 func get_net_id() -> String:
 	return id + "*" if is_mercenary else id
+
+
+## Ör. "Ön cephe (yan: Kontrol)".
+func get_role_label() -> String:
+	return ROLE_NAMES[main_role] + (" (yan: %s)" % ROLE_NAMES[side_role] if side_role != Role.NONE else "")
 
 
 func get_class_label() -> String:

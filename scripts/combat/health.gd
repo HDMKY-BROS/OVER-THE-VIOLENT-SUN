@@ -38,6 +38,8 @@ var death_threshold: int = 0
 var current_shield: int = 0
 var _shield_timer: float = 0.0
 var invulnerable_timer: float = 0.0
+## Son hasarın kalkana giden kısmı (tehdit hesabı, issue #87).
+var last_absorbed: int = 0
 
 
 func _ready() -> void:
@@ -130,17 +132,20 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 			VfxHelper.spawn_floating_text(owner_3d.get_parent(), owner_3d.global_position + Vector3.UP * 0.5, "KAÇINDI!", Color(0.55, 0.92, 1.0), true)
 		return 0
 
-	var effective: float = float(amount)
+	# Av İşareti ve aura (issue #87). Stat sistemi kapalıysa 1.
+	var effective: float = float(amount) * Combo.get_damage_multiplier(get_parent())
 	if not ignore_armor and armor > 0.0:
 		var reduction: float = (0.05 * armor) / (1.0 + 0.05 * armor)
 		effective *= (1.0 - reduction)
 	var final_damage: int = maxi(roundi(effective), 1)
 
 	var remaining: int = final_damage
+	last_absorbed = 0
 	if current_shield > 0:
 		var absorbed: int = mini(current_shield, remaining)
 		current_shield -= absorbed
 		remaining -= absorbed
+		last_absorbed = absorbed
 		shield_changed.emit(current_shield)
 
 	if remaining > 0:

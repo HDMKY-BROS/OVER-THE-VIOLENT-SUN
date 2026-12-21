@@ -29,6 +29,9 @@ var stun_duration: float = 0.0
 var frozen_bonus_mult: float = 1.0
 ## Donma süresi çarpanı (yetenek ağacı, issue #84).
 var freeze_mult: float = 1.0
+## Av İşareti (issue #87): vurunca bırakılan işaretin parti hasarı ve süresi. 0: işaret yok.
+var mark_bonus: float = 0.0
+var mark_duration: float = 0.0
 ## Vurduktan sonra kaç düşmana daha sekeceği (issue #84). Hedefi sunucu seçer;
 ## co-op istemcisindeki görüntü kopyası sekmez, düz gider.
 var bounces: int = 0
@@ -189,6 +192,7 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 			status.apply_burn(burn_dps, burn_duration)
 		if stun_duration > 0.0:
 			status.apply_stun(stun_duration)
+		status.apply_mark(mark_bonus, mark_duration)
 	CombatLog.swap_source(previous)
 
 	VfxHelper.spawn_burst(get_parent(), target_3d.global_position, 0.48 * projectile_scale, color, 0.2)

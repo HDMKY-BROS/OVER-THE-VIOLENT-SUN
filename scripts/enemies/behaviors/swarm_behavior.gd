@@ -11,7 +11,7 @@ const SWITCH_MARGIN: float = 0.1
 
 func pick_target() -> Node3D:
 	# Yakındaki sivil ve (taraf savaşı açıksa) rakip düşman için eski kural geçerli.
-	var nearest: Node3D = super()
+	var nearest: Node3D = _enemy._find_nearest_target()
 	if nearest != null and not (nearest is Player):
 		return nearest
 	var weakest: Player = null
@@ -26,3 +26,8 @@ func pick_target() -> Node3D:
 			weakest_score = score
 			weakest = player
 	return weakest
+
+
+## Meydan okuma yerdekini kurtarmasın, yoksa yere düşme baskısı kaybolur (issue #87).
+func can_be_taunted() -> bool:
+	return false
