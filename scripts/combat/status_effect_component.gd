@@ -2,7 +2,7 @@ class_name StatusEffectComponent
 extends Node
 ## Düşmanlara ve birimlere uygulanan durum etkileri:
 ## Ayaz (Chill), Donma (Freeze), Parçalanma (Shatter), Sersemletme (Stun),
-## Yanma (Burn), Yavaşlatma (Slow) ve Geri İtme (Knockback).
+## Yanma (Burn), Yavaşlatma (Slow), Geri İtme (Knockback) ve Av İşareti (Mark, issue #87).
 ##
 ## Ağ notu: tüm durum süreleri, yavaşlatma ve hasar yalnızca sunucuda hesaplanır
 ## (multiplayer.is_server()).
@@ -10,6 +10,8 @@ extends Node
 signal status_changed
 signal frozen_started
 signal shattered(origin: Vector3, radius: float, damage: int)
+## Yanan hedef ağır darbeyle patladı (issue #87).
+signal burn_blasted(origin: Vector3, radius: float, damage: int)
 signal status_popup(text: String, color: Color)
 
 const CHILL_STACKS_TO_FREEZE: int = 3
@@ -19,6 +21,11 @@ const FREEZE_DURATION: float = 1.5
 const SHATTER_RADIUS: float = 3.5
 const SHATTER_DAMAGE: int = 65
 const BURN_TICK_INTERVAL: float = 0.5
+const BLAST_RADIUS: float = 3.0
+const BLAST_DAMAGE: int = 60
+
+## Görünen etkiler. Enemy.net_status bunları tek sayıda istemciye gönderir.
+enum Flag { FROZEN = 1, STUNNED = 2, BURNING = 4, CHILLED = 8, SLOWED = 16, MARKED = 32 }
 
 var chill_stacks: int = 0
 var _chill_timer: float = 0.0
@@ -31,6 +38,10 @@ var _burn_dps: float = 0.0
 var _burn_tick_accum: float = 0.0
 ## Son yakan (ölçüm için, CombatLog). Yanma bitmeden silinmiş olabilir.
 var _burn_source: Variant = null
+## Son donduran. Etki bitmeden silinmiş olabilir.
+var _freeze_source: Variant = null
+var mark_timer: float = 0.0
+var _mark_bonus: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _shattered_this_freeze: bool = false
 
@@ -74,6 +85,13 @@ func _physics_process(delta: float) -> void:
 		if slow_timer <= 0.0:
 			slow_timer = 0.0
 			_slow_percent = 0.0
+			changed = true
+
+	if mark_timer > 0.0:
+		mark_timer -= delta
+		if mark_timer <= 0.0:
+			mark_timer = 0.0
+			_mark_bonus = 0.0
 			changed = true
 
 	if burn_timer > 0.0:
@@ -124,6 +142,7 @@ func apply_freeze(duration: float = FREEZE_DURATION) -> void:
 		return
 	var was_frozen: bool = is_frozen()
 	freeze_timer = maxf(freeze_timer, duration)
+	_freeze_source = CombatLog.source
 	_shattered_this_freeze = false
 	if not was_frozen:
 		frozen_started.emit()
@@ -138,9 +157,46 @@ func try_trigger_shatter(bonus_damage: int = 0) -> bool:
 	_shattered_this_freeze = true
 	var owner_3d := get_parent() as Node3D
 	if owner_3d != null:
-		status_popup.emit("PARÇALANDI!", Color(0.65, 0.96, 1.0))
+		status_popup.emit("PARÇALANMA!", Color(0.65, 0.96, 1.0))
+		CombatLog.report_combo(_freeze_source, "dondurdu", "parçaladı")
 		shattered.emit(owner_3d.global_position, SHATTER_RADIUS, SHATTER_DAMAGE + bonus_damage)
 	return true
+
+
+## Sunucuda çalışır: yanan hedefi patlatır, yanma biter (issue #87). power: patlatanın yetenek gücü.
+func try_trigger_blast(power: float = 1.0) -> bool:
+	if not multiplayer.is_server() or not is_burning():
+		return false
+	burn_timer = 0.0
+	_burn_dps = 0.0
+	_burn_tick_accum = 0.0
+	status_changed.emit()
+	var owner_3d := get_parent() as Node3D
+	if owner_3d != null:
+		status_popup.emit("PATLAMA!", Color(1.0, 0.55, 0.15))
+		CombatLog.report_combo(_burn_source, "yaktı", "patlattı")
+		burn_blasted.emit(owner_3d.global_position, BLAST_RADIUS, roundi(BLAST_DAMAGE * power))
+	return true
+
+
+## Sunucuda çalışır: Av İşareti. bonus: bütün partinin bu hedefe ek hasarı, 0.15 = +%15.
+func apply_mark(bonus: float, duration: float) -> void:
+	if not multiplayer.is_server() or bonus <= 0.0 or duration <= 0.0:
+		return
+	if mark_timer <= 0.0:
+		status_popup.emit("İŞARETLENDİ!", Color(1.0, 0.4, 0.35))
+	_mark_bonus = maxf(_mark_bonus, bonus)
+	mark_timer = maxf(mark_timer, duration)
+	status_changed.emit()
+
+
+func get_mark_bonus() -> float:
+	return _mark_bonus if mark_timer > 0.0 else 0.0
+
+
+## Parçalanma zincirinde yeni donmayı da ilk donduran kurmuş sayılır.
+func get_freeze_source() -> Variant:
+	return _freeze_source
 
 
 ## Sunucuda çalışır: hedefi sersemletir.
@@ -213,17 +269,35 @@ func get_speed_multiplier() -> float:
 	return clampf(1.0 - total_slow, 0.25, 1.0)
 
 
-## Görsel geri bildirim için birim renginin harmanlanacağı durum tonu.
-func get_visual_tint() -> Color:
+## Sunucuda: şu an görünen etkiler (Flag toplamı).
+func get_flags() -> int:
+	var flags: int = 0
 	if is_frozen():
-		return Color(0.45, 0.9, 1.0)
+		flags |= Flag.FROZEN
 	if is_stunned():
-		return Color(1.0, 0.88, 0.35)
+		flags |= Flag.STUNNED
 	if is_burning():
-		return Color(1.0, 0.5, 0.18)
+		flags |= Flag.BURNING
 	if chill_stacks > 0:
-		return Color(0.65, 0.85, 1.0)
+		flags |= Flag.CHILLED
 	if slow_timer > 0.0:
+		flags |= Flag.SLOWED
+	if mark_timer > 0.0:
+		flags |= Flag.MARKED
+	return flags
+
+
+## Görsel geri bildirim için birim renginin harmanlanacağı durum tonu.
+static func get_tint(flags: int) -> Color:
+	if flags & Flag.FROZEN:
+		return Color(0.45, 0.9, 1.0)
+	if flags & Flag.STUNNED:
+		return Color(1.0, 0.88, 0.35)
+	if flags & Flag.BURNING:
+		return Color(1.0, 0.5, 0.18)
+	if flags & Flag.CHILLED:
+		return Color(0.65, 0.85, 1.0)
+	if flags & Flag.SLOWED:
 		return Color(0.75, 0.78, 0.95)
 	return Color.WHITE
 

@@ -140,8 +140,8 @@ func _refresh() -> void:
 		return
 
 	var xp_text: String = "en yüksek seviye" if block.level >= StatRules.get_rules().max_level else "XP %d / %d" % [_player.xp, _player.xp_to_next]
-	_title.text = "%s  |  %s  |  Seviye %d  |  %s" % [
-		_player.arpg_hero_data.display_name, block.class_data.display_name, block.level, xp_text]
+	_title.text = "%s  |  %s  |  %s  |  Seviye %d  |  %s" % [
+		_player.arpg_hero_data.display_name, _player.arpg_hero_data.get_role_label(), block.class_data.display_name, block.level, xp_text]
 	_race_option.select(_races.find(block.race))
 	_background_option.select(_backgrounds.find(block.background))
 	_race_text.text = block.race.trait_text
@@ -195,7 +195,7 @@ func _refresh_combat(block: StatBlock) -> void:
 		"Saldırı hızı  %s" % _percent(StatRules.attack_speed_multiplier(block.get_mod(StatRules.Stat.DEX))),
 		"Can  %s" % _signed(StatRules.bonus_health(block.get_mod(StatRules.Stat.CON), block.level)),
 		"Mana yenilenmesi  %s" % _percent(StatRules.mana_regen_multiplier(block.get_mod(StatRules.Stat.WIS))),
-		"Aura gücü  %s   (henüz etkisiz)" % _percent(StatRules.aura_power_multiplier(block.get_mod(StatRules.Stat.CHA))),
+		"Aura gücü  %s" % _percent(StatRules.aura_power_multiplier(block.get_mod(StatRules.Stat.CHA))),
 	])
 
 

@@ -6,11 +6,12 @@
 script = ExtResource("1")
 id = &"atesli_hitabet"
 display_name = "Ateşli Hitabet"
-description = "Kaldırdığın müttefik 3 saniye %30 hızlanır. Aura yarıçapı +%50 (aura sistemiyle gelecek)."
+description = "Kaldırdığın müttefik 3 saniye %30 hızlanır. Aura yarıçapı +%50."
 chain = "Horde"
 sort_order = 190
 required_stat = 5
 required_stat_value = 13
+aura_radius = 0.5
 behavior = 12
 behavior_value = 0.3
 behavior_count = 3

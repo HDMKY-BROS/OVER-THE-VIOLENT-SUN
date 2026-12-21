@@ -22,8 +22,13 @@ class PlayerStats:
 	extends RefCounted
 	## Player. Oyundan çıkmış olabilir, kullanmadan önce is_instance_valid ile bak.
 	var player: Variant
+	## Botta eksi sayı (Player.bot_id).
 	var peer_id: int = 1
 	var hero_name: String = ""
+	var is_bot: bool = false
+	var level: int = 1
+	## AllyBot davranışının adı. Gerçek oyuncuda boş.
+	var behavior: String = ""
 	var damage_dealt: int = 0
 	var damage_taken: int = 0
 	var kills: int = 0
@@ -37,6 +42,11 @@ class PlayerStats:
 	## Başkasını kaldırdığı sayı.
 	var revives: int = 0
 	var second_winds: int = 0
+	## Üstüne çektiği düşman: 3 düşman 10 saniye kovaladıysa 30.
+	var enemy_seconds: float = 0.0
+	## Kurduğu ve patlattığı kombolar. Aynı kişinin kendi kurduğunu patlatması sayılmaz.
+	var combos_set: int = 0
+	var combos_detonated: int = 0
 
 
 ## Ekranda gösterilen özet. Sunucuda hesaplanır, istemcide sunucudan gelir. Boşsa henüz ölçüm yok.
@@ -93,6 +103,7 @@ func _ready() -> void:
 		return
 	CombatLog.on_damage = _on_damage
 	CombatLog.on_roll = _on_roll
+	CombatLog.on_combo = _on_combo
 	# Host'un kahramanı bu düğümden önce katıldı.
 	for player: Player in _map.get_all_players():
 		on_player_joined(player)
@@ -101,6 +112,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	CombatLog.on_damage = Callable()
 	CombatLog.on_roll = Callable()
+	CombatLog.on_combo = Callable()
 
 
 # --- Deneme (sunucu) ---
@@ -124,6 +136,19 @@ func start() -> void:
 		_get_stats(player)
 
 
+## Sunucuda çalışır: süren denemeyi kaydetmeden siler. Yenisi ilk dalgada ya da vuruşta başlar.
+func reset() -> void:
+	if not multiplayer.is_server():
+		return
+	is_active = false
+	_can_auto_start = true
+	_stats.clear()
+	waves.clear()
+	view = {}
+	for peer_id: int in _map.get_ready_peers():
+		_client_set_view.rpc_id(peer_id, view)
+
+
 ## Sunucuda çalışır: denemeyi bitirir ve dosyaya yazar. reason kayda girer. Deneme yoksa false.
 func finish(reason: String) -> bool:
 	if not multiplayer.is_server() or not is_active:
@@ -139,6 +164,14 @@ func get_all_stats() -> Array[PlayerStats]:
 	var result: Array[PlayerStats] = []
 	result.assign(_stats.values())
 	return result
+
+
+## Partinin aldığı hasarın yüzde kaçı bu oyuncuya geldi.
+func get_taken_share(stats: PlayerStats) -> int:
+	var total: int = 0
+	for other: PlayerStats in get_all_stats():
+		total += other.damage_taken
+	return roundi(100.0 * float(stats.damage_taken) / float(maxi(total, 1)))
 
 
 func get_dps(damage: int) -> float:
@@ -174,7 +207,9 @@ func _physics_process(delta: float) -> void:
 		_alive = _director.get_alive_count()
 		if _alive == 0:
 			_can_auto_start = true
-	if not is_active or _map.get_all_players().all(func(p: Player) -> bool: return p.health.is_dead()):
+		if is_active:
+			_count_targets()
+	if not is_active or _map.get_real_players().all(func(p: Player) -> bool: return p.health.is_dead()):
 		return
 	var old_second: int = int(elapsed)
 	elapsed += delta
@@ -183,6 +218,13 @@ func _physics_process(delta: float) -> void:
 		max_enemies = maxi(max_enemies, _alive)
 	if int(elapsed) != old_second:
 		_recent[int(elapsed) % RECENT_SECONDS] = 0
+
+
+## Sunucuda çalışır: her düşman, o an kovaladığı oyuncunun hanesine yazılır.
+func _count_targets() -> void:
+	for enemy: Enemy in _director._get_enemies():
+		if is_instance_valid(enemy._target) and enemy._target is Player:
+			_get_stats(enemy._target as Player).enemy_seconds += SAMPLE_INTERVAL
 
 
 ## Sunucuda çalışır: özeti saniyede iki kez yeniler ve gönderir.
@@ -210,11 +252,16 @@ func _publish_view() -> void:
 		recent_total += damage
 	var players: Array = []
 	for s: PlayerStats in get_all_stats():
-		players.append({
-			"name": s.hero_name, "dealt": s.damage_dealt, "taken": s.damage_taken, "kills": s.kills,
+		var row: Dictionary = {
+			"name": s.hero_name + (" (bot %d)" % -s.peer_id if s.is_bot else ""), "dealt": s.damage_dealt, "taken": s.damage_taken, "kills": s.kills,
 			"attacks": s.attacks, "misses": s.misses, "received": s.attacks_received, "dodged": s.attacks_dodged,
 			"downs": s.downs, "deaths": s.deaths, "revives": s.revives, "second_winds": s.second_winds,
-		})
+			"taken_share": get_taken_share(s), "enemy_seconds": roundi(s.enemy_seconds),
+			"combos_set": s.combos_set, "combos_detonated": s.combos_detonated,
+		}
+		if is_instance_valid(s.player):
+			_add_party_state(row, s.player)
+		players.append(row)
 	view = {
 		"active": is_active,
 		"elapsed": elapsed,
@@ -222,17 +269,29 @@ func _publish_view() -> void:
 		"recent_dps": float(recent_total) / clampf(elapsed, 1.0, float(RECENT_SECONDS)),
 		"alive": _alive,
 		"max_enemies": max_enemies,
+		"player_count": _director.describe_player_count(),
 		"wave_count": waves.size(),
 		"last_clear": cleared.back()["clear_seconds"] if not cleared.is_empty() else -1.0,
 		"average_clear": get_average_clear_seconds(),
 		"players": players,
+		"events": CombatLog.recent_events.duplicate(),
 	}
 	for peer_id: int in _map.get_ready_peers():
 		_client_set_view.rpc_id(peer_id, view)
 
 
+## Kahramanın anlık tehdidi, Meydan okuma süresi ve aldığı aura (issue #87).
+func _add_party_state(row: Dictionary, player: Player) -> void:
+	var threat: Threat = Threat.find(player)
+	var aura: PartyAura = PartyAura.find(player)
+	row["threat"] = roundi(threat.value) if threat != null else 0
+	row["taunt"] = threat.taunt_time if threat != null else 0.0
+	row["aura"] = aura.describe() if aura != null else ""
+
+
 ## İstemcide çalışır, sadece sunucu çağırabilir: ekrandaki özeti yeniler.
-@rpc("authority", "call_remote", "unreliable_ordered")
+## reliable: kalabalık partinin özeti tek ağ paketine sığmaz, güvenilmez gönderimde sık kaybolurdu.
+@rpc("authority", "call_remote", "reliable")
 func _client_set_view(new_view: Dictionary) -> void:
 	view = new_view
 
@@ -254,10 +313,15 @@ func _get_stats(player: Player) -> PlayerStats:
 	if not _stats.has(id):
 		var stats := PlayerStats.new()
 		stats.player = player
-		stats.peer_id = player.get_multiplayer_authority()
+		stats.is_bot = player.is_bot()
+		stats.peer_id = player.bot_id if stats.is_bot else player.get_multiplayer_authority()
 		_stats[id] = stats
 	if player.arpg_hero_data != null:
 		_stats[id].hero_name = player.arpg_hero_data.display_name
+	_stats[id].level = player.level
+	var bot: AllyBot = AllyBot.find(player)
+	if bot != null:
+		_stats[id].behavior = AllyBot.BEHAVIOR_NAMES[bot.behavior]
 	return _stats[id]
 
 
@@ -293,6 +357,12 @@ func _on_roll(target: Node, is_hit: bool) -> void:
 		var attacker: PlayerStats = _get_stats(CombatLog.source as Player)
 		attacker.attacks += 1
 		attacker.misses += missed
+
+
+func _on_combo(setter: Player, detonator: Player) -> void:
+	if is_active:
+		_get_stats(setter).combos_set += 1
+		_get_stats(detonator).combos_detonated += 1
 
 
 func _on_downed_changed(state: DownedState.State, player: Player, memory: Array) -> void:
@@ -331,5 +401,5 @@ func _on_wave_cleared(number: int, seconds: float) -> void:
 
 
 func _on_mission_ended() -> void:
-	var is_wiped: bool = _map.get_all_players().all(func(p: Player) -> bool: return p.health.is_dead())
+	var is_wiped: bool = _map.get_real_players().all(func(p: Player) -> bool: return p.health.is_dead())
 	finish("party_died" if is_wiped else "mission_finished")

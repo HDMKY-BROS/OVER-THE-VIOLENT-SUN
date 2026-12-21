@@ -28,7 +28,6 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## Seviye başına, CON değiştiricisi başına can.
 @export_range(0, 100) var health_per_con: int = 10
 @export_range(0.0, 1.0, 0.01) var mana_regen_per_wis: float = 0.05
-## Aura sistemi gelene kadar sadece karakter ekranında görünür.
 @export_range(0.0, 1.0, 0.01) var aura_power_per_cha: float = 0.05
 @export_range(0.0, 1.0, 0.01) var skill_damage_per_main: float = 0.05
 ## Eksi statlar çarpanları en fazla buraya kadar düşürür.
@@ -111,8 +110,8 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 
 @export_group("Düşman seviyesi")
 ## Her seviye, 1. seviyedeki değerin bu oranı kadar ekler. Artış toplanır, birikmez (issue #86).
-@export_range(0.0, 1.0, 0.01) var enemy_health_per_level: float = 0.16
-@export_range(0.0, 1.0, 0.01) var enemy_damage_per_level: float = 0.09
+@export_range(0.0, 5.0, 0.01) var enemy_health_per_level: float = 0.16
+@export_range(0.0, 5.0, 0.01) var enemy_damage_per_level: float = 0.09
 ## Seviye başına düz eklenen puanlar (aşağı yuvarlanır).
 @export_range(0.0, 2.0, 0.05) var enemy_ac_per_level: float = 0.75
 @export_range(0.0, 2.0, 0.05) var enemy_attack_per_level: float = 0.5
@@ -121,6 +120,19 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## İlk oyuncudan sonraki her oyuncu için. Can ve XP'de 0.5: 2 oyuncuda 1.5 kat, yani (n + 1) / 2.
 @export_range(0.0, 2.0, 0.05) var enemy_health_per_player: float = 0.5
 @export_range(0.0, 1.0, 0.0025) var enemy_damage_per_player: float = 0.0625
+
+@export_group("Tehdit")
+## Tehdit = (verilen hasar + alınan hasar + yetenek tehdidi) × zırh çarpanı (issue #87).
+@export_range(0.0, 10.0, 0.05) var threat_per_damage_dealt: float = 1.0
+@export_range(0.0, 10.0, 0.05) var threat_per_damage_taken: float = 1.5
+## Zırhın (AC - 10 - DEX) her puanı kazanılan tehdidi bu oranda artırır.
+@export_range(0.0, 1.0, 0.01) var threat_per_armor: float = 0.1
+## Saniyede kaybolan oran.
+@export_range(0.0, 1.0, 0.01) var threat_decay: float = 0.15
+## Partinin en yüksek tehdidi düşmana bu kadar metre daha yakınmış gibi görünür.
+@export_range(0.0, 50.0, 0.5, "suffix:m") var threat_pull: float = 10.0
+## Düşman hedef değiştirmek için en az bu kadar daha iyisini bekler.
+@export_range(0.0, 10.0, 0.1, "suffix:m") var threat_switch_margin: float = 1.5
 
 static var _rules: StatRules
 
@@ -284,9 +296,27 @@ static func revive_time(healing_ranks: float, cha_mod: int, feat_reduction: floa
 	return maxf(rules.revive_seconds * (1.0 - reduction) * (1.0 - feat_reduction), rules.min_revive_seconds)
 
 
+# --- Tehdit (issue #87) ---
+
+static func threat_armor_multiplier(armor_bonus: int) -> float:
+	return 1.0 + get_rules().threat_per_armor * float(maxi(armor_bonus, 0))
+
+
+## Azalmadan sonra kalan tehdit.
+static func threat_after(threat: float, seconds: float) -> float:
+	return threat * pow(1.0 - get_rules().threat_decay, seconds)
+
+
+## Düşmanın hedef puanı, en düşük olan seçilir: uzaklık - çekim × (tehdit / en yüksek tehdit).
+static func threat_score(distance: float, threat: float, highest_threat: float, is_current: bool) -> float:
+	var rules := get_rules()
+	var share: float = threat / highest_threat if highest_threat > 0.0 else 0.0
+	return distance - rules.threat_pull * share - (rules.threat_switch_margin if is_current else 0.0)
+
+
 # --- Düşman seviyesi ve oyuncu sayısı (issue #86) ---
 
-## 1 + 0,16 × (seviye - 1). Toplanarak artar ki 40. seviyede sayılar patlamasın.
+## 1 + enemy_health_per_level × (seviye - 1). Toplanarak artar ki 40. seviyede sayılar patlamasın.
 static func enemy_health_multiplier(level: int) -> float:
 	return 1.0 + get_rules().enemy_health_per_level * float(level - 1)
 
@@ -305,7 +335,7 @@ static func party_health_multiplier(player_count: int) -> float:
 	return 1.0 + get_rules().enemy_health_per_player * float(player_count - 1)
 
 
-## Düşman hasarı: ilk oyuncudan sonraki her oyuncu için +%6,25.
+## Düşman hasarı: ilk oyuncudan sonraki her oyuncu için enemy_damage_per_player kadar artar.
 static func party_damage_multiplier(player_count: int) -> float:
 	return 1.0 + get_rules().enemy_damage_per_player * float(player_count - 1)
 

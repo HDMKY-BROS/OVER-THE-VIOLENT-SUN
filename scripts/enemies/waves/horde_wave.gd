@@ -8,6 +8,9 @@ const FOLDER: String = "res://scripts/enemies/waves/data/"
 
 @export var display_name: String = "Dalga"
 @export_multiline var description: String = ""
+## Dalganın bütün düşmanları bu süreye yayılarak doğar. Kısaysa hepsi tek kümede gelir ve alan
+## yetenekleri dalgayı bir anda siler.
+@export_range(0.5, 60.0, 0.5, "suffix:s") var spawn_seconds: float = 1.0
 @export var entries: Array[HordeWaveEntry] = []
 
 

@@ -61,7 +61,20 @@ required_level = 18
 required_nodes = Array[StringName]([&"sarsilmaz"])
 modifiers = Array[ExtResource("3_u3v18")]([SubResource("Resource_0c71g")])
 
+[sub_resource type="Resource" id="Resource_tp87m"]
+script = ExtResource("3_u3v18")
+effect = 28
+value = 0.005
+
+[sub_resource type="Resource" id="Resource_tp87n"]
+script = ExtResource("1_y5u8m")
+id = &"toparlanma"
+display_name = "Toparlanma"
+description = "Canın %40'ın altındayken her saniye azami canın puan başına %0,5'i kadar iyileşirsin."
+max_rank = 3
+modifiers = Array[ExtResource("3_u3v18")]([SubResource("Resource_tp87m")])
+
 [resource]
 script = ExtResource("4_wb22d")
 display_name = "Defender kökü"
-nodes = Array[ExtResource("1_y5u8m")]([SubResource("Resource_vt4id"), SubResource("Resource_fspik"), SubResource("Resource_i1orp"), SubResource("Resource_eglkr")])
+nodes = Array[ExtResource("1_y5u8m")]([SubResource("Resource_vt4id"), SubResource("Resource_tp87n"), SubResource("Resource_fspik"), SubResource("Resource_i1orp"), SubResource("Resource_eglkr")])

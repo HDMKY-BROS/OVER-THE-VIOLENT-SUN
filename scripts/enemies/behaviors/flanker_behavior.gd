@@ -1,6 +1,7 @@
 class_name FlankerBehavior
 extends EnemyBehavior
 ## Kuşatıcı (issue #86): hedefin çevresinde bir açı seçer, uzaktan dolanıp oradan saldırır.
+## Tankı bilerek atlar: arka sıradaki, yani AC'si en düşük oyuncuyu seçer (issue #87).
 ## Aynı hedefe gelen kuşatıcılar farklı açılar alır; ilk gelen hedefin arkasını seçer.
 ##
 ## Ağ notu: sadece sunucuda çalışır.
@@ -18,11 +19,45 @@ const ARRIVE_ANGLE: float = 0.35
 ## Hedefin arkasına göre açılar (derece): arka, arka çaprazlar, yanlar, ön çaprazlar.
 const SLOT_ANGLES: PackedFloat32Array = [0.0, 60.0, -60.0, 100.0, -100.0, 30.0, -30.0, 140.0, -140.0]
 
+## AC'si en düşükten en fazla bu kadar yüksek olanlar eşit sayılır, aralarından en uzaktaki seçilir.
+const AC_MARGIN: int = 1
+
 var _flank_target: Node3D
 var _slot: int = 0
 var _slot_angle: float = 0.0
 var _is_charging: bool = false
 var _circle_time: float = 0.0
+
+
+func pick_target() -> Node3D:
+	var nearest: Node3D = _enemy._find_nearest_target()
+	var players: Array[Player] = _get_players(false)
+	if not (nearest is Player) or players.size() < 2:
+		return nearest
+	var lowest_ac: int = 1000
+	for player: Player in players:
+		lowest_ac = mini(lowest_ac, _get_armor_class(player))
+	var best: Player = null
+	var best_distance: float = -1.0
+	for player: Player in players:
+		if _get_armor_class(player) > lowest_ac + AC_MARGIN:
+			continue
+		if player == _current_target:
+			return player  # Yaklaştıkça "en uzak" değişir, hedefini bırakmasın.
+		var distance: float = _flat_offset(_enemy.global_position, player.global_position).length()
+		if distance > best_distance:
+			best_distance = distance
+			best = player
+	return best
+
+
+func can_be_taunted() -> bool:
+	return false
+
+
+func _get_armor_class(player: Player) -> int:
+	var stats: CombatStats = CombatStats.find(player)
+	return stats.armor_class if stats != null else StatRules.get_rules().base_armor_class
 
 
 func get_move_point(target: Node3D) -> Vector3:

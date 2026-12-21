@@ -1,13 +1,14 @@
 class_name TargetLines
 extends MeshInstance3D
 ## Hedef çizgileri (issue #86): her düşmandan hedefine ince bir çizgi. F2 > Horde'dan açılır.
-## Mavi: ayaktaki oyuncu. Kırmızı: yerdeki oyuncu. Mor: başka bir düşman ya da sivil.
+## Mavi: ön cephe (tank işini yapıyor). Kırmızı: arka sıra. Sarı: yerdeki oyuncu. Mor: başka bir düşman ya da sivil.
 ##
 ## Ağ notu: düşmanların hedefini sadece sunucu bilir, bu yüzden çizgiler sadece host'ta görünür.
 
 const HEIGHT: float = 1.0
-const COLOR_STANDING := Color(0.0, 0.35, 1.0)
-const COLOR_LYING := Color(1.0, 0.0, 0.0)
+const COLOR_FRONTLINE := Color(0.0, 0.35, 1.0)
+const COLOR_BACKLINE := Color(1.0, 0.0, 0.0)
+const COLOR_LYING := Color(1.0, 0.85, 0.0)
 const COLOR_OTHER := Color(0.6, 0.0, 0.85)
 
 var is_enabled: bool = false
@@ -40,7 +41,8 @@ func _process(_delta: float) -> void:
 		var color: Color = COLOR_OTHER
 		var player := enemy._target as Player
 		if player != null:
-			color = COLOR_LYING if player.is_lying() else COLOR_STANDING
+			var is_tank: bool = player.arpg_hero_data.main_role == ArpgHeroData.Role.FRONTLINE
+			color = COLOR_LYING if player.is_lying() else (COLOR_FRONTLINE if is_tank else COLOR_BACKLINE)
 		points.append(enemy.global_position + Vector3.UP * HEIGHT)
 		points.append(enemy._target.global_position + Vector3.UP * HEIGHT)
 		colors.append(color)

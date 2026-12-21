@@ -143,7 +143,7 @@ func find_ally_to_revive() -> DownedState:
 
 ## Yerelde: kaldırma tuşunu okur, değişince sunucuya bildirir.
 func _process(_delta: float) -> void:
-	if not _player.is_multiplayer_authority():
+	if not _player.is_locally_controlled():
 		return
 	var holding: bool = Input.is_action_pressed(REVIVE_ACTION) and not _player.controls_locked
 	if holding != _sent_holding:

@@ -36,7 +36,7 @@ func damaged() -> void:
 
 func pick_target() -> Node3D:
 	var players: Array[Player] = _get_players(false)
-	var nearest: Node3D = super()
+	var nearest: Node3D = _enemy._find_nearest_target()
 	if players.size() < 2 or not (nearest is Player):
 		return nearest
 	var loneliest: Player = null
@@ -51,6 +51,10 @@ func pick_target() -> Node3D:
 			largest_gap = gap
 			loneliest = player
 	return loneliest
+
+
+func can_be_taunted() -> bool:
+	return false
 
 
 func _reveal() -> void:

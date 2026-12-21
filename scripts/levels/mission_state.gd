@@ -4,6 +4,9 @@ extends Node
 ## ve yeni karakter seçimi. Normal / Hardcore ayarı GameRules.death_mode'dadır.
 ## Haritanın altına "MissionState" adıyla eklenir, setup() ile bağlanır (CombatTestMap).
 ##
+## Test botları (issue #87) görev kurallarına girmez: ölünce bedel, ceset ve yeni karakter seçimi yoktur, görev
+## bitince canlanırlar. Görev, bütün gerçek oyuncular ölünce başarısız olur.
+##
 ## Ağ notu: bütün kararlar sadece sunucuda verilir (multiplayer.is_server()). İstemciye ölüm yazısı,
 ## ceset listesi ve seçim ekranı RPC ile gider; istemci sadece seçtiği kahramanı bildirir ve sunucu
 ## bunu kontrol eder. Tek oyunculuda bu bilgisayar istemcisi olmayan bir host'tur.
@@ -59,14 +62,14 @@ func _ready() -> void:
 func on_player_joined(player: Player) -> void:
 	if not multiplayer.is_server():
 		return
-	if player.downed != null:
+	if player.downed != null and not player.is_bot():
 		player.downed.interact_pressed.connect(_try_take_corpse.bind(player))
 	_sync_corpses()
 
 
 ## Sunucuda çalışır: Normal'de bedeli alır ve ceset bırakır, Hardcore'da karakteri kalıcı öldürür.
 func on_player_died(player: Player) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or player.is_bot():
 		return
 	if GameRules.death_mode == GameRules.DeathMode.HARDCORE:
 		_lost_players[player] = true
@@ -89,7 +92,7 @@ func on_player_died(player: Player) -> void:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
-	var playing: Array[Player] = _map.get_all_players().filter(func(p: Player) -> bool: return not _choosing.has(p))
+	var playing: Array[Player] = _map.get_real_players().filter(func(p: Player) -> bool: return not _choosing.has(p))
 	if playing.is_empty() or playing.any(func(p: Player) -> bool: return not p.health.is_dead()):
 		_wipe_timer = 0.0
 		return
@@ -133,7 +136,7 @@ func _end_mission() -> void:
 
 ## Yeni karakter, partinin ortalama seviyesinin 1 altından başlar.
 func _get_new_character_level() -> int:
-	var players: Array[Player] = _map.get_all_players()
+	var players: Array[Player] = _map.get_real_players()
 	var total: int = 0
 	for player: Player in players:
 		total += player.level
@@ -168,7 +171,7 @@ func _request_new_hero(hero_id: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id: int = maxi(multiplayer.get_remote_sender_id(), 1)
-	for player: Player in _map.get_all_players():
+	for player: Player in _map.get_real_players():
 		if player.get_multiplayer_authority() != sender_id or not _choosing.has(player):
 			continue
 		var choice: Dictionary = _choosing[player]

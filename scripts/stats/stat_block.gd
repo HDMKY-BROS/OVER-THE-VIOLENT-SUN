@@ -147,6 +147,11 @@ func get_armor_class() -> int:
 	return StatRules.armor_class(class_data.ac_armor, get_mod(StatRules.Stat.DEX)) + int(sum_feats(&"armor_class")) + get_tree_bonus(SkillModifier.Effect.ARMOR_CLASS)
 
 
+## AC'nin zırh, feat ve ağaçtan gelen kısmı (tehdit hesabı, issue #87).
+func get_armor_bonus() -> int:
+	return get_armor_class() - StatRules.get_rules().base_armor_class - get_mod(StatRules.Stat.DEX)
+
+
 func get_fort() -> int:
 	return StatRules.base_save(class_data.good_fort, level) + get_mod(StatRules.Stat.CON) + int(sum_feats(&"fort"))
 

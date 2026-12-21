@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	var local: bool = _player.is_multiplayer_authority()
+	var local: bool = _player.is_multiplayer_authority() and not (_player is Player and (_player as Player).is_bot())
 	if not local and (not _faded_layers.is_empty() or not _faded_meshes.is_empty()):
 		_clear_all()
 	var occluded: bool = _refresh(camera.global_position, local)

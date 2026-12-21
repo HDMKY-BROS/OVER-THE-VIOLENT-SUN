@@ -49,24 +49,33 @@ modifiers = Array[ExtResource("3_smjhs")]([SubResource("Resource_6321t")])
 
 [sub_resource type="Resource" id="Resource_7ytau"]
 script = ExtResource("3_smjhs")
-effect = 17
-value = 0.04
-
-[sub_resource type="Resource" id="Resource_3i6ow"]
-script = ExtResource("3_smjhs")
-value = 0.04
+effect = 25
+value = 0.05
 
 [sub_resource type="Resource" id="Resource_xtfrl"]
 script = ExtResource("1_ignnw")
 id = &"av_isareti"
 display_name = "Av İşareti"
-description = "Normal saldırı hasarı ve yetenek gücü puan başına +%4."
+description = "Normal saldırın düşmanı 5 saniye işaretler. İşaretli düşmana bütün parti puan başına +%5 fazla vurur."
 max_rank = 3
 required_level = 18
 required_nodes = Array[StringName]([&"iz_surme"])
-modifiers = Array[ExtResource("3_smjhs")]([SubResource("Resource_7ytau"), SubResource("Resource_3i6ow")])
+modifiers = Array[ExtResource("3_smjhs")]([SubResource("Resource_7ytau")])
+
+[sub_resource type="Resource" id="Resource_tt87m"]
+script = ExtResource("3_smjhs")
+effect = 26
+value = -0.1
+
+[sub_resource type="Resource" id="Resource_tt87n"]
+script = ExtResource("1_ignnw")
+id = &"tetikte"
+display_name = "Tetikte"
+description = "Kaçınma taklasının bekleme süresi puan başına %10 kısalır."
+max_rank = 3
+modifiers = Array[ExtResource("3_smjhs")]([SubResource("Resource_tt87m")])
 
 [resource]
 script = ExtResource("4_ytpnv")
 display_name = "Ranger kökü"
-nodes = Array[ExtResource("1_ignnw")]([SubResource("Resource_tqxwa"), SubResource("Resource_bv01w"), SubResource("Resource_dgvhj"), SubResource("Resource_xtfrl")])
+nodes = Array[ExtResource("1_ignnw")]([SubResource("Resource_tqxwa"), SubResource("Resource_tt87n"), SubResource("Resource_bv01w"), SubResource("Resource_dgvhj"), SubResource("Resource_xtfrl")])

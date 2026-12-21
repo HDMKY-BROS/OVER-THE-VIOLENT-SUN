@@ -30,6 +30,10 @@ enum Effect {
 	HEALTH, ## Kahraman: can, sayı
 	ARMOR_CLASS, ## Kahraman: AC, sayı
 	ATTACK_BONUS, ## Kahraman: saldırı bonusu (isabet), sayı
+	MARK, ## Kahraman: normal saldırının bıraktığı Av İşareti'nin parti hasarı, oran
+	EVADE_COOLDOWN, ## Kahraman: kaçınma beklemesi, -0.1 = %10 kısa
+	LOW_HEALTH_SHIELD, ## Kahraman: düşük canda kalkan, azami canın oranı
+	LOW_HEALTH_REGEN, ## Kahraman: düşük canda saniyede iyileşme, azami canın oranı
 }
 
 @export var effect: Effect = Effect.DAMAGE

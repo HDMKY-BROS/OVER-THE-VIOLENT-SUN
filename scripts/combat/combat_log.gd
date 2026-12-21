@@ -8,6 +8,9 @@ extends RefCounted
 ##
 ## Dinleyen yoksa (TestMetrics sadece savaş testi haritasında var) hiçbir şey olmaz.
 ##
+## Olay günlüğü (issue #87): kombolar ve can simidi buraya satır yazar. F4 kutusu son satırları gösterir,
+## debug build'de konsola da basılır.
+##
 ## Ağ notu: sadece sunucuda dolar, çünkü hasar ve isabet zarı sadece orada hesaplanır.
 
 ## Şu an vuran kahraman. Kahraman değilse null.
@@ -16,6 +19,12 @@ static var source: Node = null
 static var on_damage: Callable
 ## (target: Node, is_hit: bool). Sadece zar atılan saldırılarda.
 static var on_roll: Callable
+## (setter: Player, detonator: Player). Sadece kuran ile patlatan farklıysa (issue #87).
+static var on_combo: Callable
+## Son olaylar, en yenisi sonda.
+static var recent_events: PackedStringArray = []
+
+const MAX_EVENTS: int = 6
 
 
 ## Yeni kaynağı yazar, eskisini döner. İş bitince dönen değerle tekrar çağır.
@@ -27,10 +36,39 @@ static func swap_source(new_source: Variant) -> Node:
 
 
 static func report_damage(target: Node, lost_health: int) -> void:
-	if lost_health > 0 and on_damage.is_valid():
+	if lost_health <= 0:
+		return
+	if target is Enemy:
+		var threat: Threat = Threat.find(source)
+		if threat != null:
+			threat.add_damage_dealt(lost_health)
+	if on_damage.is_valid():
 		on_damage.call(target, lost_health)
 
 
 static func report_roll(target: Node, is_hit: bool) -> void:
 	if on_roll.is_valid():
 		on_roll.call(target, is_hit)
+
+
+## Günlüğe bir satır ekler.
+static func report_event(text: String) -> void:
+	recent_events.append(text)
+	if recent_events.size() > MAX_EVENTS:
+		recent_events.remove_at(0)
+	if OS.is_debug_build():
+		print("[Savaş] ", text)
+
+
+## Komboyu yazar, ör. "Veyra dondurdu, Barok parçaladı". Kuran bu arada silinmiş olabilir.
+static func report_combo(setter: Variant, setter_did: String, detonator_did: String) -> void:
+	report_event("%s %s, %s %s" % [get_actor_name(setter), setter_did, get_actor_name(source), detonator_did])
+	if on_combo.is_valid() and is_instance_valid(setter) and setter != source and setter is Player and source is Player:
+		on_combo.call(setter, source)
+
+
+## Kahramanın adı. Kahraman değilse ya da silindiyse "?".
+static func get_actor_name(actor: Variant) -> String:
+	if not is_instance_valid(actor) or not (actor is Player) or (actor as Player).arpg_hero_data == null:
+		return "?"
+	return (actor as Player).arpg_hero_data.display_name

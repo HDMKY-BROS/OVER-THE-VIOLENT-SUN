@@ -42,6 +42,8 @@ static func create_barok() -> ArpgHeroData:
 	h.display_name = "Barok"
 	h.title = "Demir Siper"
 	h.hero_class = ArpgHeroData.HeroClass.TANK
+	h.main_role = ArpgHeroData.Role.FRONTLINE
+	h.side_role = ArpgHeroData.Role.CONTROL
 	h.summary = "Yüksek can, zırh, kalkan ve alan sersemletmeleriyle sürüyü omuzlayan ön cephe tankı."
 	h.portrait_path = "res://assets/heroes/barok_portrait.jpg"
 	h.primary_color = Color(0.28, 0.42, 0.58)
@@ -98,6 +100,8 @@ static func create_veyra() -> ArpgHeroData:
 	h.display_name = "Veyra"
 	h.title = "Kara Ayaz"
 	h.hero_class = ArpgHeroData.HeroClass.WARRIOR
+	h.main_role = ArpgHeroData.Role.CONTROL
+	h.side_role = ArpgHeroData.Role.DAMAGE
 	h.summary = "Buz ve gölge oklarıyla düşmanları Ayazlayıp donduran, Parçalanma zincirleriyle sürüyü eriten menzilli okçu."
 	h.portrait_path = "res://assets/heroes/veyra_portrait.jpg"
 	h.primary_color = Color(0.16, 0.2, 0.34)
@@ -154,6 +158,12 @@ static func create_solarion() -> ArpgHeroData:
 	h.display_name = "Solarion"
 	h.title = "Kızıl Güneş"
 	h.hero_class = ArpgHeroData.HeroClass.MAGE
+	h.main_role = ArpgHeroData.Role.DAMAGE
+	h.side_role = ArpgHeroData.Role.SUPPORT
+	# Güneş Aurası (issue #87): yakındaki müttefikler ve kendisi daha çok vurur.
+	h.aura_type = ArpgHeroData.AuraType.DAMAGE
+	h.aura_power = 0.1
+	h.aura_radius = 8.0
 	h.summary = "Kavurucu güneş büyüleri, ışınlanma ve düşmanları merkeze çeken Kıyamet Güneşi ile yüksek alan hasarı."
 	h.portrait_path = "res://assets/heroes/solarion_portrait.jpg"
 	h.primary_color = Color(0.58, 0.14, 0.12)
