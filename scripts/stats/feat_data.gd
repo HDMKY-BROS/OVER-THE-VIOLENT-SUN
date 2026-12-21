@@ -24,6 +24,7 @@ enum Behavior {
 	DIEHARD, ## Canı eksiyken de ayakta kalır, can kaybetmez (DownedState)
 	FIELD_MEDIC, ## Kaldırma süresi kısalır (value = oran), kaldırılan +count% canla kalkar
 	RALLY, ## Kaldırılan müttefik hızlanır (value = oran, count = saniye)
+	PROTECTOR, ## Yakındaki müttefike saldıran düşman yavaşlar (value = oran, radius, count = saniye)
 }
 
 @export var id: StringName = &""

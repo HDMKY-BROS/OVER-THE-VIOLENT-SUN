@@ -1,7 +1,7 @@
 class_name TestRecord
 extends RefCounted
 ## Biten denemeyi JSON dosyasına yazar (issue #86): tarih, harita, horde ayarları, sonuçlar ve her oyuncunun
-## yapısı (seviye, statlar, feat'ler, ağaç). Dosyalar user://test_records/ altındadır.
+## yapısı (seviye, statlar, feat'ler, ağaç), parti dizilişi (issue #87: rol, seviye, bot mu). Dosyalar user://test_records/ altındadır.
 ## Kişisel bilgi yazılmaz: oyuncu sadece kahraman adı ve peer id'siyle geçer.
 ##
 ## Ağ notu: ölçümler sunucuda olduğu için dosyayı sadece host yazar.
@@ -21,8 +21,10 @@ static func save(metrics: TestMetrics, director: HordeDirector, map_name: String
 		file_name = "%s_%d.json" % [base, copy]
 		copy += 1
 	var players: Array = []
+	var party: Array = []
 	for stats: TestMetrics.PlayerStats in metrics.get_all_stats():
 		players.append(_get_player(stats, metrics))
+		party.append({"hero": stats.hero_name, "level": stats.level, "is_bot": stats.is_bot, "behavior": stats.behavior})
 	var file := FileAccess.open(FOLDER + file_name, FileAccess.WRITE)
 	if file == null:
 		return "Kayıt yazılamadı: %s" % error_string(FileAccess.get_open_error())
@@ -33,6 +35,7 @@ static func save(metrics: TestMetrics, director: HordeDirector, map_name: String
 		"end_reason": reason,
 		"settings": _get_settings(director),
 		"results": _get_results(metrics),
+		"party": party,
 		"players": players,
 	}, "\t", false))
 	return "Kaydedildi: %s" % file_name
@@ -93,9 +96,15 @@ static func _get_player(stats: TestMetrics.PlayerStats, metrics: TestMetrics) ->
 	var result: Dictionary = {
 		"peer_id": stats.peer_id,
 		"hero_name": stats.hero_name,
+		"is_bot": stats.is_bot,
+		"level": stats.level,
 		"dps": snappedf(metrics.get_dps(stats.damage_dealt), 0.1),
 		"damage_dealt": stats.damage_dealt,
 		"damage_taken": stats.damage_taken,
+		"taken_share": metrics.get_taken_share(stats),
+		"enemy_seconds": snappedf(stats.enemy_seconds, 0.1),
+		"combos_set": stats.combos_set,
+		"combos_detonated": stats.combos_detonated,
 		"kills": stats.kills,
 		"attacks": stats.attacks,
 		"misses": stats.misses,

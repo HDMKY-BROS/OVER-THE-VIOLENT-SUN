@@ -14,6 +14,7 @@ extends CanvasLayer
 ## - "TeleportPoints" adında bir düğüm: altındaki her Node3D bir ışınlanma düğmesi olur.
 ##   Düğme yazısı "label" meta verisinden, yoksa düğüm adından gelir.
 ## - HordeDirector: "Horde" sekmesi (issue #86), yoksa sekme hiç çıkmaz.
+## - CombatTestMap: "Parti" sekmesi (issue #87), başka haritada çıkmaz.
 ## - "Decor" adında bir düğüm: "Dekoru gizle" onu gizler. Ayrıca "decor" grubundakiler
 ##   gizlenir, "decor_proxy" grubundakiler (dekorun yerini tutan sade kutular) görünür olur.
 ##
@@ -198,8 +199,14 @@ func _add_horde_tab() -> void:
 	var tab := HordeTab.new()
 	tab.setup(self, director)
 	scroll.add_child(tab)
-	# Beş sekme adı yan yana sığsın.
-	_panel.custom_minimum_size.x = HordeTab.PANEL_WIDTH
+	var map := get_tree().current_scene as CombatTestMap
+	if map != null:
+		var party := PartyTab.new()
+		party.name = "Parti"
+		party.setup(self, map)
+		_tabs.add_child(party)
+	# Sekme adları yan yana sığsın.
+	_panel.custom_minimum_size.x = HordeTab.PANEL_WIDTH + (70.0 if map != null else 0.0)
 
 
 func _get_horde_director() -> HordeDirector:
@@ -709,7 +716,7 @@ func _on_decor_toggled(pressed: bool) -> void:
 func _get_player() -> Player:
 	for node: Node in get_tree().get_nodes_in_group(&"players"):
 		var player := node as Player
-		if player != null and player.is_multiplayer_authority():
+		if player != null and player.is_locally_controlled():
 			return player
 	return null
 

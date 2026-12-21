@@ -231,9 +231,16 @@ func get_enemy_level() -> int:
 	return clampi(level, 1, MAX_LEVEL)
 
 
-## Sanal oyuncu sayısı, ama gerçek oyuncu sayısından az olamaz.
+## Sanal oyuncu sayısı ile partinin (gerçek oyuncular + botlar) büyük olanı. İkisi toplanmaz.
 func get_player_count() -> int:
 	return maxi(virtual_players, _map.get_all_players().size())
+
+
+## Ölçüm kutusu için: hangi sayı kullanılıyor (issue #87).
+func describe_player_count() -> String:
+	var bots: int = _map.get_all_players().size() - _map.get_real_players().size()
+	return "%d kişilik (sanal %d, oyuncu %d + bot %d)" % [
+		get_player_count(), virtual_players, _map.get_real_players().size(), bots]
 
 
 ## Verilen tipin şu anki ayarlarla (seviye, oyuncu sayısı, çarpanlar, taraf) değerleri.

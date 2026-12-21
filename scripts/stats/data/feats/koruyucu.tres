@@ -6,8 +6,11 @@
 script = ExtResource("1")
 id = &"koruyucu"
 display_name = "Koruyucu"
-description = "Yanındaki müttefike saldıran düşman yavaşlar."
+description = "5 m yakınındaki bir müttefike saldıran düşman 2 saniye %30 yavaşlar."
 chain = "Horde"
 sort_order = 180
 required_level = 3
-pending_text = "Parti rollerini bekliyor (#87)"
+behavior = 13
+behavior_value = 0.3
+behavior_radius = 5.0
+behavior_count = 2

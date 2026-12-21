@@ -86,6 +86,21 @@ func on_melee_kill(victim: Enemy) -> void:
 			"YARMA x%d" % hits if hits > 1 else "YARMA", Color(1.0, 0.78, 0.3), true)
 
 
+## Sunucuda çalışır (Enemy çağırır): düşman bir oyuncuya saldırdı, ıska da sayılır. Yanında Koruyucu feat'li
+## ayakta bir müttefiki varsa düşman yavaşlar (issue #87).
+static func on_enemy_attack(enemy: Enemy, target: Node3D) -> void:
+	if not (target is Player) or enemy.status == null:
+		return
+	for node: Node in enemy.get_tree().get_nodes_in_group(&"players"):
+		var protector := node as Player
+		if protector == null or protector == target or protector.stat_block == null or protector.is_lying():
+			continue
+		var feat: FeatData = protector.stat_block.get_feat_with(FeatData.Behavior.PROTECTOR)
+		var offset: Vector3 = target.global_position - protector.global_position
+		if feat != null and Vector2(offset.x, offset.z).length() <= feat.behavior_radius:
+			enemy.status.apply_slow(feat.behavior_value, float(feat.behavior_count))
+
+
 ## Yakın Atış: hedef yakınsa normal saldırı mermisinin hasar çarpanı.
 func get_shot_damage_multiplier(target: Node3D) -> float:
 	var feat: FeatData = _get_feat(FeatData.Behavior.POINT_BLANK)

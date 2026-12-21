@@ -110,6 +110,9 @@ var _feat_effects: FeatEffects
 var downed: DownedState
 ## Hardcore'da ölen kahramanlar (sunucuda): 1/2/3 ile bunlara dönülemez.
 var lost_hero_ids: Array[String] = []
+## Test botunun numarası (issue #87, AllyBot): eksi sayı. 0: gerçek oyuncu. Gerçek peer id'leri hep artı
+## olduğu için çakışmaz. rpc_id'de asla kullanma: botun yetkisi sunucudadır (1).
+var bot_id: int = 0
 ## F2 panelinin XP çarpanı (issue #82). Normal oyunda hep 1.
 var debug_xp_multiplier: float = 1.0
 ## Kahraman değişip geri gelince seçilen puanlar kaybolmasın: kahraman id -> StatBlock.
@@ -713,9 +716,19 @@ func apply_wave_clear_recovery() -> void:
 	VfxHelper.spawn_ring(get_parent(), global_position, 2.4, Color(0.35, 0.95, 0.5), 0.5)
 
 
+func is_bot() -> bool:
+	return bot_id != 0
+
+
+## Bu bilgisayarın klavyesi ve faresiyle mi oynanıyor? Botun yetkisi host'ta olduğu için
+## is_multiplayer_authority tek başına yetmez.
+func is_locally_controlled() -> bool:
+	return is_multiplayer_authority() and not is_bot()
+
+
 ## Yetenek (HUD tıklaması veya kısayol) ile hedefleme/kullanım başlatır.
 func trigger_skill_slot(slot_index: int) -> void:
-	if controls_locked or health.is_dead() or is_lying() or not is_multiplayer_authority():
+	if controls_locked or health.is_dead() or is_lying() or not is_locally_controlled():
 		return
 	var skill: ArpgSkillData = abilities.get_skill(slot_index)
 	if skill == null or skill.target_type == ArpgSkillData.TargetType.PASSIVE:
@@ -753,7 +766,7 @@ func sync_navigation_after_dash(new_pos: Vector3) -> void:
 
 ## Girdi her bilgisayarda yerelde okunur. Sadece yetkili oyuncu sunucuya emir gönderir.
 func _unhandled_input(event: InputEvent) -> void:
-	if controls_locked or not is_multiplayer_authority():
+	if controls_locked or not is_locally_controlled():
 		return
 
 	# Test için 1 / 2 / 3 ile kahraman geçişi
@@ -1067,7 +1080,7 @@ func _process(delta: float) -> void:
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_hold_move_armed = false
 	# Diablo tarzı sol tık basılı tutarak akıcı yürüme (UI üstünde veya hedeflemede değilken)
-	if not controls_locked and is_multiplayer_authority() and not health.is_dead():
+	if not controls_locked and is_locally_controlled() and not health.is_dead():
 		if _aiming_skill_index == -1 and not _awaiting_attack_move_click and _pending_interactable == null and not _has_attack_target:
 			if _hold_move_armed:
 				var vp: Viewport = get_viewport()
@@ -1270,7 +1283,8 @@ func _fire_auto_attack_projectile(target_enemy: Enemy, damage_mult: float = 1.0,
 	var is_crit: bool = randf() < crit_chance
 	if is_crit:
 		damage_mult *= 1.65
-		TopDownCamera.shake_active(0.16)
+		if not is_bot():
+			TopDownCamera.shake_active(0.16)
 	proj.attack_bonus = CombatStats.get_bonus_against(self, target_enemy)
 	if _feat_effects != null:
 		damage_mult *= _feat_effects.get_shot_damage_multiplier(target_enemy)
@@ -1326,8 +1340,9 @@ func _on_shield_changed(current_shield: int) -> void:
 
 
 func _on_damaged(amount: int, _is_critical: bool) -> void:
-	AudioManager.play_sfx("player_hurt", -7.0)
-	TopDownCamera.shake_active(0.26)
+	if not is_bot():
+		AudioManager.play_sfx("player_hurt", -7.0)
+		TopDownCamera.shake_active(0.26)
 	if _hero_rig != null:
 		_hero_rig.trigger_hit_flash()
 	VfxHelper.spawn_floating_text(get_parent(), global_position, "-%d" % amount, Color(1.0, 0.35, 0.32), false)

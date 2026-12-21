@@ -17,6 +17,8 @@ var _players_container: Node3D
 var _player_spawner: MultiplayerSpawner
 ## Sunucuda: haritayı yüklemiş istemciler.
 var _ready_peers: Array[int] = []
+## Son verilen bot numarası. Hep eksi, bir kez kullanılır.
+var _last_bot_id: int = 0
 
 
 ## enemies: düşmanların doğduğu düğüm.
@@ -77,17 +79,38 @@ func get_all_players() -> Array[Player]:
 	return list
 
 
+## Botlar hariç (issue #87).
+func get_real_players() -> Array[Player]:
+	return get_all_players().filter(func(p: Player) -> bool: return not p.is_bot())
+
+
 # --- Oyuncular ---
 
-## Sunucuda ve istemcilerde çalışır (MultiplayerSpawner): data = oyuncunun peer id'si.
+## Sunucuda ve istemcilerde çalışır (MultiplayerSpawner): data = oyuncunun peer id'si,
+## botta eksi sayı. Botun yetkisi sunucuda (1) kalır.
 func _spawn_player(data: Variant) -> Node:
 	var peer_id: int = int(data)
 	var p := PLAYER_SCENE.instantiate() as Player
-	p.name = str(peer_id)
-	p.set_multiplayer_authority(peer_id)
+	if peer_id < 0:
+		p.bot_id = peer_id
+		p.name = "Bot%d" % -peer_id
+	else:
+		p.name = str(peer_id)
+		p.set_multiplayer_authority(peer_id)
 	var index: int = _players_container.get_child_count() + 1
 	p.position = _host_player.position + Vector3(cos(index * 2.1) * 2.5, 0.0, sin(index * 2.1) * 2.5)
 	return p
+
+
+## Sunucuda çalışır: bot olarak bir kahraman doğurur ve istemcilere açar. Kararlarını AllyBot verir.
+func spawn_bot() -> Player:
+	_last_bot_id -= 1
+	var bot := _player_spawner.spawn(_last_bot_id) as Player
+	bot.died.connect(_on_player_died.bind(bot))
+	_on_player_joined(bot)
+	for peer_id: int in _ready_peers:
+		bot.set_net_visible_for(peer_id, true)
+	return bot
 
 
 func _notify_ready() -> void:

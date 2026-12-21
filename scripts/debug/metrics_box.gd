@@ -7,7 +7,7 @@ extends CanvasLayer
 
 const REFRESH_INTERVAL: float = 0.25
 const TOP: float = 80.0
-## Dört kişilik parti de 720 piksele sığsın.
+## Beş kişilik parti de 720 piksele sığsın.
 const MAX_EVENT_LINES: int = 4
 
 var metrics: TestMetrics
@@ -34,6 +34,7 @@ func _ready() -> void:
 	add_child(panel)
 	_label = Label.new()
 	_label.add_theme_font_size_override(&"font_size", 12)
+	_label.add_theme_constant_override(&"line_spacing", -3)
 	panel.add_child(_label)
 
 
@@ -61,18 +62,19 @@ func _build_text(view: Dictionary) -> String:
 	for row: Dictionary in view["players"]:
 		total += row["dealt"]
 	var lines: PackedStringArray = ["ÖLÇÜM (F4)   %s" % ("sürüyor" if view["active"] else "BİTTİ")]
-	lines.append("Süre: %s" % HordeDirector.format_time(view["elapsed"]))
+	lines.append("Süre: %s   %s" % [HordeDirector.format_time(view["elapsed"]), fps])
+	lines.append("Düşman gücü: %s" % view["player_count"])
 	lines.append("Düşman: %d   en fazla: %d" % [view["alive"], view["max_enemies"]])
 	lines.append("Dalga: %d   temizleme: %s (ort. %s)" % [
 		view["wave_count"], _format_seconds(view["last_clear"]), _format_seconds(view["average_clear"])])
 	lines.append("Parti DPS: %.1f   son %d sn: %.1f" % [float(total) / fight_time, TestMetrics.RECENT_SECONDS, view["recent_dps"]])
-	lines.append(fps)
 	for row: Dictionary in view["players"]:
-		lines.append("")
-		lines.append("%s   DPS %.1f   öldürme %d" % [row["name"], float(row["dealt"]) / fight_time, row["kills"]])
-		lines.append("Verilen %d   alınan %d" % [row["dealt"], row["taken"]])
-		lines.append("Iska: verilen %s   alınan %s" % [
-			_format_rate(row["misses"], row["attacks"]), _format_rate(row["dodged"], row["received"])])
+		lines.append("—  %s   DPS %.1f   öldürme %d" % [row["name"], float(row["dealt"]) / fight_time, row["kills"]])
+		lines.append("Verilen %d   alınan %d (%%%d)   çektiği %d düşman·sn" % [
+			row["dealt"], row["taken"], row["taken_share"], row["enemy_seconds"]])
+		lines.append("Iska: verilen %s   alınan %s   Kombo: kurdu %d, patlattı %d" % [
+			_format_rate(row["misses"], row["attacks"]), _format_rate(row["dodged"], row["received"]),
+			row["combos_set"], row["combos_detonated"]])
 		lines.append("Düşme %d   ölüm %d   kaldırma %d   İkinci Nefes %d" % [
 			row["downs"], row["deaths"], row["revives"], row["second_winds"]])
 		if row.has("threat"):
@@ -80,7 +82,7 @@ func _build_text(view: Dictionary) -> String:
 				_format_seconds(row["taunt"]) if row["taunt"] > 0.0 else "-",
 				"   Aura %s" % row["aura"] if not row["aura"].is_empty() else ""])
 	if not view["events"].is_empty():
-		lines.append("\nSon olaylar:")
+		lines.append("—  Son olaylar")
 		lines.append_array(view["events"].slice(-MAX_EVENT_LINES))
 	return "\n".join(lines)
 

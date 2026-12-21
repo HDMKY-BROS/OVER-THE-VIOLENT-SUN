@@ -19,6 +19,8 @@ static var source: Node = null
 static var on_damage: Callable
 ## (target: Node, is_hit: bool). Sadece zar atılan saldırılarda.
 static var on_roll: Callable
+## (setter: Player, detonator: Player). Sadece kuran ile patlatan farklıysa (issue #87).
+static var on_combo: Callable
 ## Son olaylar, en yenisi sonda.
 static var recent_events: PackedStringArray = []
 
@@ -61,6 +63,8 @@ static func report_event(text: String) -> void:
 ## Komboyu yazar, ör. "Veyra dondurdu, Barok parçaladı". Kuran bu arada silinmiş olabilir.
 static func report_combo(setter: Variant, setter_did: String, detonator_did: String) -> void:
 	report_event("%s %s, %s %s" % [get_actor_name(setter), setter_did, get_actor_name(source), detonator_did])
+	if on_combo.is_valid() and is_instance_valid(setter) and setter != source and setter is Player and source is Player:
+		on_combo.call(setter, source)
 
 
 ## Kahramanın adı. Kahraman değilse ya da silindiyse "?".

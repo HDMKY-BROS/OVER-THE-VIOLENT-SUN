@@ -356,6 +356,7 @@ func _physics_process(delta: float) -> void:
 					VfxHelper.spawn_floating_text(get_parent(), _target.global_position + Vector3.UP * 0.4, "BUZLU DARBE!", Color(0.45, 0.88, 1.0))
 				if behavior != null:
 					behavior.attacked()
+				FeatEffects.on_enemy_attack(self, _target)
 	if not stands and _target != null and not _nav_agent.is_navigation_finished():
 		var direction: Vector3 = _nav_agent.get_next_path_position() - global_position
 		direction.y = 0.0
@@ -381,6 +382,7 @@ func _try_ranged_attack(target_player: Node3D) -> void:
 		_rig.trigger_attack_anim()
 	if behavior != null:
 		behavior.attacked()
+	FeatEffects.on_enemy_attack(self, target_player)
 	var proj := SpellProjectile.new()
 	proj.speed = 15.0
 	proj.max_range = _attack.attack_range + 4.0

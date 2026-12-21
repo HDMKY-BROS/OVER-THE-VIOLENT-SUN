@@ -20,6 +20,9 @@ const CHARACTER_SHEET_SCENE: PackedScene = preload("res://scenes/ui/character_sh
 const FEAT_PICKER_SCENE: PackedScene = preload("res://scenes/ui/feat_picker.tscn")
 const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen.tscn")
 
+## Gerçek oyuncular ve botlar birlikte.
+const MAX_PARTY: int = HordeDirector.MAX_VIRTUAL_PLAYERS
+
 @export var navigation_region: NavigationRegion3D
 
 var mission: MissionState
@@ -69,6 +72,42 @@ func _on_player_joined(player: Player) -> void:
 ## Sunucuda çalışır.
 func _on_player_died(player: Player) -> void:
 	mission.on_player_died(player)
+
+
+# --- Test botları (issue #87, F2 > Parti) ---
+
+## Sunucuda çalışır: partiye bot ekler. Parti doluysa null.
+func add_ally_bot(hero_id: String, level: int, behavior: AllyBot.Behavior) -> Player:
+	if not multiplayer.is_server() or get_all_players().size() >= MAX_PARTY:
+		return null
+	var bot: Player = spawn_bot()
+	bot.debug_xp_multiplier = 0.0  # Seviyesi test boyunca sabit kalsın.
+	bot.apply_hero(HeroCatalog.get_by_id(hero_id), true)
+	AllyBot.setup_build(bot, level)
+	bot.global_position = HordeSpawner.get_ground_point(get_world_3d().navigation_map, bot.global_position)
+	bot.halt()
+	AllyBot.attach(bot, self, behavior)
+	horde.apply_settings()  # Parti büyüdü: yaşayan düşmanlar da güçlensin.
+	return bot
+
+
+## Sunucuda çalışır.
+func remove_bot(bot: Player) -> void:
+	if multiplayer.is_server() and bot.is_bot():
+		bot.queue_free()
+		horde.apply_settings()
+
+
+func remove_all_bots() -> void:
+	for player: Player in get_all_players():
+		remove_bot(player)
+
+
+## Sunucuda çalışır: doğmuş bütün düşmanları siler.
+func clear_enemies() -> void:
+	for node: Node in $Enemies.get_children():
+		if node is Enemy and multiplayer.is_server():
+			node.queue_free()
 
 
 ## Yerelde çalışır: ölen oyuncu, yaşayan bir müttefiki izler. Canlanınca kamera kendine döner.
