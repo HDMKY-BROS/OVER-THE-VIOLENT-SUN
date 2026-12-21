@@ -14,6 +14,8 @@ const PANEL_MARGIN: float = 150.0
 
 var _panel: CombatDebugPanel
 var _director: HordeDirector
+## Ölçümler, yoksa null.
+var _metrics: TestMetrics
 var _waves: Array[HordeWave] = []
 var _wave_option: OptionButton
 var _run_button: Button
@@ -22,6 +24,8 @@ var _level_slider: HSlider
 var _type_option: OptionButton
 var _behavior_option: OptionButton
 var _state_label: Label
+var _box_button: Button
+var _record_label: Label
 var _sliders: Array[HSlider] = []
 var _refresh_timer: float = 0.0
 
@@ -29,9 +33,12 @@ var _refresh_timer: float = 0.0
 func setup(panel: CombatDebugPanel, director: HordeDirector) -> void:
 	_panel = panel
 	_director = director
+	_metrics = panel.get_tree().get_first_node_in_group(TestMetrics.GROUP) as TestMetrics
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override(&"separation", 3)
 	_build_wave_controls()
+	if _metrics != null:
+		_build_metrics_controls()
 	_build_sliders()
 	_build_level_controls()
 	_build_behavior_controls()
@@ -45,6 +52,10 @@ func _process(delta: float) -> void:
 	_refresh_timer = REFRESH_INTERVAL
 	# Küçük pencerede sekme ekrandan taşmasın, kalanı tekerlekle kaydırılır.
 	(get_parent() as Control).custom_minimum_size.y = minf(get_combined_minimum_size().y, get_viewport_rect().size.y - PANEL_MARGIN)
+	if _metrics != null:
+		_box_button.set_pressed_no_signal(_metrics.box.visible)
+		_record_label.text = _metrics.last_record
+		_record_label.visible = not _metrics.last_record.is_empty()
 	var is_server: bool = multiplayer.is_server()
 	for slider: HSlider in _sliders:
 		slider.editable = is_server
@@ -86,6 +97,23 @@ func _build_wave_controls() -> void:
 	add_child(_state_label)
 
 
+func _build_metrics_controls() -> void:
+	_panel._add_header(self, "Ölçüm ve kayıt")
+	var row := _panel._add_row(self)
+	_box_button = _panel._add_button(row, "Ölçüm kutusu (F4)", func(on: bool) -> void: _metrics.box.visible = on, false, true)
+	var lines: Button = _panel._add_button(row, "Hedef çizgileri", func(on: bool) -> void: _metrics.lines.is_enabled = on, true, true)
+	lines.tooltip_text = "Mavi: ayaktaki oyuncu. Kırmızı: yerdeki oyuncu. Mor: başka düşman ya da sivil."
+	row = _panel._add_row(self)
+	_panel._add_button(row, "Bitir ve kaydet", _on_record_pressed, true)
+	var restart: Button = _panel._add_button(row, "Sıfırla", _metrics.start, true)
+	restart.tooltip_text = "Ölçümü baştan başlatır. Süren deneme kaydedilmez."
+	_panel._add_button(row, "Kayıt klasörünü aç", TestRecord.open_folder, true)
+	_record_label = Label.new()
+	_record_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	_record_label.add_theme_font_size_override(&"font_size", 12)
+	add_child(_record_label)
+
+
 func _build_sliders() -> void:
 	_panel._add_header(self, "Dalga ayarları")
 	_add_slider("Düşman hızı", 0.25, 3.0, 0.05, 1.0, "x%.2f", func(v: float) -> void: _director.speed_multiplier = v)
@@ -124,6 +152,11 @@ func _build_behavior_controls() -> void:
 
 
 # --- Olaylar ---
+
+func _on_record_pressed() -> void:
+	if not _metrics.finish("manual"):
+		_panel._show_status("Süren bir deneme yok.")
+
 
 func _on_survival_toggled(pressed: bool) -> void:
 	if pressed:

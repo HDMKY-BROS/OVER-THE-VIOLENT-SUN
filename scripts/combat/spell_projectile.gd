@@ -38,9 +38,12 @@ const BOUNCE_RANGE: float = 8.0
 
 var _traveled: float = 0.0
 var _hit_ids: Dictionary = {}
+## Mermiyi atan (ölçüm için, CombatLog). Mermi varmadan silinmiş olabilir.
+var _source: Variant = null
 
 
 func _ready() -> void:
+	_source = CombatLog.source
 	_build_visual()
 	if multiplayer.is_server():
 		# Konum ve yön add_child'dan sonra verilir; aynı karenin sonunda gönder.
@@ -158,7 +161,9 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 	var health := target_3d.get_node_or_null("Health") as Health
 	if health == null or health.is_dead():
 		return
+	var previous: Node = CombatLog.swap_source(_source)
 	if not CombatStats.roll_hit(attack_bonus, target_3d):
+		CombatLog.swap_source(previous)
 		return
 	var status := target_3d.get_node_or_null("StatusEffects") as StatusEffectComponent
 	var final_dmg: int = damage
@@ -184,6 +189,7 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 			status.apply_burn(burn_dps, burn_duration)
 		if stun_duration > 0.0:
 			status.apply_stun(stun_duration)
+	CombatLog.swap_source(previous)
 
 	VfxHelper.spawn_burst(get_parent(), target_3d.global_position, 0.48 * projectile_scale, color, 0.2)
 	VfxHelper.spawn_sparks(get_parent(), target_3d.global_position + Vector3.UP * 0.8, color, 4, 1.2)

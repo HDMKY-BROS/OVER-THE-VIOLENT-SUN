@@ -79,7 +79,9 @@ static func roll_hit(bonus: int, target: Node3D) -> bool:
 	var stats: CombatStats = find(target)
 	if bonus == NO_ROLL or stats == null or not target.multiplayer.is_server():
 		return true
-	if randf() < StatRules.hit_chance(bonus, stats.armor_class + stats.situational_ac):
+	var is_hit: bool = randf() < StatRules.hit_chance(bonus, stats.armor_class + stats.situational_ac)
+	CombatLog.report_roll(target, is_hit)
+	if is_hit:
 		return true
 	VfxHelper.spawn_floating_text(target.get_parent(), target.global_position, "Iska", Color(0.78, 0.8, 0.86))
 	return false

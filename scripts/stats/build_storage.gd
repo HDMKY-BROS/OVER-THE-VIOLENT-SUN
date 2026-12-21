@@ -21,7 +21,13 @@ static func save_build(slot: int, hero_id: String, block: StatBlock) -> String:
 	var file := FileAccess.open(get_file_path(slot), FileAccess.WRITE)
 	if file == null:
 		return "Dosya yazılamadı: %s" % error_string(FileAccess.get_open_error())
-	file.store_string(JSON.stringify({
+	file.store_string(JSON.stringify(to_dictionary(hero_id, block), "\t"))
+	return ""
+
+
+## Yapının dosyaya yazılan hali. Test kaydı (TestRecord, issue #86) da bunu kullanır.
+static func to_dictionary(hero_id: String, block: StatBlock) -> Dictionary:
+	return {
 		"version": VERSION,
 		"hero": hero_id,
 		"level": block.level,
@@ -32,8 +38,7 @@ static func save_build(slot: int, hero_id: String, block: StatBlock) -> String:
 		"skill_points": Array(block.skill_points),
 		"feats": Array(block.feats),
 		"tree": block.tree.to_dictionary() if block.tree != null else {},
-	}, "\t"))
-	return ""
+	}
 
 
 ## Yükler ve kontrol eder. Dosya elle değiştirilmiş olabilir, bu yüzden hiçbir değere güvenilmez.

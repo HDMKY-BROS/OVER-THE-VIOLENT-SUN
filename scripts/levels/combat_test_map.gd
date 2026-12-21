@@ -24,6 +24,8 @@ const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen
 
 var mission: MissionState
 var horde: HordeDirector
+## Ölçümler (issue #86). Sadece debug build'de vardır, yoksa null.
+var metrics: TestMetrics
 
 
 func _ready() -> void:
@@ -39,6 +41,12 @@ func _ready() -> void:
 	horde.name = "HordeDirector"
 	horde.setup(self, $Enemies as Node3D)
 	add_child(horde)
+	if OS.is_debug_build():
+		metrics = TestMetrics.new()
+		metrics.name = "TestMetrics"
+		metrics.setup(self, horde, mission)
+		add_child(metrics)
+	# Ölçümden sonra bağlanır: kayıt, dalga sayaçları sıfırlanmadan alınsın.
 	mission.mission_ended.connect(horde.end_run)
 	($Enemies as Node).child_entered_tree.connect(_on_enemy_added)
 	if navigation_region == null or navigation_region.navigation_mesh == null:
@@ -54,6 +62,8 @@ func _ready() -> void:
 func _on_player_joined(player: Player) -> void:
 	player.enable_stats()
 	mission.on_player_joined(player)
+	if metrics != null:
+		metrics.on_player_joined(player)
 
 
 ## Sunucuda çalışır.

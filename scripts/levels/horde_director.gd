@@ -14,6 +14,8 @@ extends Node
 signal wave_started(number: int, wave_name: String, enemy_count: int)
 ## Dalganın bütün düşmanları öldü. seconds: gönderilmesinden son ölüme kadar.
 signal wave_cleared(number: int, seconds: float)
+## Hayatta kalma modu bitti, sayaçlar sıfırlanmak üzere.
+signal survival_stopped
 
 enum LevelMode { EQUAL, FIXED, OFFSET }
 
@@ -162,6 +164,7 @@ func stop_survival() -> void:
 	if not multiplayer.is_server() or not is_survival:
 		return
 	last_result = "%d. dalga, %s dayandın" % [wave_number, format_time(survival_time)]
+	survival_stopped.emit()
 	_reset_run()
 
 
