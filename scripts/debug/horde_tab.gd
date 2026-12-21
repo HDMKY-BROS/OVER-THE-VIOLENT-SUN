@@ -125,7 +125,7 @@ func _build_sliders() -> void:
 	var labels: PackedStringArray = []
 	for count: int in DIRECTION_COUNTS:
 		labels.append("%d yön" % count)
-	_add_choice(labels, 0, func(i: int) -> void: _director.direction_count = DIRECTION_COUNTS[i])
+	_add_choice(labels, DIRECTION_COUNTS.find(_director.direction_count), func(i: int) -> void: _director.direction_count = DIRECTION_COUNTS[i])
 
 
 func _build_level_controls() -> void:

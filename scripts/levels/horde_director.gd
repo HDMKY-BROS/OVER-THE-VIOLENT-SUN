@@ -27,7 +27,6 @@ const SPAWN_DISTANCES: PackedFloat32Array = [19.0, 16.0, 13.0]
 ## Doğma noktası bir oyuncuya bundan yakın olamaz.
 const MIN_PLAYER_DISTANCE: float = 9.0
 const SPAWN_JITTER: float = 1.8
-const SPAWN_INTERVAL: float = 0.08
 ## Elit düşmanın can ve hasar çarpanı (kampanyayla aynı).
 const ELITE_HEALTH: float = 1.65
 const ELITE_DAMAGE: float = 1.3
@@ -40,11 +39,11 @@ const LEVEL_BONUS_META: StringName = &"horde_level_bonus"
 var speed_multiplier: float = 1.0
 var health_multiplier: float = 1.0
 var damage_multiplier: float = 1.0
-var wave_interval: float = 20.0
+var wave_interval: float = 35.0
 var wave_size: int = 12
 var max_alive: int = 40
 ## 1, 2 ya da 4 yön.
-var direction_count: int = 1
+var direction_count: int = 2
 var level_mode: LevelMode = LevelMode.EQUAL
 var fixed_level: int = 1
 var level_offset: int = 0
@@ -72,7 +71,8 @@ var _is_dirty: bool = false
 var _wave_timer: float = 0.0
 var _spawn_timer: float = 0.0
 var _is_queue_paused: bool = false
-## Doğmayı bekleyenler: {"entry": HordeWaveEntry, "gate": Dictionary, "wave": int, "bonus": int}.
+## Doğmayı bekleyenler: {"entry": HordeWaveEntry, "gate": Dictionary, "wave": int, "bonus": int, "delay": float}.
+## delay: bundan sonrakinin kaç saniye bekleyeceği.
 var _queue: Array[Dictionary] = []
 ## Bitmemiş dalgalar: numara -> {"remaining": int, "time": float, "is_valid": bool}.
 var _waves: Dictionary[int, Dictionary] = {}
@@ -135,8 +135,9 @@ func send_wave() -> void:
 	var first_angle: float = randf() * TAU
 	for i: int in direction_count:
 		gates.append({"angle": first_angle + TAU * float(i) / float(direction_count), "point": Vector3.INF})
+	var delay: float = selected_wave.spawn_seconds / float(list.size())
 	for i: int in list.size():
-		_queue.append({"entry": list[i], "gate": gates[i % gates.size()], "wave": wave_number, "bonus": step})
+		_queue.append({"entry": list[i], "gate": gates[i % gates.size()], "wave": wave_number, "bonus": step, "delay": delay})
 	_waves[wave_number] = {"remaining": list.size(), "time": 0.0, "is_valid": true}
 	wave_started.emit(wave_number, selected_wave.display_name, list.size())
 
@@ -309,8 +310,8 @@ func _process_queue(delta: float) -> void:
 	_spawn_timer -= delta
 	if _queue.is_empty() or _is_queue_paused or _spawn_timer > 0.0 or get_alive_count() >= max_alive:
 		return
-	_spawn_timer = SPAWN_INTERVAL
 	var item: Dictionary = _queue.pop_front()
+	_spawn_timer = item["delay"]
 	var entry: HordeWaveEntry = item["entry"]
 	var affix: String = ELITE_AFFIXES[randi() % ELITE_AFFIXES.size()] if entry.is_elite else ""
 	var archetype: EnemyArchetype = create_archetype(entry.archetype_id, affix, item["bonus"])

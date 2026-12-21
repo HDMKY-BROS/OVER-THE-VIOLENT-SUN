@@ -110,8 +110,8 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 
 @export_group("Düşman seviyesi")
 ## Her seviye, 1. seviyedeki değerin bu oranı kadar ekler. Artış toplanır, birikmez (issue #86).
-@export_range(0.0, 1.0, 0.01) var enemy_health_per_level: float = 0.16
-@export_range(0.0, 1.0, 0.01) var enemy_damage_per_level: float = 0.09
+@export_range(0.0, 5.0, 0.01) var enemy_health_per_level: float = 0.16
+@export_range(0.0, 5.0, 0.01) var enemy_damage_per_level: float = 0.09
 ## Seviye başına düz eklenen puanlar (aşağı yuvarlanır).
 @export_range(0.0, 2.0, 0.05) var enemy_ac_per_level: float = 0.75
 @export_range(0.0, 2.0, 0.05) var enemy_attack_per_level: float = 0.5
@@ -316,7 +316,7 @@ static func threat_score(distance: float, threat: float, highest_threat: float, 
 
 # --- Düşman seviyesi ve oyuncu sayısı (issue #86) ---
 
-## 1 + 0,16 × (seviye - 1). Toplanarak artar ki 40. seviyede sayılar patlamasın.
+## 1 + enemy_health_per_level × (seviye - 1). Toplanarak artar ki 40. seviyede sayılar patlamasın.
 static func enemy_health_multiplier(level: int) -> float:
 	return 1.0 + get_rules().enemy_health_per_level * float(level - 1)
 
@@ -335,7 +335,7 @@ static func party_health_multiplier(player_count: int) -> float:
 	return 1.0 + get_rules().enemy_health_per_player * float(player_count - 1)
 
 
-## Düşman hasarı: ilk oyuncudan sonraki her oyuncu için +%6,25.
+## Düşman hasarı: ilk oyuncudan sonraki her oyuncu için enemy_damage_per_player kadar artar.
 static func party_damage_multiplier(player_count: int) -> float:
 	return 1.0 + get_rules().enemy_damage_per_player * float(player_count - 1)
 
