@@ -23,6 +23,9 @@ const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen
 @export var navigation_region: NavigationRegion3D
 
 var mission: MissionState
+var horde: HordeDirector
+## Ölçümler (issue #86). Sadece debug build'de vardır, yoksa null.
+var metrics: TestMetrics
 
 
 func _ready() -> void:
@@ -34,6 +37,17 @@ func _ready() -> void:
 	mission.setup(self, $Enemies, $DeathScreen as DeathScreen, ($Player as Player).position)
 	add_child(mission)
 	setup_coop($Player as Player, $Enemies)
+	horde = HordeDirector.new()
+	horde.name = "HordeDirector"
+	horde.setup(self, $Enemies as Node3D)
+	add_child(horde)
+	if OS.is_debug_build():
+		metrics = TestMetrics.new()
+		metrics.name = "TestMetrics"
+		metrics.setup(self, horde, mission)
+		add_child(metrics)
+	# Ölçümden sonra bağlanır: kayıt, dalga sayaçları sıfırlanmadan alınsın.
+	mission.mission_ended.connect(horde.end_run)
 	($Enemies as Node).child_entered_tree.connect(_on_enemy_added)
 	if navigation_region == null or navigation_region.navigation_mesh == null:
 		return
@@ -48,6 +62,8 @@ func _ready() -> void:
 func _on_player_joined(player: Player) -> void:
 	player.enable_stats()
 	mission.on_player_joined(player)
+	if metrics != null:
+		metrics.on_player_joined(player)
 
 
 ## Sunucuda çalışır.
@@ -121,5 +137,5 @@ func _on_enemy_killed(enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
 	for player: Player in get_all_players():
 		var xp: int = xp_reward
 		if stats != null and player.stat_block != null:
-			xp = StatRules.kill_xp(stats.challenge_rating, player.level)
+			xp = roundi(float(StatRules.kill_xp(stats.challenge_rating, player.level)) * stats.xp_multiplier)
 		player.add_rewards(gold_reward, xp)

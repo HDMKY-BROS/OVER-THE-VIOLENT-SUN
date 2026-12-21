@@ -144,8 +144,10 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 		shield_changed.emit(current_shield)
 
 	if remaining > 0:
+		var old_health: int = current_health
 		current_health = maxi(current_health - remaining, death_threshold)
 		health_changed.emit(current_health, max_health)
+		CombatLog.report_damage(get_parent(), old_health - current_health)
 
 	damaged.emit(final_damage, is_critical)
 	if is_dead():

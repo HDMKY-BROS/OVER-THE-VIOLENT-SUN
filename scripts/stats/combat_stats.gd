@@ -27,6 +27,7 @@ var will: int = 0
 var save_dc: int = 0
 ## Düşmanın gücü, XP hesabında kullanılır (issue #82). Kahramanda kullanılmaz.
 var challenge_rating: int = 1
+var xp_multiplier: float = 1.0
 
 
 static func find(target: Node) -> CombatStats:
@@ -60,6 +61,7 @@ func apply_archetype(a: EnemyArchetype) -> void:
 	will = a.will
 	save_dc = a.save_dc
 	challenge_rating = a.challenge_rating
+	xp_multiplier = a.xp_multiplier
 
 
 ## Saldıranın bu hedefe karşı saldırı bonusu. Zar gerekmiyorsa NO_ROLL.
@@ -77,7 +79,9 @@ static func roll_hit(bonus: int, target: Node3D) -> bool:
 	var stats: CombatStats = find(target)
 	if bonus == NO_ROLL or stats == null or not target.multiplayer.is_server():
 		return true
-	if randf() < StatRules.hit_chance(bonus, stats.armor_class + stats.situational_ac):
+	var is_hit: bool = randf() < StatRules.hit_chance(bonus, stats.armor_class + stats.situational_ac)
+	CombatLog.report_roll(target, is_hit)
+	if is_hit:
 		return true
 	VfxHelper.spawn_floating_text(target.get_parent(), target.global_position, "Iska", Color(0.78, 0.8, 0.86))
 	return false

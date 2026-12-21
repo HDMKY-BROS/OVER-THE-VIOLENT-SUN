@@ -13,6 +13,7 @@ extends CanvasLayer
 ## - "Enemies" adında bir Node3D: doğan düşmanlar buraya eklenir (yoksa sahne köküne).
 ## - "TeleportPoints" adında bir düğüm: altındaki her Node3D bir ışınlanma düğmesi olur.
 ##   Düğme yazısı "label" meta verisinden, yoksa düğüm adından gelir.
+## - HordeDirector: "Horde" sekmesi (issue #86), yoksa sekme hiç çıkmaz.
 ## - "Decor" adında bir düğüm: "Dekoru gizle" onu gizler. Ayrıca "decor" grubundakiler
 ##   gizlenir, "decor_proxy" grubundakiler (dekorun yerini tutan sade kutular) görünür olur.
 ##
@@ -39,6 +40,7 @@ const STATS_INTERVAL: float = 0.25
 const RAY_LENGTH: float = 1000.0
 
 var _panel: PanelContainer
+var _tabs: TabContainer
 var _stats_label: Label
 var _status_label: Label
 var _archetype_option: OptionButton
@@ -64,6 +66,8 @@ func _ready() -> void:
 	layer = 50
 	_build_ui()
 	_panel.visible = false
+	# Ertelenir: HordeDirector'u harita kendi _ready'sinde, panelden sonra ekler.
+	_add_horde_tab.call_deferred()
 
 
 func _exit_tree() -> void:
@@ -168,6 +172,7 @@ func _build_ui() -> void:
 	tabs.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 	tabs.get_tab_bar().focus_mode = Control.FOCUS_NONE
 	root.add_child(tabs)
+	_tabs = tabs
 	_build_general_tab(_add_tab(tabs, "Genel"))
 	_build_level_tab(_add_tab(tabs, "Seviye"))
 	_build_downed_tab(_add_tab(tabs, "Düşme"))
@@ -180,6 +185,25 @@ func _build_ui() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size = Vector2(300.0, 0.0)
 	root.add_child(_status_label)
+
+
+func _add_horde_tab() -> void:
+	var director: HordeDirector = _get_horde_director()
+	if director == null:
+		return
+	var scroll := ScrollContainer.new()
+	scroll.name = "Horde"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tabs.add_child(scroll)
+	var tab := HordeTab.new()
+	tab.setup(self, director)
+	scroll.add_child(tab)
+	# Beş sekme adı yan yana sığsın.
+	_panel.custom_minimum_size.x = HordeTab.PANEL_WIDTH
+
+
+func _get_horde_director() -> HordeDirector:
+	return get_tree().get_first_node_in_group(HordeDirector.GROUP) as HordeDirector
 
 
 func _add_tab(tabs: TabContainer, text: String) -> VBoxContainer:
@@ -395,15 +419,15 @@ func spawn_enemies(archetype_id: String, count: int, center: Vector3) -> void:
 	if container == null:
 		return
 	var nav_map: RID = get_viewport().world_3d.navigation_map
-	var has_navmesh: bool = not NavigationServer3D.map_get_regions(nav_map).is_empty()
+	var director: HordeDirector = _get_horde_director()
 	for i: int in count:
 		var radius: float = SPAWN_SPACING * sqrt(float(i))
 		var angle: float = float(i) * 2.39996  # altın açı
 		var pos: Vector3 = center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		if has_navmesh:
-			pos = NavigationServer3D.map_get_closest_point(nav_map, pos)
+		pos = HordeSpawner.get_ground_point(nav_map, pos)
 		var enemy := ENEMY_SCENE.instantiate() as Enemy
-		enemy.configure_archetype(EnemyArchetype.create(archetype_id, 1))
+		# Horde ayarları (seviye, çarpanlar) buradan doğanlara da uygulanır.
+		enemy.configure_archetype(director.create_archetype(archetype_id) if director != null else EnemyArchetype.create(archetype_id, 1))
 		enemy.net_archetype = "%s|1" % archetype_id  # Co-op istemcisi aynı türü kurar.
 		# Konum add_child'dan önce verilir: düşman _ready'de kendi yerini hedef alır (HordeSpawner gibi).
 		if container is Node3D:
@@ -420,6 +444,9 @@ func spawn_enemies(archetype_id: String, count: int, center: Vector3) -> void:
 func _clear_enemies() -> void:
 	if not multiplayer.is_server():
 		return
+	var director: HordeDirector = _get_horde_director()
+	if director != null:
+		director.clear_queue()
 	var removed: int = 0
 	for enemy: Enemy in _get_enemies():
 		enemy.queue_free()

@@ -29,6 +29,8 @@ var _slow_percent: float = 0.0
 var burn_timer: float = 0.0
 var _burn_dps: float = 0.0
 var _burn_tick_accum: float = 0.0
+## Son yakan (ölçüm için, CombatLog). Yanma bitmeden silinmiş olabilir.
+var _burn_source: Variant = null
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _shattered_this_freeze: bool = false
 
@@ -80,7 +82,9 @@ func _physics_process(delta: float) -> void:
 		while _burn_tick_accum >= BURN_TICK_INTERVAL and _health != null and not _health.is_dead():
 			_burn_tick_accum -= BURN_TICK_INTERVAL
 			var tick_dmg: int = maxi(roundi(_burn_dps * BURN_TICK_INTERVAL), 1)
+			var previous: Node = CombatLog.swap_source(_burn_source)
 			_health.take_damage(tick_dmg, true, false)
+			CombatLog.swap_source(previous)
 		if burn_timer <= 0.0:
 			burn_timer = 0.0
 			_burn_dps = 0.0
@@ -165,6 +169,7 @@ func apply_burn(dps: float, duration: float) -> void:
 		return
 	_burn_dps = maxf(_burn_dps, dps)
 	burn_timer = maxf(burn_timer, duration)
+	_burn_source = CombatLog.source
 	status_changed.emit()
 
 

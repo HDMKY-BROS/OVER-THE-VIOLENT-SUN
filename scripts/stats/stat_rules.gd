@@ -109,6 +109,19 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(0.0, 0.2, 0.01) var survival_bonus_per_step: float = 0.01
 @export_range(0, 50) var survival_max_steps: int = 10
 
+@export_group("Düşman seviyesi")
+## Her seviye, 1. seviyedeki değerin bu oranı kadar ekler. Artış toplanır, birikmez (issue #86).
+@export_range(0.0, 1.0, 0.01) var enemy_health_per_level: float = 0.16
+@export_range(0.0, 1.0, 0.01) var enemy_damage_per_level: float = 0.09
+## Seviye başına düz eklenen puanlar (aşağı yuvarlanır).
+@export_range(0.0, 2.0, 0.05) var enemy_ac_per_level: float = 0.75
+@export_range(0.0, 2.0, 0.05) var enemy_attack_per_level: float = 0.5
+@export_range(0.0, 2.0, 0.05) var enemy_save_per_level: float = 0.35
+@export_range(0.0, 2.0, 0.05) var enemy_dc_per_level: float = 0.5
+## İlk oyuncudan sonraki her oyuncu için. Can ve XP'de 0.5: 2 oyuncuda 1.5 kat, yani (n + 1) / 2.
+@export_range(0.0, 2.0, 0.05) var enemy_health_per_player: float = 0.5
+@export_range(0.0, 1.0, 0.0025) var enemy_damage_per_player: float = 0.0625
+
 static var _rules: StatRules
 
 
@@ -269,6 +282,32 @@ static func revive_time(healing_ranks: float, cha_mod: int, feat_reduction: floa
 	var rules := get_rules()
 	var reduction: float = rules.revive_time_per_healing * floorf(healing_ranks) + rules.revive_time_per_cha * float(cha_mod)
 	return maxf(rules.revive_seconds * (1.0 - reduction) * (1.0 - feat_reduction), rules.min_revive_seconds)
+
+
+# --- Düşman seviyesi ve oyuncu sayısı (issue #86) ---
+
+## 1 + 0,16 × (seviye - 1). Toplanarak artar ki 40. seviyede sayılar patlamasın.
+static func enemy_health_multiplier(level: int) -> float:
+	return 1.0 + get_rules().enemy_health_per_level * float(level - 1)
+
+
+static func enemy_damage_multiplier(level: int) -> float:
+	return 1.0 + get_rules().enemy_damage_per_level * float(level - 1)
+
+
+## Seviyenin AC, saldırı bonusu, kurtarma ve zorluğa eklediği puan.
+static func enemy_level_bonus(per_level: float, level: int) -> int:
+	return floori(per_level * float(level - 1))
+
+
+## Düşman canı ve XP'si: (oyuncu + 1) / 2 (Diablo 2'deki /players X).
+static func party_health_multiplier(player_count: int) -> float:
+	return 1.0 + get_rules().enemy_health_per_player * float(player_count - 1)
+
+
+## Düşman hasarı: ilk oyuncudan sonraki her oyuncu için +%6,25.
+static func party_damage_multiplier(player_count: int) -> float:
+	return 1.0 + get_rules().enemy_damage_per_player * float(player_count - 1)
 
 
 static func _multiplier(per_modifier: float, mod: int) -> float:

@@ -1012,7 +1012,10 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 		dmg_scale *= StatRules.skill_damage_multiplier(stat_block.get_mod(stat_block.class_data.main_stat))
 	if downed != null:
 		dmg_scale *= downed.get_survival_multiplier()
-	if abilities.execute_skill(slot_index, target_point, dmg_scale):
+	var previous: Node = CombatLog.swap_source(self)
+	var did_cast: bool = abilities.execute_skill(slot_index, target_point, dmg_scale)
+	CombatLog.swap_source(previous)
+	if did_cast:
 		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
 		if _hero_rig != null:
 			_hero_rig.trigger_cast_anim(slot_index)
@@ -1204,8 +1207,10 @@ func _attack_while_moving() -> void:
 
 ## Sunucuda çalışır: kahraman menzilliyse ok/ateş topu fırlatır, yakınsa MeleeAttack kullanır.
 func _perform_auto_attack(target_enemy: Enemy) -> void:
+	var previous: Node = CombatLog.swap_source(self)
 	if arpg_hero_data != null and arpg_hero_data.is_ranged:
 		if _ranged_cooldown > 0.0 or target_enemy.health.is_dead():
+			CombatLog.swap_source(previous)
 			return
 		_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
 		if _hero_rig != null:
@@ -1230,6 +1235,7 @@ func _perform_auto_attack(target_enemy: Enemy) -> void:
 				_feat_effects.on_melee_kill(target_enemy)
 			if downed != null:
 				downed.on_strenuous_action()
+	CombatLog.swap_source(previous)
 
 
 ## Sunucuda çalışır: normal saldırının tek mermisi. damage_mult ve side_offset Çoklu Ok içindir.

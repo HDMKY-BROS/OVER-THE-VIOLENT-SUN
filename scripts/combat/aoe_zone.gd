@@ -38,12 +38,15 @@ var _tick_accum: float = 0.0
 var _burst_done: bool = false
 ## Süreli alanda her hedef bir kez kurtarma dener: hedef kimliği -> başarılı mı.
 var _tick_saves: Dictionary = {}
+## Alanı açan (ölçüm için, CombatLog). Alan bitmeden silinmiş olabilir.
+var _source: Variant = null
 var _decal_mat: ShaderMaterial
 var _sun_orb: MeshInstance3D
 var _sun_halo: MeshInstance3D
 
 
 func _ready() -> void:
+	_source = CombatLog.source
 	_build_visual()
 	if multiplayer.is_server():
 		VfxHelper.relay_node.call_deferred(self, &"aoe")
@@ -150,6 +153,7 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 	var final_dmg: int = dmg
 	if _is_saved(target_3d, is_burst):
 		final_dmg = maxi(roundi(float(dmg) * StatRules.get_rules().saved_damage_multiplier), 1)
+	var previous: Node = CombatLog.swap_source(_source)
 	health.take_damage(final_dmg, ignore_armor, is_burst and final_dmg >= 100)
 
 	if status != null and is_instance_valid(target_3d):
@@ -161,6 +165,7 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 			status.apply_burn(burn_dps, burn_duration)
 		if is_burst and stun_on_burst > 0.0:
 			status.apply_stun(stun_on_burst)
+	CombatLog.swap_source(previous)
 
 
 ## Sunucuda çalışır: hedef Ref kurtarmasını başardı mı? Patlama için yeni zar atılır.

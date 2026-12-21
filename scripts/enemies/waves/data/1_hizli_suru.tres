@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HordeWave" format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/waves/horde_wave_entry.gd" id="1_entry"]
+[ext_resource type="Script" path="res://scripts/enemies/waves/horde_wave.gd" id="2_wave"]
+
+[sub_resource type="Resource" id="Entry_1"]
+script = ExtResource("1_entry")
+archetype_id = "spider"
+weight = 3.0
+
+[sub_resource type="Resource" id="Entry_2"]
+script = ExtResource("1_entry")
+archetype_id = "runner"
+weight = 2.0
+
+[resource]
+script = ExtResource("2_wave")
+display_name = "Hızlı sürü"
+description = "Örümcek ve tazı: hızlı, zayıfa çullanır."
+entries = Array[ExtResource("1_entry")]([SubResource("Entry_1"), SubResource("Entry_2")])

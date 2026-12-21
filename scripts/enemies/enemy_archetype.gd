@@ -33,6 +33,8 @@ var will: int = 0
 var save_dc: int = 12
 ## Düşmanın gücü (3.5: CR). Kahramanın seviyesiyle karşılaştırılıp XP verilir (issue #82).
 var challenge_rating: int = 1
+## Oyuncu sayısının XP çarpanı (issue #86).
+var xp_multiplier: float = 1.0
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -268,6 +270,23 @@ static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype
 		a.damage = roundi(float(a.damage) * dmg_mult)
 
 	return a
+
+
+## Düşmanı verilen seviyeye ve oyuncu sayısına göre büyütür (issue #86). create'in wave_number
+## ölçeğinden ayrıdır; HordeDirector wave_number = 1 ile oluşturup bunu çağırır.
+func apply_level(level: int, player_count: int) -> void:
+	var rules := StatRules.get_rules()
+	max_health = roundi(float(max_health) * StatRules.enemy_health_multiplier(level) * StatRules.party_health_multiplier(player_count))
+	damage = roundi(float(damage) * StatRules.enemy_damage_multiplier(level) * StatRules.party_damage_multiplier(player_count))
+	armor_class += StatRules.enemy_level_bonus(rules.enemy_ac_per_level, level)
+	attack_bonus += StatRules.enemy_level_bonus(rules.enemy_attack_per_level, level)
+	var save_bonus: int = StatRules.enemy_level_bonus(rules.enemy_save_per_level, level)
+	fort += save_bonus
+	ref += save_bonus
+	will += save_bonus
+	save_dc += StatRules.enemy_level_bonus(rules.enemy_dc_per_level, level)
+	challenge_rating += level - 1
+	xp_multiplier = StatRules.party_health_multiplier(player_count)
 
 
 func _set_combat_stats(p_ac: int, p_attack: int, p_fort: int, p_ref: int, p_will: int, p_dc: int) -> void:

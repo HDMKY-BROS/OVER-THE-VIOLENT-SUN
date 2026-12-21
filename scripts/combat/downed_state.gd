@@ -14,6 +14,8 @@ extends Node
 signal state_changed(state: State)
 ## Sunucuda: ayaktaki kahraman X'e bastı ve yanında kaldıracak kimse yok (MissionState ceset alır).
 signal interact_pressed
+## Sunucuda: bu kahraman kaldırıldı. helper kendisiyse İkinci Nefes'tir (issue #86).
+signal revived(helper: Player)
 
 enum State {
 	UP, ## Ayakta
@@ -339,6 +341,7 @@ func _finish_revive(helper: DownedState) -> void:
 		has_second_wind = false
 	_player.health.set_health(1 + roundi(float(_player.health.max_health) * ratio))
 	_update_state()
+	revived.emit(helper._player)
 	_show_text("İKİNCİ NEFES" if helper == self else "KALKTI", Color(0.5, 1.0, 0.6))
 	VfxHelper.spawn_ring(_player.get_parent(), _player.global_position, 2.0, Color(0.5, 1.0, 0.6), 0.5)
 	var rally: FeatData = helper._get_feat(FeatData.Behavior.RALLY)
