@@ -18,6 +18,8 @@ var _timer: float = 0.0
 
 func _ready() -> void:
 	layer = 12
+	# Oyun durmuşken de açılıp kapansın.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()

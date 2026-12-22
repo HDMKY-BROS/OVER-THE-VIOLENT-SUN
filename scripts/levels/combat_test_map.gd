@@ -11,6 +11,8 @@ extends CoopMap
 ## Yere düşme (issue #85) de stat sistemiyle açılır, arayüzü DownedHud'dur. Ölüm bedeli, ceset ve
 ## görev sonu MissionState'tedir.
 ##
+## Esc burada durdurma menüsünü (PauseMenu) açar. V, T ve C ekranları oyun durmuşken de çalışır.
+##
 ## Co-op: ana menüdeki "HOST (savaş testi)" ile açılır (sadece debug build), ortak kod CoopMap'te.
 ##
 ## Ağ notu: navmesh her bilgisayarda aynı geometriden çıkar, oyunun doğrusunu
@@ -19,6 +21,7 @@ extends CoopMap
 const CHARACTER_SHEET_SCENE: PackedScene = preload("res://scenes/ui/character_sheet.tscn")
 const FEAT_PICKER_SCENE: PackedScene = preload("res://scenes/ui/feat_picker.tscn")
 const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen.tscn")
+const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 
 ## Gerçek oyuncular ve botlar birlikte.
 const MAX_PARTY: int = HordeDirector.MAX_VIRTUAL_PLAYERS
@@ -35,6 +38,13 @@ func _ready() -> void:
 	# İstemci kendi kahramanı doğana kadar host'un ölüm ekranını görmesin.
 	if not multiplayer.is_server():
 		_bind_local_nodes(null)
+	var pause_menu: Node = PAUSE_MENU_SCENE.instantiate()
+	add_child(pause_menu)
+	# İlk çocuk: Esc'i açık ekranlar ve yetenek hedefleme önce görsün.
+	move_child(pause_menu, 0)
+	if multiplayer.is_server():
+		get_tree().process_frame.connect(_sync_while_paused)
+
 	mission = MissionState.new()
 	mission.name = "MissionState"
 	mission.setup(self, $Enemies, $DeathScreen as DeathScreen, ($Player as Player).position)
@@ -59,6 +69,15 @@ func _ready() -> void:
 	push_warning("CombatTestMap: navmesh boş, oyun açılırken bake ediliyor. Editörde 'Bake NavigationMesh' yapıp kaydedin.")
 	# false: aynı karede bake et, böylece kahraman ve düşmanlar ilk karede yol bulur.
 	navigation_region.bake_navigation_mesh(false)
+
+
+## Sunucuda çalışır: oyun durunca kahramanların _process'i de durur. Durmuşken verilen puan ve
+## seçilen feat istemcide hemen görünsün diye eşitlenen değerler buradan yenilenir.
+func _sync_while_paused() -> void:
+	if not multiplayer.is_server() or not get_tree().paused:
+		return
+	for player: Player in get_all_players():
+		player._update_net_state()
 
 
 ## Sunucuda çalışır: her kahramanın stat ve yere düşme sistemini açar.
@@ -148,14 +167,17 @@ func _on_local_player_ready(player: Player) -> void:
 	downed_hud.bind(player)
 
 	var sheet := CHARACTER_SHEET_SCENE.instantiate() as CharacterSheet
+	sheet.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(sheet)
 	sheet.bind(player)
 
 	var picker := FEAT_PICKER_SCENE.instantiate() as FeatPicker
+	picker.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(picker)
 	picker.bind(player)
 
 	var tree_screen := SKILL_TREE_SCENE.instantiate() as SkillTreeScreen
+	tree_screen.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(tree_screen)
 	tree_screen.bind(player)
 

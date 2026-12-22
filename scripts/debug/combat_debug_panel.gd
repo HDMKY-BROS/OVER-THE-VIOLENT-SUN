@@ -65,6 +65,8 @@ func _ready() -> void:
 		queue_free()
 		return
 	layer = 50
+	# Oyun durmuşken de çalışsın (PauseMenu).
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	_panel.visible = false
 	# Ertelenir: HordeDirector'u harita kendi _ready'sinde, panelden sonra ekler.
@@ -199,7 +201,8 @@ func _add_horde_tab() -> void:
 	var tab := HordeTab.new()
 	tab.setup(self, director)
 	scroll.add_child(tab)
-	var map := get_tree().current_scene as CombatTestMap
+	# current_scene değil: harita ana menüden açılınca current_scene MainMenu'dür.
+	var map := director.get_parent() as CombatTestMap
 	if map != null:
 		var party := PartyTab.new()
 		party.name = "Parti"

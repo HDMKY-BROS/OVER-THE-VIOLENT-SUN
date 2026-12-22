@@ -145,7 +145,8 @@ func find_ally_to_revive() -> DownedState:
 func _process(_delta: float) -> void:
 	if not _player.is_locally_controlled():
 		return
-	var holding: bool = Input.is_action_pressed(REVIVE_ACTION) and not _player.controls_locked
+	var holding: bool = Input.is_action_pressed(REVIVE_ACTION) and not _player.controls_locked \
+			and not PauseMenu.is_open(get_tree())
 	if holding != _sent_holding:
 		_sent_holding = holding
 		_request_hold.rpc_id(1, holding)
