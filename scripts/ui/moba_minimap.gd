@@ -23,6 +23,10 @@ const EDGE_MARGIN: float = 12.0
 ## ArenaHud ve DiabloHud'un ortadaki alt paneli bu kadar sağa uzanır.
 const BOTTOM_PANEL_HALF_WIDTH: float = 360.0
 const PANEL_GAP: float = 8.0
+## Çok uzun haritalarda (Sefer 1) kısa kenar seçilen boyutun en az bu kadarıdır, uzun kenar seçileni aşar.
+const MIN_SHORT_RATIO: float = 0.4
+## Uzun kenar ekran yüksekliğinin bu kadarını geçmez, sağ üstteki görev paneline binmez.
+const MAX_HEIGHT_RATIO: float = 0.6
 
 # --- Çizim (ekran pikseli) ---
 const FRAME: float = 8.0
@@ -223,6 +227,7 @@ func _process(delta: float) -> void:
 ## Seçilen boyut gerçek ekran pikselidir. Arayüz 1152 genişliğe göre kurulup pencereye büyütüldüğü için
 ## (project.godot, stretch) harita bu büyütmenin tersiyle ölçeklenir: 190 px her pencerede 190 pikseldir.
 ## Seçilen boyut uzun kenardır, kısa kenar haritanın en-boy oranından gelir: çerçevede boşluk kalmaz.
+## Tek istisna çok uzun haritalardır (MIN_SHORT_RATIO).
 ## Sağda yeterli yer yoksa alt panele binmeyecek kadar küçülür. Arayüz 1152 birimden dar olmadığından
 ## sol alttaki CameraHud'a hiç ulaşmaz.
 func _update_layout() -> void:
@@ -230,8 +235,14 @@ func _update_layout() -> void:
 	var stretch: float = get_viewport().get_stretch_transform().get_scale().x
 	var free_width: float = get_viewport_rect().size.x * 0.5 - BOTTOM_PANEL_HALF_WIDTH - PANEL_GAP - EDGE_MARGIN
 	var world_size: Vector2 = _bounds.size if _bounds.has_area() else Vector2.ONE
-	var long_edge: float = float(SettingsManager.minimap_size) - FRAME * 2.0
-	var pixels: float = minf(long_edge / maxf(world_size.x, world_size.y), (floorf(free_width * stretch) - FRAME * 2.0) / world_size.x)
+	var chosen: float = float(SettingsManager.minimap_size)
+	var pixels: float = maxf(
+		(chosen - FRAME * 2.0) / maxf(world_size.x, world_size.y),
+		(chosen * MIN_SHORT_RATIO - FRAME * 2.0) / minf(world_size.x, world_size.y)
+	)
+	var free_height: float = get_viewport_rect().size.y * MAX_HEIGHT_RATIO
+	pixels = minf(pixels, (floorf(free_width * stretch) - FRAME * 2.0) / world_size.x)
+	pixels = minf(pixels, (floorf(free_height * stretch) - FRAME * 2.0) / world_size.y)
 	_px_per_meter = pixels if _bounds.has_area() else 0.0
 	_map_rect = Rect2(Vector2.ONE * FRAME, world_size * pixels)
 	var outer: Vector2 = _map_rect.size + Vector2.ONE * FRAME * 2.0
