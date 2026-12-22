@@ -18,6 +18,16 @@ func _init(p_ctrl: HeroAbilityController) -> void:
 	ctrl = p_ctrl
 
 
+## Kitin sayı tablosu: yetenek id -> {ad: sayı}. Sadece okunur.
+func get_numbers() -> Dictionary[String, Dictionary]:
+	return {}
+
+
+## Yetenek gücüyle büyüyen miktar (hasar, kalkan, iyileştirme). bonus: ek çarpan, ör. ağacın kalkan bonusu.
+static func scale_amount(base: float, power: float, bonus: float = 1.0) -> int:
+	return roundi(base * power * bonus)
+
+
 ## HUD'da gösterilen en yüksek pasif yükü. 0: yük yok.
 func get_passive_max() -> int:
 	return 0
