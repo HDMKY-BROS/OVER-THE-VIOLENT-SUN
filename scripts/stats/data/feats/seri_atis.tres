@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"seri_atis"
 display_name = "Seri Atış"
-description = "Daha hızlı atarsın: saldırı hızı +%20, ama bütün normal saldırılara isabet -2."
+description = "Daha sık ama daha dikkatsiz atarsın."
 chain = "Atış zincirleri"
 sort_order = 80
 is_combat_feat = true

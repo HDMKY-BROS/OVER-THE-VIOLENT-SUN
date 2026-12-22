@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"dayaniklilik"
 display_name = "Dayanıklılık"
-description = "Fort kurtarması +2. Can çekişirken her tur stabil olma ihtimalin %10 yerine %30."
+description = "Can çekişirken kendi kendine toparlanma ihtimalin artar."
 chain = "Dayanma"
 sort_order = 110
 fort = 2

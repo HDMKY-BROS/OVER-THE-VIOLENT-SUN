@@ -15,7 +15,7 @@ value = 3.0
 [sub_resource type="Resource" id="Resource_vpi5c"]
 script = ExtResource("3_ub7s5")
 display_name = "Seken Ok"
-description = "Vurduktan sonra 3 hedefe seker"
+description = ""
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_si8c4")])
 
 [sub_resource type="Resource" id="Resource_xd5o1"]
@@ -26,7 +26,7 @@ value = 0.5
 [sub_resource type="Resource" id="Resource_tryvf"]
 script = ExtResource("3_ub7s5")
 display_name = "Derin Ayaz"
-description = "Donma süresi +%50"
+description = "Donma süresi"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_xd5o1")])
 
 [sub_resource type="Resource" id="Resource_q2xm4"]
@@ -37,7 +37,7 @@ value = -0.25
 [sub_resource type="Resource" id="Resource_gjgph"]
 script = ExtResource("3_ub7s5")
 display_name = "Hızlı Çekiş"
-description = "Bekleme −%25"
+description = "Bekleme"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_q2xm4")])
 
 [sub_resource type="Resource" id="Resource_aryf6"]
@@ -48,7 +48,7 @@ value = 0.5
 [sub_resource type="Resource" id="Resource_fs0n1"]
 script = ExtResource("3_ub7s5")
 display_name = "Buz Kıran"
-description = "Donmuş hedefe hasar +%50"
+description = "Donmuş hedefe hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_aryf6")])
 
 [sub_resource type="Resource" id="Resource_34xw3"]
@@ -59,7 +59,7 @@ value = 1.0
 [sub_resource type="Resource" id="Resource_vr7im"]
 script = ExtResource("3_ub7s5")
 display_name = "Yoğun Kırağı"
-description = "+1 Ayaz yükü"
+description = ""
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_34xw3")])
 
 [sub_resource type="Resource" id="Resource_vvotb"]
@@ -69,7 +69,7 @@ value = 0.15
 [sub_resource type="Resource" id="Resource_fg637"]
 script = ExtResource("3_ub7s5")
 display_name = "Keskin Uç"
-description = "Hasar +%15"
+description = "Hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_vvotb")])
 
 [sub_resource type="Resource" id="Resource_ol5a4"]
@@ -91,7 +91,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_pqj8b"]
 script = ExtResource("3_ub7s5")
 display_name = "Geniş Tipi"
-description = "Alan +%25"
+description = "Alan"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_u2afr")])
 
 [sub_resource type="Resource" id="Resource_poh74"]
@@ -102,7 +102,7 @@ value = 0.35
 [sub_resource type="Resource" id="Resource_ig7et"]
 script = ExtResource("3_ub7s5")
 display_name = "Uzun Tipi"
-description = "Süre +%35"
+description = "Süre"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_poh74")])
 
 [sub_resource type="Resource" id="Resource_v4pxa"]
@@ -113,7 +113,7 @@ value = -0.25
 [sub_resource type="Resource" id="Resource_4yfca"]
 script = ExtResource("3_ub7s5")
 display_name = "Dinmeyen Tipi"
-description = "Bekleme −%25"
+description = "Bekleme"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_v4pxa")])
 
 [sub_resource type="Resource" id="Resource_j250p"]
@@ -124,7 +124,7 @@ value = 0.4
 [sub_resource type="Resource" id="Resource_ioxd1"]
 script = ExtResource("3_ub7s5")
 display_name = "Buz Fırtınası"
-description = "Donmuş hedefe hasar +%40"
+description = "Donmuş hedefe hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_j250p")])
 
 [sub_resource type="Resource" id="Resource_suy0p"]
@@ -135,7 +135,7 @@ value = 1.0
 [sub_resource type="Resource" id="Resource_y737o"]
 script = ExtResource("3_ub7s5")
 display_name = "Dondurucu Rüzgar"
-description = "Vuruş başına +1 Ayaz yükü"
+description = "Vuruş başına Ayaz yükü"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_suy0p")])
 
 [sub_resource type="Resource" id="Resource_svrbx"]
@@ -145,7 +145,7 @@ value = 0.15
 [sub_resource type="Resource" id="Resource_lo0vq"]
 script = ExtResource("3_ub7s5")
 display_name = "Sert Dolu"
-description = "Hasar +%15"
+description = "Hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_svrbx")])
 
 [sub_resource type="Resource" id="Resource_2pdka"]
@@ -171,7 +171,7 @@ value = 0.12
 script = ExtResource("2_wa1dm")
 id = &"derin_don"
 display_name = "Derin Don"
-description = "Ayaz dalı yeteneklerinin donma süresi puan başına +%12."
+description = "Ayaz dalındaki yeteneklerin düşmanı daha uzun dondurur."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"veyra_q"])
@@ -187,7 +187,7 @@ value = 0.1
 script = ExtResource("2_wa1dm")
 id = &"kirilgan_buz"
 display_name = "Kırılgan Buz"
-description = "Ayaz dalı yetenekleri donmuş hedefe puan başına +%10 hasar verir."
+description = "Ayaz dalındaki yeteneklerin donmuş düşmana daha sert vurur."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"veyra_q"])
@@ -203,7 +203,7 @@ value = -0.03
 script = ExtResource("2_wa1dm")
 id = &"ayaz_ustaligi"
 display_name = "Ayaz Ustalığı"
-description = "Ayaz dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+description = "Ayaz dalındaki yeteneklerini daha sık kullanırsın."
 type = 2
 required_level = 12
 required_nodes = Array[StringName]([&"veyra_q"])
@@ -222,7 +222,7 @@ value = 0.3
 [sub_resource type="Resource" id="Resource_avvrq"]
 script = ExtResource("3_ub7s5")
 display_name = "Uzun Sıçrama"
-description = "Sıçrama mesafesi +%30"
+description = "Sıçrama mesafesi"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_mgyh5")])
 
 [sub_resource type="Resource" id="Resource_edg7w"]
@@ -233,7 +233,7 @@ value = 0.3
 [sub_resource type="Resource" id="Resource_caq05"]
 script = ExtResource("3_ub7s5")
 display_name = "Geniş Kapan"
-description = "Kapan alanı +%30"
+description = "Kapan alanı"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_edg7w")])
 
 [sub_resource type="Resource" id="Resource_kd2hn"]
@@ -244,7 +244,7 @@ value = -0.25
 [sub_resource type="Resource" id="Resource_blh6u"]
 script = ExtResource("3_ub7s5")
 display_name = "Çevik Gölge"
-description = "Bekleme −%25"
+description = "Bekleme"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_kd2hn")])
 
 [sub_resource type="Resource" id="Resource_ha87x"]
@@ -255,7 +255,7 @@ value = -0.4
 [sub_resource type="Resource" id="Resource_wwt0m"]
 script = ExtResource("3_ub7s5")
 display_name = "Sessiz Adım"
-description = "Mana bedeli −%40"
+description = "Mana bedeli"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_ha87x")])
 
 [sub_resource type="Resource" id="Resource_3bmyu"]
@@ -266,7 +266,7 @@ value = 0.5
 [sub_resource type="Resource" id="Resource_r1xro"]
 script = ExtResource("3_ub7s5")
 display_name = "Buz Kapanı"
-description = "Donma süresi +%50"
+description = "Donma süresi"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_3bmyu")])
 
 [sub_resource type="Resource" id="Resource_002dd"]
@@ -276,7 +276,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_kqmah"]
 script = ExtResource("3_ub7s5")
 display_name = "Patlayan Buz"
-description = "Hasar +%25"
+description = "Hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_002dd")])
 
 [sub_resource type="Resource" id="Resource_ffwj1"]
@@ -299,7 +299,7 @@ value = 2.0
 [sub_resource type="Resource" id="Resource_n2aef"]
 script = ExtResource("3_ub7s5")
 display_name = "Ok Yağmuru"
-description = "+2 ok"
+description = ""
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_iyekj")])
 
 [sub_resource type="Resource" id="Resource_3t7u4"]
@@ -309,7 +309,7 @@ value = 0.12
 [sub_resource type="Resource" id="Resource_fry2q"]
 script = ExtResource("3_ub7s5")
 display_name = "Kara Uç"
-description = "Hasar +%12"
+description = "Hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_3t7u4")])
 
 [sub_resource type="Resource" id="Resource_qfrge"]
@@ -320,7 +320,7 @@ value = 0.4
 [sub_resource type="Resource" id="Resource_735hq"]
 script = ExtResource("3_ub7s5")
 display_name = "Son Nefes"
-description = "Donmuş hedefe hasar +%40"
+description = "Donmuş hedefe hasar"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_qfrge")])
 
 [sub_resource type="Resource" id="Resource_mmv65"]
@@ -331,7 +331,7 @@ value = -0.2
 [sub_resource type="Resource" id="Resource_mhpao"]
 script = ExtResource("3_ub7s5")
 display_name = "Çabuk Gece"
-description = "Bekleme −%20"
+description = "Bekleme"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_mmv65")])
 
 [sub_resource type="Resource" id="Resource_2egxc"]
@@ -342,7 +342,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_n3ncj"]
 script = ExtResource("3_ub7s5")
 display_name = "Uzun Gece"
-description = "Menzil +%25"
+description = "Menzil"
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_2egxc")])
 
 [sub_resource type="Resource" id="Resource_m3iht"]
@@ -353,7 +353,7 @@ value = 1.0
 [sub_resource type="Resource" id="Resource_rhvh6"]
 script = ExtResource("3_ub7s5")
 display_name = "Dondurucu Gölge"
-description = "+1 Ayaz yükü"
+description = ""
 modifiers = Array[ExtResource("4_j5pc4")]([SubResource("Resource_m3iht")])
 
 [sub_resource type="Resource" id="Resource_yu6ck"]
@@ -379,7 +379,7 @@ value = 0.05
 script = ExtResource("2_wa1dm")
 id = &"sessiz_av"
 display_name = "Sessiz Av"
-description = "Normal saldırı hasarı puan başına +%5."
+description = "Normal saldırıların daha sert vurur."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"veyra_e"])
@@ -397,7 +397,7 @@ value = 0.04
 script = ExtResource("2_wa1dm")
 id = &"golge_adimi"
 display_name = "Gölge Adımı"
-description = "Yürüme hızı puan başına +%4."
+description = "Daha hızlı yürürsün."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"veyra_e"])
@@ -413,7 +413,7 @@ value = -0.03
 script = ExtResource("2_wa1dm")
 id = &"golge_ustaligi"
 display_name = "Gölge Ustalığı"
-description = "Gölge dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+description = "Gölge dalındaki yeteneklerini daha sık kullanırsın."
 type = 2
 required_level = 12
 required_nodes = Array[StringName]([&"veyra_e"])

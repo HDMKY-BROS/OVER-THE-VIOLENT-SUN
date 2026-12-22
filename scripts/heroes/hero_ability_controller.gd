@@ -188,6 +188,11 @@ func get_skill(slot_index: int) -> ArpgSkillData:
 	return hero.skills[slot_index]
 
 
+## Yeteneğin kitteki sayı tablosu, açıklama metni için (issue #145). Yetenek yoksa boş.
+func get_skill_numbers(skill_id: String) -> Dictionary:
+	return _kit.get_numbers().get(skill_id, {}) if _kit != null else {}
+
+
 func can_cast(slot_index: int) -> bool:
 	var skill: ArpgSkillData = get_skill(slot_index)
 	if skill == null or skill.target_type == ArpgSkillData.TargetType.PASSIVE:

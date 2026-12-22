@@ -13,7 +13,9 @@ const COLOR_MUTED := Color(0.55, 0.56, 0.6)
 const COLOR_TAKEN := Color(0.5, 0.9, 0.55)
 const COLOR_BLOCKED := Color(1.0, 0.5, 0.42)
 const COLUMN_WIDTH: float = 205.0
-const DETAIL_WIDTH: float = 400.0
+const DETAIL_WIDTH: float = 430.0
+## Ayrıntının kaydırma çubuğuna kalan yeri.
+const SCROLL_BAR_WIDTH: float = 10.0
 const NOTICE_TIME: float = 6.0
 
 var _player: Player
@@ -32,8 +34,10 @@ var _columns: HBoxContainer
 var _rows: Dictionary[StringName, Button] = {}
 var _name_label: Label
 var _tag_label: Label
-var _description_label: Label
-var _stats_label: Label
+## Açıklama, şimdiki → sonraki puan, bedel (TooltipText).
+var _body: RichTextLabel
+## Daha az önemli ayrıntılar, düğmelerin altında ve soluk.
+var _details: RichTextLabel
 var _blocker_label: Label
 var _point_button: Button
 ## Sadece aktif yeteneklerde görünen bölüm.
@@ -158,6 +162,9 @@ func _select(node: SkillTreeNode) -> void:
 func _refresh() -> void:
 	if not _panel.visible:
 		return
+	# Kahraman değişirken yeni yetenekler henüz kurulmadı, hero_changed gelince yenilenir.
+	if _player != null and _player.abilities.hero != _player.arpg_hero_data:
+		return
 	var block: StatBlock = _get_block()
 	_columns.visible = block != null
 	if block == null:
@@ -220,38 +227,24 @@ func _refresh_detail(block: StatBlock) -> void:
 		tags.append("sadece R tuşu")
 	_tag_label.text = ", ".join(tags)
 	var base: ArpgSkillData = _find_skill(_selected.skill_id) if _selected.is_active() else null
-	_description_label.text = base.description if base != null else _selected.description
+	var info: Dictionary = TooltipText.describe_node(_player, _selected)
+	_body.text = TooltipText.to_bbcode(info, false)
+	_details.text = TooltipText.details_to_bbcode(info)
 
 	var blockers: PackedStringArray = tree.get_blockers(_selected, block)
 	_blocker_label.text = ". ".join(blockers)
+	_blocker_label.visible = not blockers.is_empty()
 	_point_button.disabled = not blockers.is_empty()
 
 	_active_box.visible = base != null
-	_stats_label.visible = base != null
 	if base == null:
 		return
-	_stats_label.text = _get_active_text(base, tree)
 	for tier: int in SkillTreeState.TIER_COUNT:
 		_refresh_tier(tier, tree)
 	for slot: int in range(1, SkillTreeState.SLOT_COUNT):
 		var button: Button = _equip_buttons[slot - 1]
 		button.disabled = not tree.can_equip(_selected, slot)
 		button.set_pressed_no_signal(tree.equipped_skills[slot] == _selected.id)
-
-
-func _get_active_text(base: ArpgSkillData, tree: SkillTreeState) -> String:
-	var rules := SkillTreeRules.get_rules()
-	var lines: PackedStringArray = []
-	if tree.get_rank(_selected) > 0:
-		lines.append("Şimdi: güç %+d%%, bekleme %.1f sn (asıl %.1f)" % [
-			roundi((tree.get_power_multiplier(_selected) - 1.0) * 100.0),
-			base.cooldown * tree.get_cooldown_multiplier(_selected), base.cooldown])
-	lines.append("Her ek puan: güç +%d%%, bekleme +%d%%" % [
-		roundi(rules.damage_per_rank * 100.0), roundi(rules.cooldown_per_rank * 100.0)])
-	if tree.data.find_branch_of(_selected).get_capstone() == _selected:
-		lines.append("Sinerji: daldaki diğer aktiflerden güç +%d%% (puan başına +%d%%)" % [
-			roundi(tree.get_synergy(_selected) * 100.0), roundi(rules.synergy_per_rank * 100.0)])
-	return "\n".join(lines)
 
 
 func _refresh_tier(tier: int, tree: SkillTreeState) -> void:
@@ -265,7 +258,8 @@ func _refresh_tier(tier: int, tree: SkillTreeState) -> void:
 		button.visible = choice < upgrades.size()
 		if not button.visible:
 			continue
-		button.text = "%s%s\n%s" % ["✓ " if choice == chosen else "", upgrades[choice].display_name, upgrades[choice].description]
+		button.text = "%s%s\n%s" % ["✓ " if choice == chosen else "", upgrades[choice].display_name,
+			TooltipText.describe_upgrade(_player, _selected, tier, choice)]
 		button.disabled = not blocker.is_empty()
 		button.add_theme_color_override(&"font_disabled_color", COLOR_TAKEN if choice == chosen else COLOR_MUTED)
 
@@ -325,17 +319,22 @@ func _build_ui() -> void:
 
 
 func _build_detail() -> void:
+	# Uzun açıklama ekrandan taşmasın diye ayrıntı kaydırılır.
+	var scroll := ScrollContainer.new()
+	scroll.name = "Detail"
+	scroll.custom_minimum_size = Vector2(DETAIL_WIDTH, 500.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_columns.add_child(scroll)
 	var detail := VBoxContainer.new()
-	detail.name = "Detail"
-	detail.custom_minimum_size = Vector2(DETAIL_WIDTH, 500.0)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail.add_theme_constant_override(&"separation", 4)
-	_columns.add_child(detail)
+	scroll.add_child(detail)
 	_name_label = _add_label(detail, "", COLOR_ACCENT, 17)
 	_tag_label = _add_wrapped_label(detail, COLOR_HEADER)
-	_description_label = _add_wrapped_label(detail, Color.WHITE)
-	_stats_label = _add_wrapped_label(detail, COLOR_TAKEN)
 	_point_button = _add_button(detail, "Puan bas (+1)", _on_point_pressed)
 	_blocker_label = _add_wrapped_label(detail, COLOR_BLOCKED)
+	_body = TooltipText.create_body()
+	detail.add_child(_body)
 
 	_active_box = VBoxContainer.new()
 	_active_box.add_theme_constant_override(&"separation", 3)
@@ -346,7 +345,7 @@ func _build_detail() -> void:
 		_active_box.add_child(row)
 		for choice: int in 2:
 			var button := _add_button(row, "", _on_upgrade_pressed.bind(tier, choice))
-			button.custom_minimum_size = Vector2((DETAIL_WIDTH - 4.0) / 2.0, 0.0)
+			button.custom_minimum_size = Vector2((DETAIL_WIDTH - SCROLL_BAR_WIDTH - 4.0) / 2.0, 0.0)
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			button.add_theme_font_size_override(&"font_size", 12)
 			_upgrade_buttons.append(button)
@@ -359,6 +358,8 @@ func _build_detail() -> void:
 		button.custom_minimum_size.x = 44.0
 		_equip_buttons.append(button)
 
+	_details = TooltipText.create_body()
+	detail.add_child(_details)
 	_add_wrapped_label(detail, COLOR_MUTED).text = "Geri almak için karakter ekranında (C) \"Puanları sıfırla\"."
 
 

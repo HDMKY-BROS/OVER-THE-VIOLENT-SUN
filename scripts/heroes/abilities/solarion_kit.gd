@@ -4,21 +4,41 @@ extends HeroAbilityKit
 ##
 ## Ağ notu: yetenekler ve pasif sadece sunucuda çalışır (HeroAbilityController kontrol eder).
 
+## Yeteneklerin sayıları: hem yetenek hem açıklama metni (issue #145) buradan okur.
+## damage, shield ve heal yetenek gücüyle büyür (pasif hariç). Uzunluklar metre, süreler saniye, oranlar 0.3 = %30.
+const NUMBERS: Dictionary[String, Dictionary] = {
+	"solarion_p": {"casts": 3, "power": 1.35, "radius": 1.25},
+	"solarion_q": {"damage": 85.0, "range": 15.5, "width": 1.0, "radius": 2.8, "burn": 14.0, "burn_seconds": 4.0},
+	"solarion_w": {
+		"damage": 120.0, "delay": 0.45, "range": 14.0, "radius": 4.2, "stun": 0.9, "burn": 14.0, "burn_seconds": 4.0,
+	},
+	"solarion_e": {"damage": 60.0, "range": 9.5, "radius": 3.0, "burn": 14.0, "burn_seconds": 4.0},
+	"solarion_r": {
+		"damage": 48.0, "interval": 0.5, "zone_seconds": 4.0, "end_damage": 140.0, "range": 13.0, "radius": 6.0,
+		"stun": 1.1, "burn": 18.0, "burn_seconds": 4.0, "pull": 4.2,
+	},
+}
+
+
+func get_numbers() -> Dictionary[String, Dictionary]:
+	return NUMBERS
+
 
 func get_passive_max() -> int:
-	return 3
+	return NUMBERS["solarion_p"]["casts"]
 
 
 ## Pasif: her 3. yetenek %35 daha güçlü ve daha geniş!
 func prepare_cast(_slot_index: int, _skill: ArpgSkillData) -> Dictionary:
+	var n: Dictionary = NUMBERS["solarion_p"]
 	var empowered: bool = false
 	ctrl.passive_counter += 1
-	if ctrl.passive_counter >= 3:
+	if ctrl.passive_counter >= get_passive_max():
 		ctrl.passive_counter = 0
 		empowered = true
 		VfxHelper.spawn_floating_text(ctrl.world_parent(), ctrl.player.global_position + Vector3.UP * 0.5, "GÜÇLENDİRİLDİ!", Color(1.0, 0.72, 0.15), true)
 	ctrl.emit_passive_stacks()
-	return {"power": 1.35 if empowered else 1.0, "radius": 1.25 if empowered else 1.0}
+	return {"power": n["power"] if empowered else 1.0, "radius": n["radius"] if empowered else 1.0}
 
 
 func cast_skill(skill_id: String, target_point: Vector3, mult: float, radius_mult: float) -> bool:
@@ -37,18 +57,19 @@ func cast_skill(skill_id: String, target_point: Vector3, mult: float, radius_mul
 
 
 func _cast_q(target_point: Vector3, mult: float, radius_mult: float) -> void:
+	var n: Dictionary = NUMBERS["solarion_q"]
 	var dir: Vector3 = ctrl.flat_direction_to(target_point)
 	ctrl.face_player(dir)
 	var proj := SpellProjectile.new()
 	proj.speed = 24.0
-	proj.max_range = 15.5 * ctrl.tree_mult(Effect.RANGE)
-	proj.hit_radius = 1.0
-	proj.explode_radius = 2.8 * radius_mult
-	proj.damage = roundi(85.0 * mult)
+	proj.max_range = n["range"] * ctrl.tree_mult(Effect.RANGE)
+	proj.hit_radius = n["width"]
+	proj.explode_radius = n["radius"] * radius_mult
+	proj.damage = scale_amount(n["damage"], mult)
 	proj.ignore_armor = true
 	proj.is_skill = true
-	proj.burn_dps = 14.0 * ctrl.tree_mult(Effect.BURN_DAMAGE)
-	proj.burn_duration = 4.0
+	proj.burn_dps = n["burn"] * ctrl.tree_mult(Effect.BURN_DAMAGE)
+	proj.burn_duration = n["burn_seconds"]
 	proj.color = Color(1.0, 0.45, 0.12)
 	proj.projectile_scale = 1.4
 	proj.direction = dir
@@ -57,17 +78,18 @@ func _cast_q(target_point: Vector3, mult: float, radius_mult: float) -> void:
 
 
 func _cast_w(target_point: Vector3, mult: float, radius_mult: float) -> void:
-	var clamped: Vector3 = ctrl.clamp_point_in_range(target_point, 14.0 * ctrl.tree_mult(Effect.RANGE))
+	var n: Dictionary = NUMBERS["solarion_w"]
+	var clamped: Vector3 = ctrl.clamp_point_in_range(target_point, n["range"] * ctrl.tree_mult(Effect.RANGE))
 	ctrl.face_player(ctrl.flat_direction_to(clamped))
 	var zone := AoeZone.new()
-	zone.radius = 4.2 * radius_mult
-	zone.delay_before_hit = 0.45
-	zone.burst_damage = roundi(120.0 * mult)
+	zone.radius = n["radius"] * radius_mult
+	zone.delay_before_hit = n["delay"]
+	zone.burst_damage = scale_amount(n["damage"], mult)
 	zone.save_dc = ctrl.get_save_dc()
 	zone.ignore_armor = true
-	zone.burn_dps = 14.0 * ctrl.tree_mult(Effect.BURN_DAMAGE)
-	zone.burn_duration = 4.0
-	zone.stun_on_burst = 0.9 * ctrl.tree_mult(Effect.STUN_DURATION)
+	zone.burn_dps = n["burn"] * ctrl.tree_mult(Effect.BURN_DAMAGE)
+	zone.burn_duration = n["burn_seconds"]
+	zone.stun_on_burst = n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION)
 	zone.color = Color(1.0, 0.72, 0.18)
 	zone.spawn_pillar_on_burst = true
 	ctrl.world_parent().add_child(zone)
@@ -75,11 +97,12 @@ func _cast_w(target_point: Vector3, mult: float, radius_mult: float) -> void:
 
 
 func _cast_e(target_point: Vector3, mult: float, radius_mult: float) -> void:
+	var n: Dictionary = NUMBERS["solarion_e"]
 	var start: Vector3 = ctrl.player.global_position
-	var dest: Vector3 = ctrl.resolve_dash_destination(target_point, 9.5 * ctrl.tree_mult(Effect.RANGE))
+	var dest: Vector3 = ctrl.resolve_dash_destination(target_point, n["range"] * ctrl.tree_mult(Effect.RANGE))
 	ctrl.face_player(ctrl.flat_direction_to(dest))
-	var blast_radius: float = 3.0 * radius_mult
-	var dmg: int = roundi(60.0 * mult)
+	var blast_radius: float = n["radius"] * radius_mult
+	var dmg: int = scale_amount(n["damage"], mult)
 
 	for blast_pos: Vector3 in [start, dest]:
 		VfxHelper.spawn_burst(ctrl.world_parent(), blast_pos, blast_radius, Color(1.0, 0.38, 0.18), 0.32)
@@ -87,27 +110,28 @@ func _cast_e(target_point: Vector3, mult: float, radius_mult: float) -> void:
 		for enemy: Enemy in ctrl.get_enemies_in_radius(blast_pos, blast_radius):
 			enemy.health.take_damage(dmg, true, false)
 			if enemy.status != null:
-				enemy.status.apply_burn(14.0 * ctrl.tree_mult(Effect.BURN_DAMAGE), 4.0)
+				enemy.status.apply_burn(n["burn"] * ctrl.tree_mult(Effect.BURN_DAMAGE), n["burn_seconds"])
 
 	VfxHelper.spawn_beam(ctrl.world_parent(), start, dest, 0.7, Color(1.0, 0.55, 0.18), 0.28)
 	ctrl.teleport_player(dest)
 
 
 func _cast_r(target_point: Vector3, mult: float, radius_mult: float) -> void:
-	var clamped: Vector3 = ctrl.clamp_point_in_range(target_point, 13.0 * ctrl.tree_mult(Effect.RANGE))
+	var n: Dictionary = NUMBERS["solarion_r"]
+	var clamped: Vector3 = ctrl.clamp_point_in_range(target_point, n["range"] * ctrl.tree_mult(Effect.RANGE))
 	ctrl.face_player(ctrl.flat_direction_to(clamped))
 	var zone := AoeZone.new()
-	zone.radius = 6.0 * radius_mult
-	zone.duration = 4.0 * ctrl.tree_mult(Effect.DURATION)
-	zone.tick_interval = 0.5
-	zone.tick_damage = roundi(48.0 * mult)
-	zone.burst_damage = roundi(140.0 * mult)
+	zone.radius = n["radius"] * radius_mult
+	zone.duration = n["zone_seconds"] * ctrl.tree_mult(Effect.DURATION)
+	zone.tick_interval = n["interval"]
+	zone.tick_damage = scale_amount(n["damage"], mult)
+	zone.burst_damage = scale_amount(n["end_damage"], mult)
 	zone.save_dc = ctrl.get_save_dc()
 	zone.ignore_armor = true
-	zone.burn_dps = 18.0 * ctrl.tree_mult(Effect.BURN_DAMAGE)
-	zone.burn_duration = 4.0
-	zone.stun_on_burst = 1.1 * ctrl.tree_mult(Effect.STUN_DURATION)
-	zone.pull_strength = 4.2 * ctrl.tree_mult(Effect.PULL)
+	zone.burn_dps = n["burn"] * ctrl.tree_mult(Effect.BURN_DAMAGE)
+	zone.burn_duration = n["burn_seconds"]
+	zone.stun_on_burst = n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION)
+	zone.pull_strength = n["pull"] * ctrl.tree_mult(Effect.PULL)
 	zone.spawn_sun_orb = true
 	zone.spawn_pillar_on_burst = true
 	zone.color = Color(1.0, 0.32, 0.08)

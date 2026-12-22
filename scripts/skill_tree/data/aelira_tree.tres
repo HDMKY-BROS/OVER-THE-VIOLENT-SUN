@@ -15,7 +15,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_122d4"]
 script = ExtResource("2_99d7e")
 display_name = "Parlak Şifa"
-description = "İyileştirme +%25"
+description = "İyileştirme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_ca49c")])
 
 [sub_resource type="Resource" id="Resource_bb214"]
@@ -26,7 +26,7 @@ value = 0.4
 [sub_resource type="Resource" id="Resource_e8e33"]
 script = ExtResource("2_99d7e")
 display_name = "Geniş Işın"
-description = "Işının eni +%40"
+description = "Işının eni"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_bb214")])
 
 [sub_resource type="Resource" id="Resource_75952"]
@@ -36,7 +36,7 @@ value = 0.15
 [sub_resource type="Resource" id="Resource_28318"]
 script = ExtResource("2_99d7e")
 display_name = "Keskin Işık"
-description = "Hasar ve iyileştirme +%15"
+description = "Hasar ve iyileştirme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_75952")])
 
 [sub_resource type="Resource" id="Resource_53627"]
@@ -47,7 +47,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_d7f7b"]
 script = ExtResource("2_99d7e")
 display_name = "Uzun Işın"
-description = "Menzil +%25"
+description = "Menzil"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_53627")])
 
 [sub_resource type="Resource" id="Resource_54c56"]
@@ -58,7 +58,7 @@ value = -0.25
 [sub_resource type="Resource" id="Resource_eae51"]
 script = ExtResource("2_99d7e")
 display_name = "Hızlı Şafak"
-description = "Bekleme −%25"
+description = "Bekleme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_54c56")])
 
 [sub_resource type="Resource" id="Resource_22805"]
@@ -69,7 +69,7 @@ value = -0.4
 [sub_resource type="Resource" id="Resource_a1bb1"]
 script = ExtResource("2_99d7e")
 display_name = "Hafif Işık"
-description = "Mana bedeli −%40"
+description = "Mana bedeli"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_22805")])
 
 [sub_resource type="Resource" id="Resource_adfdc"]
@@ -91,7 +91,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_17b5a"]
 script = ExtResource("2_99d7e")
 display_name = "Kalın Zümrüt"
-description = "Kalkan +%25"
+description = "Kalkan"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_7c062")])
 
 [sub_resource type="Resource" id="Resource_bbd10"]
@@ -102,7 +102,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_bc7f0"]
 script = ExtResource("2_99d7e")
 display_name = "Geniş Çember"
-description = "Alan +%25"
+description = "Alan"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_bbd10")])
 
 [sub_resource type="Resource" id="Resource_1ae25"]
@@ -113,7 +113,7 @@ value = 0.5
 [sub_resource type="Resource" id="Resource_7a54e"]
 script = ExtResource("2_99d7e")
 display_name = "Kalıcı Zümrüt"
-description = "Kalkan süresi +%50"
+description = "Kalkan süresi"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_1ae25")])
 
 [sub_resource type="Resource" id="Resource_2ccad"]
@@ -124,7 +124,7 @@ value = 0.5
 [sub_resource type="Resource" id="Resource_4e8d1"]
 script = ExtResource("2_99d7e")
 display_name = "İten Işık"
-description = "Geri itme +%50"
+description = "Geri itme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_2ccad")])
 
 [sub_resource type="Resource" id="Resource_3bd50"]
@@ -135,7 +135,7 @@ value = -0.2
 [sub_resource type="Resource" id="Resource_358be"]
 script = ExtResource("2_99d7e")
 display_name = "Hazır Çember"
-description = "Bekleme −%20"
+description = "Bekleme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_3bd50")])
 
 [sub_resource type="Resource" id="Resource_8c331"]
@@ -145,7 +145,7 @@ value = 0.3
 [sub_resource type="Resource" id="Resource_7891c"]
 script = ExtResource("2_99d7e")
 display_name = "Zümrüt Patlaması"
-description = "Hasar ve kalkan +%30"
+description = "Hasar ve kalkan"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_8c331")])
 
 [sub_resource type="Resource" id="Resource_d85a1"]
@@ -171,7 +171,7 @@ value = 0.08
 script = ExtResource("1_931bb")
 id = &"sifali_eller"
 display_name = "Şifalı Eller"
-description = "Şafak Şifası dalının iyileştirmesi puan başına +%8."
+description = "Şafak Şifası dalındaki yeteneklerin daha çok iyileştirir."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"aelira_q"])
@@ -189,7 +189,7 @@ value = 0.08
 script = ExtResource("1_931bb")
 id = &"zumrut_zirh"
 display_name = "Zümrüt Zırh"
-description = "Şafak Şifası dalının kalkanı puan başına +%8."
+description = "Şafak Şifası dalındaki yeteneklerin daha kalın kalkan verir."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"aelira_q"])
@@ -205,7 +205,7 @@ value = -0.03
 script = ExtResource("1_931bb")
 id = &"sifa_ustaligi"
 display_name = "Şifa Ustalığı"
-description = "Şafak Şifası dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+description = "Şafak Şifası dalındaki yeteneklerini daha sık kullanırsın."
 type = 2
 required_level = 12
 required_nodes = Array[StringName]([&"aelira_q"])
@@ -224,7 +224,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_318f6"]
 script = ExtResource("2_99d7e")
 display_name = "Yayılan Sarmaşık"
-description = "Alan +%25"
+description = "Alan"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_27919")])
 
 [sub_resource type="Resource" id="Resource_1380a"]
@@ -235,7 +235,7 @@ value = 0.4
 [sub_resource type="Resource" id="Resource_d1fff"]
 script = ExtResource("2_99d7e")
 display_name = "Uzun Sarmaşık"
-description = "Alanın süresi +%40"
+description = "Alanın süresi"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_1380a")])
 
 [sub_resource type="Resource" id="Resource_46faf"]
@@ -245,7 +245,7 @@ value = 0.25
 [sub_resource type="Resource" id="Resource_5f0e8"]
 script = ExtResource("2_99d7e")
 display_name = "Dikenli Işık"
-description = "Hasar +%25"
+description = "Hasar"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_46faf")])
 
 [sub_resource type="Resource" id="Resource_2e83b"]
@@ -256,7 +256,7 @@ value = -0.3
 [sub_resource type="Resource" id="Resource_628b3"]
 script = ExtResource("2_99d7e")
 display_name = "Az Emek"
-description = "Mana bedeli −%30"
+description = "Mana bedeli"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_2e83b")])
 
 [sub_resource type="Resource" id="Resource_53fbd"]
@@ -267,7 +267,7 @@ value = -0.2
 [sub_resource type="Resource" id="Resource_5c86b"]
 script = ExtResource("2_99d7e")
 display_name = "Hızlı Filiz"
-description = "Bekleme −%20"
+description = "Bekleme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_53fbd")])
 
 [sub_resource type="Resource" id="Resource_82cd7"]
@@ -278,7 +278,7 @@ value = 0.3
 [sub_resource type="Resource" id="Resource_f06e5"]
 script = ExtResource("2_99d7e")
 display_name = "Uzak Kök"
-description = "Menzil +%30"
+description = "Menzil"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_82cd7")])
 
 [sub_resource type="Resource" id="Resource_40d79"]
@@ -301,7 +301,7 @@ value = 0.3
 [sub_resource type="Resource" id="Resource_6d346"]
 script = ExtResource("2_99d7e")
 display_name = "Bereketli Sunak"
-description = "İyileştirme +%30"
+description = "İyileştirme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_e16c9")])
 
 [sub_resource type="Resource" id="Resource_25f2a"]
@@ -312,7 +312,7 @@ value = 0.4
 [sub_resource type="Resource" id="Resource_725aa"]
 script = ExtResource("2_99d7e")
 display_name = "Sunağın Siperi"
-description = "Kalkan +%40"
+description = "Kalkan"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_25f2a")])
 
 [sub_resource type="Resource" id="Resource_7e5d5"]
@@ -323,7 +323,7 @@ value = 0.4
 [sub_resource type="Resource" id="Resource_e270d"]
 script = ExtResource("2_99d7e")
 display_name = "Uzun Şafak"
-description = "Sunağın süresi +%40"
+description = "Sunağın süresi"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_7e5d5")])
 
 [sub_resource type="Resource" id="Resource_7962a"]
@@ -334,7 +334,7 @@ value = 0.2
 [sub_resource type="Resource" id="Resource_f266b"]
 script = ExtResource("2_99d7e")
 display_name = "Büyük Sunak"
-description = "Alan +%20"
+description = "Alan"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_7962a")])
 
 [sub_resource type="Resource" id="Resource_651dc"]
@@ -345,7 +345,7 @@ value = -0.2
 [sub_resource type="Resource" id="Resource_0ca21"]
 script = ExtResource("2_99d7e")
 display_name = "Yeniden Doğuş"
-description = "Bekleme −%20"
+description = "Bekleme"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_651dc")])
 
 [sub_resource type="Resource" id="Resource_66a95"]
@@ -356,7 +356,7 @@ value = 0.6
 [sub_resource type="Resource" id="Resource_a6e29"]
 script = ExtResource("2_99d7e")
 display_name = "Kör Eden Işık"
-description = "Sersemletme süresi +%60"
+description = "Sersemletme süresi"
 modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_66a95")])
 
 [sub_resource type="Resource" id="Resource_b7ee4"]
@@ -382,7 +382,7 @@ value = 0.03
 script = ExtResource("1_931bb")
 id = &"av_isigi"
 display_name = "Av Işığı"
-description = "Normal saldırıların düşmanı işaretler, parti ona puan başına +%3 fazla vurur. Pasifin Av İşareti de bu kadar güçlenir."
+description = "Normal saldırıların düşmana <Av İşareti> bırakır. Pasifinin bıraktığı işaret de bu kadar güçlenir."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"aelira_e"])
@@ -398,7 +398,7 @@ value = 0.06
 script = ExtResource("1_931bb")
 id = &"berrak_zihin"
 display_name = "Berrak Zihin"
-description = "En yüksek mana puan başına +%6."
+description = "Daha çok manan olur, arka arkaya daha çok yetenek kullanırsın."
 max_rank = 3
 required_level = 6
 required_nodes = Array[StringName]([&"aelira_e"])
@@ -414,7 +414,7 @@ value = -0.03
 script = ExtResource("1_931bb")
 id = &"isik_ustaligi"
 display_name = "Işık Ustalığı"
-description = "Işık Bağlantısı dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+description = "Işık Bağlantısı dalındaki yeteneklerini daha sık kullanırsın."
 type = 2
 required_level = 12
 required_nodes = Array[StringName]([&"aelira_e"])

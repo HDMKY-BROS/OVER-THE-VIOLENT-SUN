@@ -44,6 +44,25 @@ static func create_for(hero: ArpgHeroData) -> StatBlock:
 	return block
 
 
+## Bağımsız kopya: ekranlar "bunu alsam ne olur" sorusunu asıl yapıya dokunmadan dener (issue #145).
+func create_copy() -> StatBlock:
+	var copy := StatBlock.new()
+	copy.class_data = class_data
+	copy.race = race
+	copy.background = background
+	copy.level = level
+	copy.bought = bought.duplicate()
+	copy.level_points = level_points.duplicate()
+	copy.skill_points = skill_points.duplicate()
+	copy.feats = feats.duplicate()
+	copy.is_ranged = is_ranged
+	copy.tree = SkillTreeState.create_for(tree.data) if tree != null else null
+	if tree != null:
+		copy.tree.copy_from(tree.to_dictionary())
+		copy.tree.item_ranks = tree.item_ranks.duplicate()
+	return copy
+
+
 # --- Puan alımı ---
 
 func use_recommended() -> void:

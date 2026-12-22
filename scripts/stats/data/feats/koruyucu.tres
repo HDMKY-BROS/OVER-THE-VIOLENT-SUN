@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"koruyucu"
 display_name = "Koruyucu"
-description = "5 m yakınındaki bir müttefike saldıran düşman 2 saniye %30 yavaşlar."
+description = "Yanındaki müttefike saldıran düşman yavaşlar."
 chain = "Horde"
 sort_order = 180
 required_level = 3

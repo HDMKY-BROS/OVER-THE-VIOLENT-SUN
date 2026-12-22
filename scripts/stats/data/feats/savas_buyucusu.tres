@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"savas_buyucusu"
 display_name = "Savaş Büyücüsü"
-description = "Konsantrasyon +4. Hasar alırken büyün kesilmez."
+description = "Konsantrasyon becerin artar. İleride hasar alırken büyün kesilmeyecek."
 chain = "Diğer"
 sort_order = 140
 bonus_skill = 4

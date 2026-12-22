@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"inatci"
 display_name = "İnatçı"
-description = "Canın eksiye inince yere yığılmazsın ve can kaybetmezsin: yavaş yürür ya da saldırırsın. Her saldırı 1 puan (10 can) götürür, -10 puanda yine ölürsün."
+description = "Canın bitince yere yığılmaz, yavaş da olsa savaşmaya devam edersin."
 chain = "Dayanma"
 sort_order = 120
 required_feats = Array[StringName]([&"dayaniklilik"])
