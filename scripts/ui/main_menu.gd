@@ -14,7 +14,8 @@ extends Node
 ## Bir görsel boş bırakılırsa menü yine çalışır: amblem kodla çizilir, başlık yazıyla
 ## gösterilir, kahraman görseli yoksa shader'daki parlayan güneş görünür.
 ##
-## "Tek Oyunculu" seçilince harita World düğümünün altına yüklenir ve menü gizlenir.
+## "Tek Oyunculu" seçilince harita seçimi (MapSelectPanel) açılır. Seçilen harita World
+## düğümünün altına yüklenir ve menü gizlenir.
 ## Oyun içinde Esc'e basılınca harita kaldırılır ve menü geri gelir.
 ## Menü sahnesi oyun boyunca kapanmadığı için Esc'i burada dinliyoruz. Böylece
 ## harita sahnelerine (ör. test_map.tscn) menü kodu eklemek gerekmiyor.
@@ -31,7 +32,7 @@ extends Node
 ## Harita düğümünün adı iki tarafta da GAME_NODE_NAME olur, böylece haritanın
 ## içindeki RPC yolları eşleşir. Host çıkarsa istemci menüye döner.
 
-## "Tek Oyunculu" ile açılacak harita (varsayılan: Bölüm I Diablo ARPG hikâye haritası).
+## Sefer haritası yüklenemezse açılacak yedek harita (varsayılan: Bölüm I Diablo ARPG hikâye haritası).
 @export var single_player_scene: PackedScene
 const CAMPAIGN_ACT1_PATH: String = "res://scenes/levels/campaign_act1.tscn"
 const CAMPAIGN_ACT2_PATH: String = "res://scenes/levels/campaign_act2.tscn"
@@ -112,7 +113,9 @@ var _current_act: int = 1
 var _credits_screen: CreditsScreen = null
 ## Açık KATIL paneli. Kapalıyken null.
 var _join_panel: CoopJoinPanel = null
-## Açık haritanın sahne yolu. Host, bağlanan istemciye bunu gönderir.
+## Açık harita seçimi paneli. Kapalıyken null.
+var _map_panel: MapSelectPanel = null
+## Açık haritanın sahne yolu. Host, bağlanan istemciye bunu gönderir; restart_game da bunu yükler.
 var _current_scene_path: String = ""
 ## Menünün altında çıkan uyarı (ör. "Host ile bağlantı koptu").
 var _notice_label: Label
@@ -187,8 +190,36 @@ func _load_act_scene(act_number: int) -> PackedScene:
 	return single_player_scene
 
 
+## TEK OYUNCULU: harita seçimi açılır, menü butonları gizlenir.
 func _on_single_player_pressed() -> void:
-	var target_scene: PackedScene = _load_act_scene(1)
+	if _map_panel != null:
+		return
+	_show_notice("")
+	_map_panel = MapSelectPanel.new()
+	_map_panel.map_selected.connect(_start_single_player)
+	_map_panel.closed.connect(_on_map_panel_closed)
+	_left_block.hide()
+	_ui_layer.add_child(_map_panel)
+
+
+## Harita seçiminden GERİ / Esc: menü butonları geri gelir.
+func _on_map_panel_closed() -> void:
+	_close_map_panel()
+	_single_player_button.grab_focus()
+
+
+func _close_map_panel() -> void:
+	if _map_panel == null:
+		return
+	_ui_layer.remove_child(_map_panel)
+	_map_panel.queue_free()
+	_map_panel = null
+	_left_block.show()
+
+
+## Seçilen haritayı tek oyunculu açar.
+func _start_single_player(scene_path: String) -> void:
+	var target_scene: PackedScene = _load_act_scene(1) if scene_path == CAMPAIGN_ACT1_PATH else load(scene_path) as PackedScene
 	if target_scene == null:
 		push_error("MainMenu: açılacak harita sahnesi boş.")
 		return
@@ -198,6 +229,7 @@ func _on_single_player_pressed() -> void:
 	CampaignState.clear()
 	_current_act = 1
 
+	_close_map_panel()
 	_start_game(target_scene)
 
 
@@ -425,7 +457,8 @@ func _return_to_menu() -> void:
 func restart_game() -> void:
 	if _current_game == null:
 		return
-	var target_scene: PackedScene = _load_act_scene(_current_act)
+	# Bölüm değil açık harita yüklenir: büyük haritada ölen oyuncu sefere düşmesin.
+	var target_scene := load(_current_scene_path) as PackedScene
 	if target_scene == null:
 		return
 	if _current_act == 1:
