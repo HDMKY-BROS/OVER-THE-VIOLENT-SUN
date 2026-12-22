@@ -124,6 +124,8 @@ const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
 	".:net_mana", ".:net_progress", ".:net_cooldowns", ".:net_downed",
 	".:net_aura",
+	# En sonda: ekranlar yenilenirken can ve seviye de gelmiş olsun.
+	".:net_build",
 ]
 ## Sunucu _update_net_state ile doldurur; istemcide setter'lar uygular. Boş / -1: henüz gelmedi.
 var net_hero_id: String = "":
@@ -159,6 +161,13 @@ var net_aura: float = 0.0:
 	set(value):
 		net_aura = value
 		_apply_net_aura()
+## StatSync.pack: stat, feat ve yetenek ağacı (issue #94). Boş: stat sistemi kapalı.
+var net_build: PackedByteArray = PackedByteArray():
+	set(value):
+		net_build = value
+		_apply_net_build()
+## Sunucuda: stat değişti, net_build yeniden paketlenecek.
+var _is_build_dirty: bool = true
 var _net_sync: MultiplayerSynchronizer
 
 var _marker_tween: Tween
@@ -228,6 +237,7 @@ func _ready() -> void:
 		_apply_net_cooldowns()
 		_apply_net_downed()
 		_apply_net_aura()
+		_apply_net_build()
 
 
 func _exit_tree() -> void:
@@ -264,7 +274,7 @@ func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 
 
 ## Sunucuda çalışır: stat sistemini bu kahraman için açar (issue #81).
-## Ağ notu: değerler sadece sunucuda durur. İstemcinin karakter ekranı için eşitleme ayrı iş.
+## Ağ notu: doğrusu sunucudadır. Kahramanın sahibi net_build ile gösterim kopyası alır (StatSync).
 func enable_stats() -> void:
 	if not multiplayer.is_server():
 		return
@@ -286,6 +296,7 @@ func refresh_stats(reset_vitals: bool = false) -> void:
 		return
 	if health.is_dead():
 		# Can yeniden hesaplanırsa ölü kahraman canlanırdı. Canlanınca apply_hero uygular.
+		_is_build_dirty = true
 		stats_refreshed.emit()
 		return
 	_recalculate_stats(reset_vitals)
@@ -316,7 +327,30 @@ func apply_build(hero: ArpgHeroData, block: StatBlock) -> bool:
 	return set_level(block.level)
 
 
+## Kahramanın sahibinde çalışır: stat, feat ya da ağaç değişikliğini sunucudan ister (issue #94).
+## Sonuç stats_refreshed ile gelir. id, a ve b'nin anlamı StatSync.Action'da.
+func request_stat_change(action: StatSync.Action, id: StringName = &"", a: int = 0, b: int = 0) -> void:
+	_request_stat_change.rpc_id(1, action, id, a, b)
+
+
+## Sunucuda çalışır. Kahraman ölüyken de puan dağıtılabilir, bu yüzden _is_valid_order_sender kullanılmaz.
+@rpc("any_peer", "call_local", "reliable")
+func _request_stat_change(action: int, id: StringName, a: int, b: int) -> void:
+	if not multiplayer.is_server() or stat_block == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if sender_id != 0 and sender_id != get_multiplayer_authority():
+		return
+	if StatSync.apply_change(stat_block, action as StatSync.Action, id, a, b):
+		refresh_stats()
+
+
 func _select_stat_block() -> void:
+	if not multiplayer.is_server():
+		# İstemci: kopya eski kahramanınsa bırak, yenisi net_build ile gelir.
+		if StatSync.read(net_build, arpg_hero_data.get_net_id()).is_empty():
+			stat_block = null
+		return
 	if not _stats_enabled:
 		return
 	if not _stat_blocks.has(arpg_hero_data.get_net_id()):
@@ -356,7 +390,8 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var stat_move_mult: float = 1.0
 	var mana_scale: float = 1.0
 	var stat_hp: int = 0
-	if stat_block != null:
+	# İstemcideki kopya hesap yapmaz: sonuçlar net_vitals, net_mana ve net_build ile gelir.
+	if stat_block != null and multiplayer.is_server():
 		stat_block.set_level(level)
 		# Can artık yüzdeyle değil, can zarı ve CON ile büyür (issue #82).
 		hp_scale = 1.0
@@ -402,6 +437,9 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 		if downed != null:
 			total_hp = roundi(float(total_hp) * downed.get_max_health_multiplier() * downed.get_survival_multiplier())
 		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
+		_is_build_dirty = true
+	elif stat_block != null:
+		_apply_net_attack()
 	if stat_block != null:
 		if abilities != null and abilities.hero == arpg_hero_data:
 			# Kahraman yeni değiştiyse bunu abilities.setup yapar.
@@ -1516,6 +1554,9 @@ func _update_net_state() -> void:
 		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
 		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
 	net_progress = PackedInt32Array([level, xp, xp_to_next, gold, potions])
+	if _is_build_dirty and arpg_hero_data != null:
+		_is_build_dirty = false
+		net_build = StatSync.pack(net_hero_id, stat_block, _attack.damage, _attack.attack_speed)
 
 
 ## Sunucuda: modelin animasyon tetiklemesini bu kahramanı gören istemcilere iletir.
@@ -1546,6 +1587,8 @@ func _apply_net_hero() -> void:
 	if arpg_hero_data != null and arpg_hero_data.get_net_id() == net_hero_id:
 		return
 	apply_hero(HeroCatalog.get_by_net_id(net_hero_id), false)
+	# Paket kahramandan önce geldiyse şimdi uygulanır.
+	_apply_net_build()
 
 
 ## İstemcide çalışır: can ve kalkanı uygular. Can ölüm sınırına inerse ölüm, geri gelirse canlanma.
@@ -1579,6 +1622,29 @@ func _apply_net_downed() -> void:
 func _apply_net_aura() -> void:
 	if _is_net_client() and (net_aura > 0.0 or PartyAura.find(self) != null):
 		PartyAura.get_or_create(self).set_radius(net_aura)
+
+
+## İstemcide, sadece kahramanın sahibinde çalışır: stat, feat ve ağacın kopyasını kurar.
+## C, V, T ekranları ve yetenek çubuğu bununla dolar.
+func _apply_net_build() -> void:
+	if not _is_net_client() or not is_multiplayer_authority() or arpg_hero_data == null:
+		return
+	var data: Dictionary = StatSync.read(net_build, arpg_hero_data.get_net_id())
+	stat_block = StatSync.unpack(data, arpg_hero_data, stat_block) if not data.is_empty() else null
+	if stat_block != null:
+		_apply_net_attack()
+	abilities.refresh_tree()
+	# refresh_tree beklemeleri istemcinin eski bilgisinden kurar; doğrusu sunucununki.
+	_apply_net_cooldowns()
+	stats_refreshed.emit()
+
+
+## İstemcide çalışır: sunucunun hesapladığı hasar ve saldırı hızı (karakter ekranında görünür).
+func _apply_net_attack() -> void:
+	var data: Dictionary = StatSync.read(net_build, arpg_hero_data.get_net_id())
+	if not data.is_empty():
+		_attack.damage = data["damage"]
+		_attack.attack_speed = data["attack_speed"]
 
 
 func _apply_net_mana() -> void:

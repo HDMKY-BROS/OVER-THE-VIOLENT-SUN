@@ -58,8 +58,8 @@ static func load_build(slot: int) -> Dictionary:
 		if candidate.id == str(data.get("hero")):
 			hero = candidate
 	var block: StatBlock = StatBlock.create_for(hero)
-	var race := _find_by_id(RaceData.FOLDER, str(data.get("race"))) as RaceData
-	var background := _find_by_id(BackgroundData.FOLDER, str(data.get("background"))) as BackgroundData
+	var race := find_by_id(RaceData.FOLDER, str(data.get("race"))) as RaceData
+	var background := find_by_id(BackgroundData.FOLDER, str(data.get("background"))) as BackgroundData
 	if block == null or race == null or background == null:
 		return {"error": "Kahraman, ırk ya da geçmiş bulunamadı."}
 
@@ -111,7 +111,7 @@ static func _is_valid(block: StatBlock) -> bool:
 	return block.get_points_left() >= 0 and block.get_level_points_left() >= 0 and block.has_valid_skill_points()
 
 
-static func _find_by_id(folder: String, id: String) -> Resource:
+static func find_by_id(folder: String, id: String) -> Resource:
 	for item: Resource in StatRules.load_folder(folder):
 		if String(item.get(&"id")) == id:
 			return item

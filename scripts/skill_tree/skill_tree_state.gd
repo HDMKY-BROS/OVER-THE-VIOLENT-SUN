@@ -4,7 +4,7 @@ extends RefCounted
 ## StatBlock.tree'de durur. Ağaç puanı beceri puanından (StatBlock.skill_points) ayrıdır.
 ##
 ## Ağ notu: oyunun doğrusudur, sadece sunucuda değişir (çağıran multiplayer.is_server()
-## kontrolü yapar). İstemciye eşitleme StatBlock gibi henüz yok, ayrı co-op işi.
+## kontrolü yapar). Kahramanın sahibinde gösterim için kopyası vardır (StatSync).
 
 const SLOT_COUNT: int = 5
 const TIER_COUNT: int = 3
@@ -322,7 +322,7 @@ func create_tuned_skill(node: SkillTreeNode, base: ArpgSkillData, slot: int) -> 
 	return skill
 
 
-# --- Kayıt (BuildStorage) ---
+# --- Kayıt (BuildStorage) ve co-op (StatSync) ---
 
 func to_dictionary() -> Dictionary:
 	var ranks: Dictionary = {}
@@ -335,6 +335,19 @@ func to_dictionary() -> Dictionary:
 	for node_id: StringName in equipped_skills:
 		equipped.append(String(node_id))
 	return {"ranks": ranks, "upgrades": upgrades, "equipped": equipped}
+
+
+## İstemcide çalışır: sunucunun to_dictionary'sini aynen kopyalar. Kural kontrolü ve kendiliğinden
+## takma yoktur, yoksa istemci sunucuda boş olan bir yuvayı dolu gösterebilirdi.
+func copy_from(saved: Dictionary) -> void:
+	tree_ranks.clear()
+	for node_id: String in saved["ranks"]:
+		tree_ranks[StringName(node_id)] = saved["ranks"][node_id]
+	tree_upgrades.clear()
+	for node_id: String in saved["upgrades"]:
+		tree_upgrades[StringName(node_id)] = PackedInt32Array(saved["upgrades"][node_id])
+	for slot: int in SLOT_COUNT:
+		equipped_skills[slot] = StringName(saved["equipped"][slot])
 
 
 ## Kayıttan yükler. Dosya elle değiştirilmiş olabilir: kurala uymayan her şey atlanır.

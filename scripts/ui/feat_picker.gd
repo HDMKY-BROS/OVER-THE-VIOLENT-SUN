@@ -5,8 +5,7 @@ extends CanvasLayer
 ## önce yazı gösterir, ortalık sakinleşince açılır. Oyunu durdurmaz.
 ##
 ## Ağ notu: ekran hesap yapmaz (StatBlock yapar). Feat almak oyunun doğrusunu değiştirir,
-## bu yüzden sadece sunucuda uygulanır (multiplayer.is_server()). Stat durumu istemcilere
-## henüz eşitlenmiyor: co-op istemcisinde ekran boş kalır (karakter ekranı gibi), ayrı iş.
+## bu yüzden sunucudan istenir (Player.request_stat_change), sonuç stats_refreshed ile gelir.
 
 const GROUP: StringName = &"feat_picker"
 const COLOR_ACCENT := Color(1.0, 0.62, 0.18)
@@ -100,20 +99,20 @@ func _process(delta: float) -> void:
 	_notice.visible = _open_pending or _dropped_timer > 0.0
 
 
-# --- Değişiklikler (sadece sunucuda) ---
+# --- Değişiklikler (sunucudan istenir) ---
 
-## Sunucudaki stat durumu. İstemcide ya da stat sistemi kapalıyken null.
+## Gösterilen stat durumu. İstemcide sunucunun gönderdiği kopya. Stat sistemi kapalıyken null.
 func _get_block() -> StatBlock:
-	if _player == null or not is_instance_valid(_player) or not multiplayer.is_server():
+	if _player == null or not is_instance_valid(_player):
 		return null
 	return _player.stat_block
 
 
 func _on_take_pressed() -> void:
 	var block: StatBlock = _get_block()
-	if block != null and block.take_feat(_selected):
+	if block != null and block.get_feat_blockers(_selected).is_empty():
 		AudioManager.play_sfx("ui_click", -4.0)
-		_player.refresh_stats()
+		_player.request_stat_change(StatSync.Action.FEAT, _selected.id)
 
 
 func _on_stats_refreshed() -> void:

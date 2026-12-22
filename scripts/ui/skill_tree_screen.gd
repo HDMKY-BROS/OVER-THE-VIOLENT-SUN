@@ -4,8 +4,7 @@ extends CanvasLayer
 ## düğümün ayrıntısı: puan bas, kademe seç, yeteneği Q/W/E/R'ye tak. Oyunu durdurmaz.
 ##
 ## Ağ notu: ekran hesap yapmaz (SkillTreeState yapar). Seçimler oyunun doğrusunu değiştirir,
-## bu yüzden sadece sunucuda uygulanır (multiplayer.is_server()). Ağaç istemcilere henüz
-## eşitlenmiyor: co-op istemcisinde ekran boş kalır (karakter ekranı gibi), ayrı iş.
+## bu yüzden sunucudan istenir (Player.request_stat_change), sonuç stats_refreshed ile gelir.
 
 const GROUP: StringName = &"skill_tree_screen"
 const COLOR_ACCENT := Color(1.0, 0.62, 0.18)
@@ -89,11 +88,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 
 
-# --- Değişiklikler (sadece sunucuda) ---
+# --- Değişiklikler (sunucudan istenir) ---
 
-## Sunucudaki stat durumu. İstemcide, stat sistemi kapalıyken ya da ağaç yoksa null.
+## Gösterilen stat durumu. İstemcide sunucunun gönderdiği kopya. Stat sistemi kapalıysa ya da ağaç yoksa null.
 func _get_block() -> StatBlock:
-	if _player == null or not is_instance_valid(_player) or not multiplayer.is_server():
+	if _player == null or not is_instance_valid(_player):
 		return null
 	var block: StatBlock = _player.stat_block
 	return block if block != null and block.tree != null else null
@@ -101,27 +100,27 @@ func _get_block() -> StatBlock:
 
 func _on_point_pressed() -> void:
 	var block: StatBlock = _get_block()
-	if block != null and block.tree.add_point(_selected, block):
-		_apply_change()
+	if block != null and block.tree.get_blockers(_selected, block).is_empty():
+		_request(StatSync.Action.TREE_POINT)
 
 
 func _on_upgrade_pressed(tier: int, choice: int) -> void:
 	var block: StatBlock = _get_block()
-	if block != null and block.tree.choose_upgrade(_selected, tier, choice):
-		_apply_change()
+	if block != null and block.tree.get_upgrade_blocker(_selected, tier).is_empty():
+		_request(StatSync.Action.TREE_UPGRADE, tier, choice)
 
 
 func _on_equip_pressed(slot: int) -> void:
 	var block: StatBlock = _get_block()
-	if block != null and block.tree.equip(_selected, slot):
-		_apply_change()
-	else:
-		_refresh()
+	if block != null and block.tree.can_equip(_selected, slot) and block.tree.equipped_skills[slot] != _selected.id:
+		_request(StatSync.Action.TREE_EQUIP, slot)
+	# Basılan düğme kendiliğinden basılı kalır: gerçek duruma döndür.
+	_refresh()
 
 
-func _apply_change() -> void:
+func _request(action: StatSync.Action, a: int = 0, b: int = 0) -> void:
 	AudioManager.play_sfx("ui_click", -4.0)
-	_player.refresh_stats()
+	_player.request_stat_change(action, _selected.id, a, b)
 
 
 func _on_stats_refreshed() -> void:

@@ -85,7 +85,7 @@ func _get_tree_state() -> SkillTreeState:
 	return _player.stat_block.tree if _player != null and _player.stat_block != null else null
 
 
-## Sunucuda çalışır: ağaç değişince takılı yetenekleri ve sayılarını yeniler.
+## Sunucuda, co-op'ta kahramanın sahibinde de çalışır: ağaç değişince takılı yetenekleri ve sayılarını yeniler.
 ## Bekleme yuvaya değil yeteneğe aittir: yetenek başka tuşa geçince kalan süresi de taşınır.
 func refresh_tree() -> void:
 	var tree: SkillTreeState = _get_tree_state()
