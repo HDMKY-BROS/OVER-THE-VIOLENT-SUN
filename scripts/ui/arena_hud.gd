@@ -25,6 +25,7 @@ var _wave_manager: WaveManager
 
 var _root: Control
 var _hero_select_overlay: Control
+var _top_bar: PanelContainer
 var _wave_label: Label
 var _enemies_label: Label
 var _kills_label: Label
@@ -99,6 +100,20 @@ func bind(player: Player, wave_manager: WaveManager) -> void:
 		_wave_manager.kills_changed.connect(_on_kills_changed)
 
 
+## Dalgası olmayan harita (bridge_01) için: seçim ekranı ve dalga yazıları gizlenir, altın sağ üste
+## gider. Üst orta, haritanın kendi sayacına (CivilianCounter) kalır.
+func use_map_layout() -> void:
+	_hero_select_overlay.hide()
+	_wave_label.hide()
+	_enemies_label.hide()
+	_kills_label.hide()
+	_top_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_top_bar.offset_left = -160.0
+	_top_bar.offset_top = 12.0
+	_top_bar.offset_right = -14.0
+	_top_bar.offset_bottom = 48.0
+
+
 # ==============================================================================
 # UI KURULUMU
 # ==============================================================================
@@ -125,6 +140,7 @@ func _build_top_wave_bar() -> void:
 	panel.offset_bottom = 64.0
 	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG, COLOR_BORDER, 2, 8))
 	_root.add_child(panel)
+	_top_bar = panel
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER

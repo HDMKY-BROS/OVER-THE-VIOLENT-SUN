@@ -10,3 +10,4 @@ Bir karar değişirse eski dosyayı silme. Yeni kayıt aç ve eskisinin Durum sa
 | [0003](0003-kahraman-3d-model-ve-animasyon.md) | Kahramanlar iskeletli 3D model ve animasyonla gösterilir | Öneri |
 | [0004](0004-diablo-arpg-yonu.md) | Oyun türü ve görsel dil — Diablo tarzı karanlık gotik hikâyeli ARPG | Taslak |
 | [0005](0005-coop-baglanti-ve-esitleme.md) | Co-op bağlantısı (Host / Katıl) ve oyuncuların eşitlenmesi | Kabul edildi |
+| [0007](0007-buyuk-harita-yeni-kahraman-sistemi.md) | Büyük harita yeni kahraman sistemini kullanır | Taslak |
