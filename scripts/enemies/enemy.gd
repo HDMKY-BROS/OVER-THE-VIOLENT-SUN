@@ -762,6 +762,8 @@ func _update_visual_tint() -> void:
 		net_status = status.get_flags()
 	_rig.set_status_tint(StatusEffectComponent.get_tint(net_status))
 	_update_mark_ring(net_status & StatusEffectComponent.Flag.MARKED != 0)
+	if _health_bar != null:
+		_health_bar.set_status_flags(0 if net_hidden or health.is_dead() else net_status)
 
 
 ## Her bilgisayarda: Av İşareti'nin kırmızı halkası.

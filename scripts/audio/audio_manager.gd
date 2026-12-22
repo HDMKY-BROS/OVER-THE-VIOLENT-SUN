@@ -3,7 +3,12 @@ extends Node
 ## Karanlık gotik arka plan müziği ve savaş ses efektleri (SFX) yöneticisi.
 ##
 ## İlk çağrıda otomatik olarak sahne ağacı köküne bağlanır; Ana Menü'deki Master
-## ses kapatma düğmesiyle otomatik uyumludur.
+## ses kapatma düğmesiyle otomatik uyumludur. Müzik ve efekt seviyesi SettingsManager'dan gelir.
+
+## Ayarlar'da müzik %100 iken müziğin seviyesi.
+const MUSIC_BASE_DB: float = -12.0
+## Bu ses seviyesinin altı kapalı sayılır.
+const MUTE_THRESHOLD: float = 0.001
 
 const MUSIC_PATHS: Dictionary = {
 	"dread": "res://assets/audio/music/dread.ogg",
@@ -45,7 +50,6 @@ static func _ensure() -> AudioManager:
 func _ready() -> void:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.bus = &"Master"
-	_music_player.volume_db = -12.0
 	add_child(_music_player)
 
 	for i: int in 12:
@@ -53,6 +57,15 @@ func _ready() -> void:
 		p.bus = &"Master"
 		add_child(p)
 		_sfx_pool.append(p)
+
+	SettingsManager.changed.connect(apply_volumes)
+	apply_volumes()
+
+
+## Çalan müziğin seviyesini ayarlara uydurur. Efektler seviyeyi çalarken okur (play_sfx).
+func apply_volumes() -> void:
+	var volume: float = SettingsManager.music_volume
+	_music_player.volume_db = -80.0 if volume <= MUTE_THRESHOLD else MUSIC_BASE_DB + linear_to_db(volume)
 
 
 func _exit_tree() -> void:
@@ -85,7 +98,11 @@ static func stop_music() -> void:
 		_instance._music_player.stop()
 
 
-static func play_sfx(sfx_id: String, volume_db: float = -6.0) -> void:
+## pitch_base: 1'den küçük tok, büyük tiz.
+static func play_sfx(sfx_id: String, volume_db: float = -6.0, pitch_base: float = 1.0) -> void:
+	var sfx_volume: float = SettingsManager.sfx_volume
+	if sfx_volume <= MUTE_THRESHOLD:
+		return
 	var mgr: AudioManager = _ensure()
 	if mgr == null or mgr._sfx_pool.is_empty():
 		return
@@ -98,8 +115,8 @@ static func play_sfx(sfx_id: String, volume_db: float = -6.0) -> void:
 	var player: AudioStreamPlayer = mgr._sfx_pool[mgr._sfx_index]
 	mgr._sfx_index = (mgr._sfx_index + 1) % mgr._sfx_pool.size()
 	player.stream = stream
-	player.volume_db = volume_db
-	player.pitch_scale = randf_range(0.94, 1.07)
+	player.volume_db = volume_db + linear_to_db(sfx_volume)
+	player.pitch_scale = pitch_base * randf_range(0.94, 1.07)
 	player.play()
 
 

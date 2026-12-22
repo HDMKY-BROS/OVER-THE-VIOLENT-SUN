@@ -36,7 +36,7 @@ const SECTIONS: Array = [
 	{
 		"title": "Animasyonlar",
 		"entries": [
-			["Adobe Mixamo (mixamo.com)", "Pro Longbow Pack (Veyra), Pro Sword and Shield Pack (Barok), Pro Magic Pack (Solarion)"],
+			["Adobe Mixamo (mixamo.com)", "Pro Longbow Pack (Veyra), Pro Sword and Shield Pack (Barok), Pro Magic Pack (Solarion), silahsız dövüş ve Mutant hareketleri (Korgath), büyü ve destek hareketleri (Aelira)"],
 		],
 	},
 	{
