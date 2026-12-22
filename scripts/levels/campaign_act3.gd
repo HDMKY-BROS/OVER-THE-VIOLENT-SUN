@@ -79,6 +79,8 @@ func _ready() -> void:
 	quest_manager.gate_unlock_requested.connect(_on_gate_unlock_requested)
 
 	player.global_position = Vector3(-48.0, 0.0, 56.0)
+	# Yürüme hedefi eski yerde kalmasın, yoksa kahraman kendiliğinden yürür (issue #104).
+	player.sync_navigation_after_dash(player.global_position)
 	player.controls_locked = true
 	player.legendary_picked_up.connect(quest_manager.on_legendary_found)
 
