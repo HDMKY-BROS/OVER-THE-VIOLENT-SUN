@@ -1,6 +1,7 @@
 class_name TooltipText
 extends RefCounted
-## Feat, ağaç düğümü ve kademe açıklamalarının tek yeri (issue #145). V ve T ekranları kullanır.
+## Feat, ağaç, stat, yetenek ve seviye atlama açıklamalarının tek yeri (issue #145).
+## V, T ve C ekranları, alt HUD ipuçları (TipButton, TipLabel) ve LevelUpCard kullanır.
 ##
 ## Sayılar metne yazılmaz: feat ve ağaç .tres dosyalarından, kitlerin NUMBERS tablolarından ve oyunun
 ## kendi hesaplarından (Player.compute_stats, SkillTreeState, StatRules) gelir. "Şimdi → sonra"
@@ -21,6 +22,10 @@ const COLOR_MORE: String = "8d8f99"
 const COLOR_BAD: String = "ff806b"
 const COLOR_WARNING: String = "ffb84d"
 const COLOR_HEADER: String = "d9c79e"
+const COLOR_TITLE: String = "ff9e2e"
+const TIP_WIDTH: float = 400.0
+## Seviye kartında adı yazılan düğüm sayısı. Kart alt panele kadar uzamasın.
+const MAX_OPENED_NODES: int = 4
 
 ## Terim -> [görünen yazı, ilk geçtiği yerdeki açıklama].
 const TERMS: Dictionary[String, Array] = {
@@ -241,6 +246,47 @@ const SKILLS: Dictionary[String, Dictionary] = {
 }
 
 
+## Pasif yeteneklerin (P) metni. Sayılar _get_passive_values'tan gelir.
+const PASSIVES: Dictionary[String, Dictionary] = {
+	"barok_p": {
+		"summary": "Arada bir normal saldırın yere yarık açar ve çevredeki düşmanlara da vurur.",
+		"main": ["Her {hits}. vuruşta: {radius} m içindeki düşmanlara {damage} hasar"],
+		"more": ["Bu hasar seviyeyle ve yetenek gücüyle büyümez", COMBO_LINE, ARMOR_LINE],
+	},
+	"veyra_p": {
+		"summary": "Normal saldırıların düşmanı üşütür.",
+		"main": ["<Ayaz>: vuruş başına {chill} yük", "Yükler dolunca donma: {freeze} sn"],
+		"more": [],
+	},
+	"solarion_p": {
+		"summary": "Yetenek kullandıkça güç toplar, arada bir çok daha güçlüsünü atarsın.",
+		"main": ["Her {echo_casts}. yeteneğin: hasar +{echo_power}, alan +{echo_radius}"],
+		"more": [],
+	},
+	"korgath_p": {
+		"summary": "Savaştıkça öfken dolar. Öfke dolunca sıradaki yeteneğin güçlenir ve seni iyileştirir.",
+		"main": ["Her vuruşun ve her yeteneğin 1 Öfke verir, en fazla {rage_max}", "Öfke doluyken yeteneğin +{rage_power} güçlü olur",
+			"Aynı anda eksik canının {rage_heal} kadarı geri gelir"],
+		"more": ["Güçlenen yetenek bütün Öfkeyi harcar"],
+	},
+	"aelira_p": {
+		"summary": "Birini iyileştirince ya da kalkan verince sıradaki normal saldırın düşmanı işaretler.",
+		"main": ["<Av İşareti>: parti hasarı +{mark}, {mark_seconds} sn sürer"],
+		"more": [],
+	},
+}
+
+## Karakter ekranındaki statlar, StatRules.Stat sırasıyla.
+const STAT_SUMMARIES: PackedStringArray = [
+	"Kas gücü. Yakın dövüşte daha sert vurur, daha az ıskalarsın.",
+	"Çeviklik. Daha hızlı saldırır, daha zor vurulursun. Menzilli kahraman daha sert ve isabetli atar.",
+	"Dayanıklılık. Daha çok canın olur.",
+	"Zeka. Beceri puanı verir.",
+	"Sezgi. Manan daha hızlı dolar.",
+	"Karizma. Auran güçlenir, müttefikini daha hızlı kaldırırsın.",
+]
+
+
 # --- Feat'ler ---
 
 ## Feat'in açıklaması. Anahtarlar: summary, main, more, warning, requirements, unlocks (to_bbcode okur).
@@ -370,6 +416,7 @@ static func describe_node(player: Player, node: SkillTreeNode) -> Dictionary:
 	return _finish(_describe_active(player, node, now, next) if node.is_active() else _describe_passive(player, node, now, next, rank))
 
 
+## now ve next aynı nesneyse karşılaştırma yapılmaz, sadece bugünkü değerler yazılır (HUD ipucu).
 static func _describe_active(player: Player, node: SkillTreeNode, now: StatBlock, next: StatBlock) -> Dictionary:
 	var texts: Dictionary = SKILLS.get(node.skill_id, {})
 	if texts.is_empty():
@@ -377,16 +424,24 @@ static func _describe_active(player: Player, node: SkillTreeNode, now: StatBlock
 		return {}
 	var a: Dictionary[StringName, float] = get_skill_values(player, now, node)
 	var b: Dictionary[StringName, float] = get_skill_values(player, next, node)
-	var info: Dictionary = {"summary": texts["summary"], "main": _fill_lines(texts["main"], a, b), "more": _fill_lines(texts["more"], a, b)}
+	var more: PackedStringArray = _fill_lines(texts["more"], a, b)
+	var info: Dictionary = {"summary": texts["summary"], "main": _fill_lines(texts["main"], a, b)}
 	var aura: float = _get_damage_aura(player)
 	if aura > 0.0:
-		(info["more"] as PackedStringArray).append("Hasar aurası bu sayılara ayrıca +%s ekler" % _percent(aura))
+		# İstemci başkasından aldığı aurayı bilmez, bu yüzden hangi auranın sayıldığı yazılır.
+		var scope: String = "" if player.multiplayer.is_server() else " (sadece kendi auran)"
+		more.append("Hasar aurası bu sayılara ayrıca +%s ekler%s" % [_percent(aura), scope])
 	var cooldown: String = _arrow_value(&"cooldown", a, b)
 	if a[&"cooldown"] < b[&"cooldown"]:
 		info["cost"] = "Ek puanın bedeli: bekleme %s sn" % cooldown
 	else:
-		(info["more"] as PackedStringArray).insert(0, "Bekleme: %s sn" % cooldown)
-	(info["more"] as PackedStringArray).insert(0, "Mana: %s" % _arrow_value(&"mana_cost", a, b))
+		more.insert(0, "Bekleme: %s sn" % cooldown)
+	more.insert(0, "Mana: %s" % _arrow_value(&"mana_cost", a, b))
+	# Diziler sözlüğe kopyalanır: eklemeler bitince konur.
+	info["more"] = more
+	if now == next:
+		info["synergy"] = _describe_tree_bonus(now.tree, node)
+		return info
 	var branch: SkillTreeBranch = now.tree.data.find_branch_of(node)
 	if branch.get_capstone() == node:
 		info["synergy"] = "Sinerji: %s dalındaki diğer aktiflere bastığın her puan bunu %s güçlendirir. Şu an +%s." % [
@@ -463,7 +518,7 @@ static func describe_upgrade(player: Player, node: SkillTreeNode, tier: int, cho
 		for i: int in SkillTreeState.TIER_COUNT:
 			choices.append(choice if i == tier else now.tree.get_upgrade_choice(node, i))
 		next.tree.tree_upgrades[node.id] = choices
-		lines.append_array(_list_changes(node.skill_id, get_skill_values(player, now, node), get_skill_values(player, next, node), 3))
+		lines.append_array(_list_changes(node.skill_id, get_skill_values(player, now, node), get_skill_values(player, next, node), 2))
 	return _explain("\n".join(lines), {})
 
 
@@ -534,6 +589,275 @@ static func _get_condition(effect: Effect) -> String:
 
 static func _health_part(player: Player, block: StatBlock, effect: Effect, decimals: int) -> String:
 	return _number((block.get_tree_multiplier(effect) - 1.0) * float(player.health.max_health), decimals)
+
+
+# --- Alt HUD ipuçları ---
+
+## Yuvadaki yeteneğin bugünkü değerleri. slot 0: pasif, 1..4: Q / W / E / R.
+## Stat sistemi kapalıysa, kahraman yeni değişiyorsa ya da yuva boşsa boş döner: HUD eski ipucunu gösterir.
+static func describe_skill(player: Player, slot: int) -> Dictionary:
+	if player == null or player.stat_block == null or player.stat_block.tree == null or player.abilities.hero != player.arpg_hero_data:
+		return {}
+	var skill: ArpgSkillData = player.abilities.get_skill(slot)
+	if skill == null:
+		return {}
+	var info: Dictionary
+	if slot == 0:
+		info = _describe_passive_skill(player, skill)
+	else:
+		info = _describe_active(player, player.stat_block.tree.get_equipped(slot), player.stat_block, player.stat_block)
+	if info.is_empty():
+		return _finish(info)
+	info["title"] = "%s (%s)" % [skill.display_name, skill.key_label]
+	return _finish(info)
+
+
+static func _describe_passive_skill(player: Player, skill: ArpgSkillData) -> Dictionary:
+	var texts: Dictionary = PASSIVES.get(skill.id, {})
+	if texts.is_empty():
+		push_error("TooltipText: %s pasifinin metni yok." % skill.id)
+		return {}
+	var values: Dictionary[StringName, float] = _get_passive_values(player, skill.id)
+	var main: PackedStringArray = _fill_lines(texts["main"], values, values)
+	var aura: PartyAura = PartyAura.find(player)
+	# Yerdeyken aura çalışmaz, menzil 0 gelir.
+	var aura_radius: float = aura._get_own_radius() if aura != null else 0.0
+	if aura_radius > 0.0:
+		var is_damage: bool = player.arpg_hero_data.aura_type == ArpgHeroData.AuraType.DAMAGE
+		main.append("<aura>: %s m içindeki müttefikler ve sen %s" % [_number(aura_radius),
+			("+%s hasar verirsiniz" if is_damage else "saniyede azami canınızın %s kadarı iyileşirsiniz") % _percent(aura.get_power())])
+	return {"summary": texts["summary"], "main": main, "more": _fill_lines(texts["more"], values, values)}
+
+
+static func _get_passive_values(player: Player, skill_id: String) -> Dictionary[StringName, float]:
+	var v: Dictionary[StringName, float] = {}
+	var numbers: Dictionary = player.abilities.get_skill_numbers(skill_id)
+	for key: String in numbers:
+		v[StringName(key)] = float(numbers[key])
+	_add_hero_constants(v)
+	v[&"freeze"] = StatusEffectComponent.FREEZE_DURATION
+	v[&"rage_heal"] = KorgathKit.RAGE_HEAL
+	# Av Işığı pasifi normal saldırının işaretini de güçlendirir (Player._fire_auto_attack_projectile).
+	var tree_mark: float = player.stat_block.get_tree_multiplier(Effect.MARK) - 1.0
+	v[&"mark"] += tree_mark
+	v[&"mark_seconds"] = maxf(HeroAbilityController.AELIRA_MARK_SECONDS, Player.MARK_SECONDS)
+	return v
+
+
+## "Ağaçtan: yetenek gücü +%29, bekleme %3 uzar. Kademeler: Parlak Şifa".
+static func _describe_tree_bonus(tree: SkillTreeState, node: SkillTreeNode) -> String:
+	var parts: PackedStringArray = []
+	var power: float = tree.get_power_multiplier(node) - 1.0
+	var cooldown: float = tree.get_cooldown_multiplier(node) - 1.0
+	if absf(power) > EPSILON:
+		parts.append("yetenek gücü %s" % _signed_percent(power))
+	if absf(cooldown) > EPSILON:
+		parts.append("bekleme %s" % _effect_amount(Effect.COOLDOWN, cooldown, cooldown))
+	var text: String = "Ağaçtan (%d puan): %s" % [tree.get_rank(node), ", ".join(parts) if not parts.is_empty() else "henüz bonus yok"]
+	var upgrades: PackedStringArray = []
+	for tier: int in SkillTreeState.TIER_COUNT:
+		var choice: int = tree.get_upgrade_choice(node, tier)
+		if choice != SkillTreeState.NO_CHOICE:
+			upgrades.append(node.get_upgrades(tier)[choice].display_name)
+	return text if upgrades.is_empty() else "%s. Kademeler: %s" % [text, ", ".join(upgrades)]
+
+
+# --- Karakter ekranı ipuçları ---
+
+## Stat: ne işe yarar ve etkisi bir artınca neler değişir. Değişenleri oyunun hesapları bulur.
+static func describe_stat(player: Player, stat: StatRules.Stat) -> Dictionary:
+	var now: StatBlock = player.stat_block.create_copy()
+	var next: StatBlock = now.create_copy()
+	while next.get_mod(stat) == now.get_mod(stat):
+		next.level_points[stat] += 1
+	var main: PackedStringArray = []
+	if stat == now.class_data.main_stat:
+		main.append("Ana statın: yeteneklerinin gücü ve zorluğu bununla artar")
+	var changes: PackedStringArray = _list_stat_changes(player, now, next)
+	main.append("%s %s olunca%s" % [StatRules.STAT_NAMES[stat], _arrow(str(now.get_stat(stat)), str(next.get_stat(stat))),
+		":" if not changes.is_empty() else " bu kahramanın savaşında bir şey değişmez"])
+	main.append_array(changes)
+	var skills: PackedStringArray = []
+	for i: int in SkillDefs.NAMES.size():
+		if SkillDefs.KEY_STATS[i] == stat:
+			skills.append(SkillDefs.NAMES[i])
+	var more: PackedStringArray = ["Etkisi (%s) her 2 puanda 1 artar" % _signed_or_zero(now.get_mod(stat))]
+	if not skills.is_empty():
+		more.append("Bağlı beceriler: %s" % ", ".join(skills))
+	return _finish({"title": StatRules.STAT_NAMES[stat], "summary": STAT_SUMMARIES[stat], "main": main, "more": more}, main.size())
+
+
+static func _list_stat_changes(player: Player, now: StatBlock, next: StatBlock) -> PackedStringArray:
+	var main_stat: StatRules.Stat = now.class_data.main_stat
+	var lines: PackedStringArray = [
+		_labeled("Normal saldırı hasarın", _stat_change(player, &"damage", now, next)),
+		_labeled("Saniyedeki saldırın", _stat_change(player, &"attack_speed", now, next)),
+		_labeled("Azami canın", _stat_change(player, &"max_health", now, next)),
+		_labeled("Saldırı bonusun", _change(_signed_or_zero(now.get_attack_bonus(now.is_ranged)), _signed_or_zero(next.get_attack_bonus(next.is_ranged)))),
+		_labeled("Yetenek gücün", _change(_signed_percent(StatRules.skill_damage_multiplier(now.get_mod(main_stat)) - 1.0),
+			_signed_percent(StatRules.skill_damage_multiplier(next.get_mod(main_stat)) - 1.0))),
+		_labeled("Büyülerinin zorluğu", _change(str(now.get_save_dc()), str(next.get_save_dc()))),
+		_labeled("<AC>", _change(str(now.get_armor_class()), str(next.get_armor_class()))),
+		_labeled("<Ref>", _change(_signed_or_zero(now.get_ref()), _signed_or_zero(next.get_ref()))),
+		_hero_change(player, Effect.MANA_REGEN, now, next) if now.get_mod(StatRules.Stat.WIS) != next.get_mod(StatRules.Stat.WIS) else "",
+		_labeled("Beceri puanın", _change(str(now.get_skill_points_total()), str(next.get_skill_points_total()))),
+		_labeled("Müttefik kaldırma süren (sn)", _change(_number(_revive_time(now)), _number(_revive_time(next)))),
+	]
+	if player.arpg_hero_data.aura_type != ArpgHeroData.AuraType.NONE:
+		lines.append(_labeled("Aura gücün", _change(_signed_percent(StatRules.aura_power_multiplier(now.get_mod(StatRules.Stat.CHA)) - 1.0),
+			_signed_percent(StatRules.aura_power_multiplier(next.get_mod(StatRules.Stat.CHA)) - 1.0))))
+	# Fort ve Will'i şu an hiçbir düşman ölçmüyor.
+	for save: Array in [["<Fort>", now.get_fort(), next.get_fort()], ["<Will>", now.get_will(), next.get_will()]]:
+		if save[1] != save[2]:
+			lines.append("%s: %s, henüz etkisiz" % [save[0], _arrow(_signed_or_zero(save[1]), _signed_or_zero(save[2]))])
+	var result: PackedStringArray = []
+	for line: String in lines:
+		if not line.is_empty():
+			result.append(line)
+	return result
+
+
+## Beceri: şimdilik sadece Şifa'nın etkisi var (DownedState).
+static func describe_ability(player: Player, skill: SkillDefs.Skill) -> Dictionary:
+	var block: StatBlock = player.stat_block
+	var info: Dictionary = {
+		"title": SkillDefs.NAMES[skill], "summary": "Henüz etkisiz. Sadece bazı feat'lerin şartı olabilir.",
+		"main": PackedStringArray(), "more": PackedStringArray(),
+	}
+	if skill == SkillDefs.Skill.HEALING:
+		info["summary"] = "Düşen müttefikini daha hızlı kaldırırsın."
+		info["main"] = PackedStringArray(["Kaldırma süren: %s sn" % _number(_revive_time(block))])
+	if not block.is_class_skill(skill):
+		info["more"] = PackedStringArray(["Sınıfının becerisi değil: her puan %s değer verir" % _number(StatRules.get_rules().cross_class_value)])
+	return _finish(info)
+
+
+## Karakter ekranındaki savaş satırları. row: health, damage, attack_speed, attack_bonus, armor_class, saves, save_dc.
+static func describe_combat_row(player: Player, row: StringName) -> Dictionary:
+	var block: StatBlock = player.stat_block
+	var rules := StatRules.get_rules()
+	var power_stat: String = StatRules.STAT_NAMES[StatRules.Stat.DEX if block.is_ranged else StatRules.Stat.STR]
+	var info: Dictionary = {"main": PackedStringArray(), "more": PackedStringArray()}
+	match row:
+		&"health":
+			info["title"] = "Can"
+			info["summary"] = "Bitince yere düşersin. Seviye, CON, feat ve ağaçla artar."
+			info["main"] = PackedStringArray(["Her seviye: yaklaşık +%d can" % _level_health(block, block.level, block.level + 1)])
+		&"damage":
+			info["title"] = "Normal saldırı hasarı"
+			info["summary"] = "Bir vuruşunun hasarı. Seviye, %s, feat ve ağaçla artar." % power_stat
+			info["main"] = PackedStringArray(["Saniyede yaklaşık %s hasar, hiç ıskalamazsan" % _number(player._attack.damage * player._attack.attack_speed, 0)])
+			info["more"] = PackedStringArray([ARMOR_LINE])
+		&"attack_speed":
+			info["title"] = "Saldırı hızı"
+			info["summary"] = "Saniyede kaç kez saldırdığın. DEX, feat ve ağaçla artar."
+		&"attack_bonus":
+			var bonus: int = block.get_attack_bonus(block.is_ranged)
+			info["title"] = "Saldırı bonusu"
+			info["summary"] = "Normal saldırının ıskalamama gücü. Yeteneklerin ıskalamaz."
+			info["main"] = PackedStringArray(["<BAB> ve %s etkinin toplamı, feat ve ağaç da ekler" % power_stat,
+				"AC %d düşmana vurma ihtimalin: %s" % [rules.base_armor_class + 5, _percent(StatRules.hit_chance(bonus, rules.base_armor_class + 5))],
+				"AC %d düşmana vurma ihtimalin: %s" % [rules.base_armor_class + 15, _percent(StatRules.hit_chance(bonus, rules.base_armor_class + 15))]])
+		&"armor_class":
+			info["title"] = "AC"
+			info["summary"] = "Zırhın ve çevikliğin. Ne kadar yüksekse düşman seni o kadar çok ıskalar."
+			info["main"] = PackedStringArray(["Saldırı bonusu +5 olan düşman seni %s ihtimalle vurur" % _percent(StatRules.hit_chance(5, block.get_armor_class())),
+				"Saldırı bonusu +15 olan düşman seni %s ihtimalle vurur" % _percent(StatRules.hit_chance(15, block.get_armor_class()))])
+		&"saves":
+			info["title"] = "Kurtarma"
+			info["summary"] = "Kötü bir etkiden sıyrılmak için attığın zarın bonusu."
+			info["main"] = PackedStringArray(["<Ref>: tutturursan alan saldırısı %s hasar verir" % _percent(rules.saved_damage_multiplier),
+				"Zorluğu %d olan alandan sıyrılma ihtimalin: %s" % [rules.base_save_dc + 5, _percent(StatRules.save_chance(block.get_ref(), rules.base_save_dc + 5))]])
+			info["more"] = PackedStringArray(["<Fort> ve <Will> henüz etkisiz"])
+		&"save_dc":
+			info["title"] = "Büyülerinin zorluğu"
+			info["summary"] = "Düşman kaçınma zarında (Ref) bu sayıya ulaşırsa alan büyünden %s hasar alır." % _percent(rules.saved_damage_multiplier)
+			info["main"] = PackedStringArray(["Seviyen ve ana statın (%s) artırır" % StatRules.STAT_NAMES[block.class_data.main_stat]])
+		_:
+			push_error("TooltipText: %s satırının metni yok." % row)
+	return _finish(info)
+
+
+# --- Seviye atlama kartı ---
+
+## Seviye atlamanın kazandırdıkları. Birden çok seviye atlandıysa hepsinin toplamı.
+static func describe_level_up(player: Player, from_level: int) -> Dictionary:
+	var now: StatBlock = player.stat_block
+	var old: StatBlock = now.create_copy()
+	old.level = from_level
+	var main: PackedStringArray = ["Can %s" % _signed_number(_scaled_health(player, _level_health(now, from_level, now.level)))]
+	if now.get_bab() != old.get_bab():
+		main.append("<BAB> %s" % _signed_number(now.get_bab() - old.get_bab()))
+	if now.get_ref() != old.get_ref():
+		main.append("<Ref> %s" % _signed_number(now.get_ref() - old.get_ref()))
+	var rights: PackedStringArray = _list_rights(
+		now.get_level_points_total() - old.get_level_points_total(),
+		now.get_feats_total() - old.get_feats_total(),
+		now.get_tree_points_total() - old.get_tree_points_total())
+	var opened: PackedStringArray = []
+	if now.tree != null:
+		for branch: SkillTreeBranch in now.tree.data.get_all_branches():
+			for node: SkillTreeNode in branch.nodes:
+				if node.get_required_level() > from_level and node.get_required_level() <= now.level:
+					opened.append(node.display_name)
+	var info: Dictionary = {
+		"title": "Seviye %s!" % _arrow(str(from_level) if now.level - from_level > 1 else str(now.level), str(now.level)),
+		"summary": "Kazandığın: %s" % ", ".join(rights), "main": main, "more": PackedStringArray(),
+	}
+	if not opened.is_empty():
+		var names: String = ", ".join(opened.slice(0, MAX_OPENED_NODES))
+		if opened.size() > MAX_OPENED_NODES:
+			names += " ve %d tane daha" % (opened.size() - MAX_OPENED_NODES)
+		info["synergy"] = "Ağaçta seviyesi açılanlar (T): %s" % names
+	var more: PackedStringArray = []
+	var idle_saves: PackedStringArray = []
+	if now.get_fort() != old.get_fort():
+		idle_saves.append("Fort %s" % _signed_number(now.get_fort() - old.get_fort()))
+	if now.get_will() != old.get_will():
+		idle_saves.append("Will %s" % _signed_number(now.get_will() - old.get_will()))
+	if not idle_saves.is_empty():
+		more.append("%s (henüz etkisiz)" % ", ".join(idle_saves))
+	var skill_points: int = now.get_skill_points_total() - old.get_skill_points_total()
+	if skill_points > 0:
+		more.append("%s beceri puanı (C)" % _signed_number(skill_points))
+	info["more"] = more
+	return _finish(info)
+
+
+## Harcanmamış haklar: "Harcanmamış: 1 feat hakkı (V), 3 ağaç puanı (T)". Yoksa boş.
+static func describe_unspent(block: StatBlock) -> String:
+	var rights: PackedStringArray = _list_rights(
+		block.get_points_left() + block.get_level_points_left(), block.get_feats_left(), block.get_tree_points_left())
+	return "Harcanmamış: %s" % ", ".join(rights) if not rights.is_empty() else ""
+
+
+static func _list_rights(stat_points: int, feats: int, tree_points: int) -> PackedStringArray:
+	var parts: PackedStringArray = []
+	if feats > 0:
+		parts.append("%d feat hakkı (V)" % feats)
+	if tree_points > 0:
+		parts.append("%d ağaç puanı (T)" % tree_points)
+	if stat_points > 0:
+		parts.append("%d stat puanı (C)" % stat_points)
+	return parts
+
+
+## İki seviye arasında can zarı ve CON'dan gelen can.
+static func _level_health(block: StatBlock, from_level: int, to_level: int) -> int:
+	var con: int = block.get_mod(StatRules.Stat.CON)
+	return (StatRules.level_health(block.class_data.hit_die, to_level) + StatRules.bonus_health(con, to_level)
+		- StatRules.level_health(block.class_data.hit_die, from_level) - StatRules.bonus_health(con, from_level))
+
+
+## Yaralar ve hayatta kalma bonusu azami canı çarpar.
+static func _scaled_health(player: Player, amount: int) -> int:
+	if player.downed == null:
+		return amount
+	return roundi(float(amount) * player.downed.get_max_health_multiplier() * player.downed.get_survival_multiplier())
+
+
+static func _signed_or_zero(value: int) -> String:
+	return ("+" if value >= 0 else "") + _number(value)
 
 
 # --- Yetenek değerleri ---
@@ -614,6 +938,11 @@ static func _add_derived_values(v: Dictionary[StringName, float], player: Player
 		# İyileştiren alan ilk aralığın sonunda başlar.
 		v[&"heal_total"] = floorf(v[&"zone_seconds"] / v[&"heal_interval"] + EPSILON) * v[&"heal"]
 		v[&"heal_rate"] = v[&"heal_total"] / v[&"zone_seconds"]
+	_add_hero_constants(v)
+
+
+## Kahramana özel sabitler.
+static func _add_hero_constants(v: Dictionary[StringName, float]) -> void:
 	v[&"taunt"] = BarokKit.TAUNT_SECONDS
 	v[&"mark"] = HeroAbilityController.AELIRA_MARK_BONUS
 	v[&"rage_max"] = KorgathKit.MAX_RAGE
@@ -673,7 +1002,7 @@ static func _arrow_value(key: StringName, a: Dictionary[StringName, float], b: D
 
 
 static func _format_value(key: StringName, value: float) -> String:
-	if key in [&"slow", &"mark", &"pull_part", &"rage_power", &"echo_power", &"echo_radius"]:
+	if key in [&"slow", &"mark", &"pull_part", &"rage_power", &"rage_heal", &"echo_power", &"echo_radius"]:
 		return _percent(value)
 	return _number(value)
 
@@ -694,7 +1023,10 @@ static func create_body() -> RichTextLabel:
 
 ## Açıklamayı RichTextLabel yazısına çevirir. Soluk ayrıntılar ayrı yere konacaksa with_details kapatılır.
 static func to_bbcode(info: Dictionary, with_details: bool = true) -> String:
-	var blocks: PackedStringArray = [String(info["summary"])]
+	var blocks: PackedStringArray = []
+	if info.has("title"):
+		blocks.append("[font_size=15]%s[/font_size]" % _colored(info["title"], COLOR_TITLE))
+	blocks.append(String(info["summary"]))
 	if not (info["main"] as PackedStringArray).is_empty():
 		blocks.append(_colored("\n".join(info["main"]), COLOR_MAIN))
 	if info.has("cost"):
@@ -722,19 +1054,60 @@ static func details_to_bbcode(info: Dictionary) -> String:
 	return _colored("\n".join(info["more"]), COLOR_MORE)
 
 
+## İpucu kutusunun içi. Yazı boşsa null: Godot kendi düz ipucunu (tooltip_text) gösterir.
+static func create_tip(info: Dictionary) -> Control:
+	if info.is_empty():
+		return null
+	var body: RichTextLabel = create_body()
+	body.custom_minimum_size.x = TIP_WIDTH
+	body.text = to_bbcode(info)
+	# Godot'un ipucu kutusu yarı saydamdır, arkadaki yazılar karışmasın.
+	var box := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.07, 0.09)
+	style.border_color = Color(0.55, 0.42, 0.26)
+	style.set_border_width_all(1)
+	style.set_content_margin_all(9.0)
+	box.add_theme_stylebox_override(&"panel", style)
+	box.add_child(body)
+	return box
+
+
+## Üstüne gelince tip'in döndürdüğü açıklamayı gösteren düğme. Metin o anda üretilir, eskimez.
+## tip boşsa ya da {} dönerse düz tooltip_text görünür.
+class TipButton extends Button:
+	var tip: Callable
+
+	func _make_custom_tooltip(_for_text: String) -> Object:
+		return TooltipText.create_tip(tip.call()) if tip.is_valid() else null
+
+
+## TipButton'ın yazı hali.
+class TipLabel extends Label:
+	var tip: Callable
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		# Boş olmayan bir ipucu yazısı olmadan kutu hiç açılmaz.
+		tooltip_text = "?"
+
+	func _make_custom_tooltip(_for_text: String) -> Object:
+		return TooltipText.create_tip(tip.call()) if tip.is_valid() else null
+
+
 static func _colored(text: String, color: String) -> String:
 	return "[color=#%s]%s[/color]" % [color, text]
 
 
 ## Fazla ana satırı soluk bölüme indirir, terimleri okunma sırasıyla açıklar.
-static func _finish(info: Dictionary) -> Dictionary:
+static func _finish(info: Dictionary, max_main: int = MAX_MAIN_LINES) -> Dictionary:
 	if info.is_empty():
 		return {"summary": "?", "main": PackedStringArray(), "more": PackedStringArray()}
 	var main: PackedStringArray = info["main"]
 	var more: PackedStringArray = info["more"]
-	if main.size() > MAX_MAIN_LINES:
-		more = main.slice(MAX_MAIN_LINES) + more
-		main = main.slice(0, MAX_MAIN_LINES)
+	if main.size() > max_main:
+		more = main.slice(max_main) + more
+		main = main.slice(0, max_main)
 	var seen: Dictionary[String, bool] = {}
 	info["summary"] = _explain(info["summary"], seen)
 	info["main"] = _explain_all(main, seen)

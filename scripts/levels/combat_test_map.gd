@@ -181,6 +181,13 @@ func _on_local_player_ready(player: Player) -> void:
 	add_child(tree_screen)
 	tree_screen.bind(player)
 
+	var card := LevelUpCard.new()
+	card.name = "LevelUpCard"
+	card.process_mode = Node.PROCESS_MODE_ALWAYS
+	card.debug_panel = get_node_or_null("CombatDebugPanel/Panel") as Control
+	add_child(card)
+	card.bind(player)
+
 
 ## F2 panelinden doğan düşmanlar ölünce kahramanlar XP ve altın alsın.
 func _on_enemy_added(node: Node) -> void:

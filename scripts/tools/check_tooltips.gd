@@ -1,6 +1,6 @@
 extends Node
-## Metin kontrolü (issue #145): bütün feat, ağaç düğümü ve kademelerin açıklamasını savaş testi
-## haritasındaki gerçek kahramanla üretir. Eksik kalıp, boş metin ya da doldurulmamış {ad} varsa hata verir.
+## Metin kontrolü (issue #145): bütün feat, ağaç, yetenek (HUD), karakter ekranı ve seviye atlama
+## açıklamalarını savaş testi haritasındaki gerçek kahramanla üretir. Eksik kalıp, boş metin ya da doldurulmamış {ad} varsa hata verir.
 ## Yeni SkillModifier.Effect, FeatData.Behavior ya da yetenek ekleyince çalıştır:
 ##
 ##   godot --headless --path . res://scripts/tools/check_tooltips.tscn
@@ -51,8 +51,9 @@ func _check_enums() -> void:
 ## Kitin tablosundaki her yeteneğin metni olmalı.
 func _check_numbers(player: Player) -> void:
 	for skill: ArpgSkillData in player.arpg_hero_data.skills:
-		if skill.target_type != ArpgSkillData.TargetType.PASSIVE and not TooltipText.SKILLS.has(skill.id):
-			_errors.append("%s için TooltipText.SKILLS'te metin yok" % skill.id)
+		var is_passive: bool = skill.target_type == ArpgSkillData.TargetType.PASSIVE
+		if not (TooltipText.PASSIVES if is_passive else TooltipText.SKILLS).has(skill.id):
+			_errors.append("%s için TooltipText.%s'te metin yok" % [skill.id, "PASSIVES" if is_passive else "SKILLS"])
 
 
 func _check_hero(player: Player, title: String) -> void:
@@ -71,15 +72,71 @@ func _check_hero(player: Player, title: String) -> void:
 				TooltipText.to_bbcode(info))
 			if not node.is_active():
 				continue
+			var details: String = "\n".join(info["more"])
+			if not details.contains("Mana: ") or not (info.has("cost") or details.contains("Bekleme: ")):
+				_errors.append("%s: mana ya da bekleme yazmıyor" % node.display_name)
+			_check_aura(player, node.display_name, details)
 			for tier: int in SkillTreeState.TIER_COUNT:
 				for choice: int in node.get_upgrades(tier).size():
 					_check_text("  %s, %s" % [SkillTreeRules.TIER_NAMES[tier], node.get_upgrades(tier)[choice].display_name],
 						TooltipText.describe_upgrade(player, node, tier, choice))
 
 
+	_check_hud(player)
+	_check_sheet(player)
+	_check_card(player)
+
+
+## Hasar aurası olan kahramanda (Solarion) her aktif yeteneğin ayrıntısında aura satırı olmalı, diğerlerinde olmamalı.
+func _check_aura(player: Player, title: String, details: String) -> void:
+	var has_aura: bool = player.arpg_hero_data.aura_type == ArpgHeroData.AuraType.DAMAGE
+	if details.contains("Hasar aurası") != has_aura:
+		_errors.append("%s: hasar aurası satırı %s" % [title, "yok" if has_aura else "olmamalıydı"])
+
+
+## Alt HUD: pasif ve takılı yetenekler.
+func _check_hud(player: Player) -> void:
+	for slot: int in SkillTreeState.SLOT_COUNT:
+		var skill: ArpgSkillData = player.abilities.get_skill(slot)
+		if skill == null:
+			continue
+		var info: Dictionary = TooltipText.describe_skill(player, slot)
+		if info.is_empty():
+			_errors.append("HUD %s: ipucu boş" % skill.display_name)
+			continue
+		if slot == 0 and player.arpg_hero_data.aura_type != ArpgHeroData.AuraType.NONE and not TooltipText.to_bbcode(info).contains("Aura"):
+			_errors.append("HUD %s: kahramanın aurası yazmıyor" % skill.display_name)
+		var details: String = "\n".join(info["more"])
+		if slot > 0:
+			_check_aura(player, "HUD " + skill.display_name, details)
+			if not details.contains("Mana: ") or not details.contains("Bekleme: ") or not info.has("synergy"):
+				_errors.append("HUD %s: mana, bekleme ya da ağaç bonusu yazmıyor" % skill.display_name)
+		_check_text("HUD: " + skill.display_name, TooltipText.to_bbcode(info))
+
+
+## Karakter ekranı: statlar, savaş satırları, beceriler.
+func _check_sheet(player: Player) -> void:
+	for stat: StatRules.Stat in StatRules.Stat.values():
+		_check_text("C: " + StatRules.STAT_NAMES[stat], TooltipText.to_bbcode(TooltipText.describe_stat(player, stat)))
+	for row: StringName in CharacterSheet.COMBAT_ROWS:
+		_check_text("C: " + row, TooltipText.to_bbcode(TooltipText.describe_combat_row(player, row)))
+	for skill: SkillDefs.Skill in SkillDefs.Skill.values():
+		_check_text("C: " + SkillDefs.NAMES[skill], TooltipText.to_bbcode(TooltipText.describe_ability(player, skill)))
+
+
+## Seviye atlama kartı: her seviye tek tek ve hepsi birden.
+func _check_card(player: Player) -> void:
+	var top: int = player.stat_block.level
+	for from_level: int in range(1, top):
+		var text: String = TooltipText.to_bbcode(TooltipText.describe_level_up(player, from_level))
+		_check_text("Seviye kartı %d → %d" % [from_level, top], text)
+		if not text.contains("ağaç puanı (T)") or not text.contains("Can +"):
+			_errors.append("Seviye kartı %d → %d: can ya da ağaç puanı yazmıyor" % [from_level, top])
+
+
 func _check_text(title: String, text: String) -> void:
 	_count += 1
-	var plain: String = RegEx.create_from_string("\\[/?color[^\\]]*\\]").sub(text, "", true)
+	var plain: String = RegEx.create_from_string("\\[/?(color|font_size)[^\\]]*\\]").sub(text, "", true)
 	if plain.strip_edges().is_empty() or plain.begins_with("?") or plain.begins_with("\n"):
 		_errors.append("%s: metin boş" % title)
 	for leftover: String in ["{", "}", "<", ">", "%s", "%d"]:
