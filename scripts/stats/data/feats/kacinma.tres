@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"kacinma"
 display_name = "Kaçınma"
-description = "Savunman artar: AC +1."
+description = "Düşmanlar seni daha çok ıskalar."
 chain = "Hareket zinciri"
 sort_order = 40
 is_combat_feat = true

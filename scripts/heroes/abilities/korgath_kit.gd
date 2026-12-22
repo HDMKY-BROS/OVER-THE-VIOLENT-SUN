@@ -7,9 +7,25 @@ extends HeroAbilityKit
 const MAX_RAGE: int = 5
 const RAGE_POWER: float = 1.25
 const RAGE_HEAL: float = 0.08
+## Yeteneklerin sayıları: hem yetenek hem açıklama metni (issue #145) buradan okur.
+## damage, shield ve heal yetenek gücüyle büyür (pasif hariç). Uzunluklar metre, süreler saniye, oranlar 0.3 = %30.
+## pull: aradaki yolun ne kadarı çekilir (1 = tamamı). Pasifin sayıları yukarıdadır (MAX_RAGE, RAGE_...).
+const NUMBERS: Dictionary[String, Dictionary] = {
+	"korgath_q": {"damage": 85.0, "radius": 4.5, "stun": 0.8, "pull": 0.8},
+	"korgath_w": {"damage": 55.0, "radius": 4.5, "slow": 0.3, "slow_seconds": 2.5, "shield": 160.0, "shield_seconds": 4.0},
+	"korgath_e": {"damage": 75.0, "range": 8.0, "radius": 3.4, "stun": 1.0, "pull": 0.4},
+	"korgath_r": {
+		"damage": 175.0, "range": 7.5, "radius": 5.5, "stun": 1.8,
+		"zone_damage": 28.0, "interval": 0.5, "zone_seconds": 4.0,
+	},
+}
 const COLOR := Color(0.95, 0.42, 0.16)
 ## StatusEffectComponent geri itme hızını saniyede bu oranla söndürür: gidilen yol = hız / 9.
 const KNOCKBACK_DECAY: float = 9.0
+
+
+func get_numbers() -> Dictionary[String, Dictionary]:
+	return NUMBERS
 
 
 func get_passive_max() -> int:
@@ -72,80 +88,84 @@ func _shake_camera(amount: float) -> void:
 
 
 func _cast_q(target_point: Vector3, mult: float) -> void:
+	var n: Dictionary = NUMBERS["korgath_q"]
 	var dir: Vector3 = ctrl.flat_direction_to(target_point)
 	ctrl.face_player(dir)
 	var origin: Vector3 = ctrl.player.global_position
-	var reach: float = 4.5 * ctrl.tree_mult(Effect.RADIUS)
+	var reach: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	var front: Vector3 = origin + dir * 1.6
 	VfxHelper.spawn_beam(ctrl.world_parent(), origin + dir * reach, front, 1.8, COLOR, 0.3)
 	VfxHelper.spawn_burst(ctrl.world_parent(), front, 2.0, COLOR, 0.35)
 	_shake_camera(0.14)
 
-	var dmg: int = roundi(85.0 * mult)
+	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(origin, reach):
 		var to_enemy: Vector3 = enemy.global_position - origin
 		to_enemy.y = 0.0
 		if to_enemy.length_squared() < 0.01 or dir.dot(to_enemy.normalized()) >= 0.35:
-			_pull_enemy_to(enemy, front, 0.8)
+			_pull_enemy_to(enemy, front, n["pull"])
 			ctrl.heavy_blow(enemy)
 			enemy.health.take_damage(dmg, false, false)
 			if enemy.status != null:
-				enemy.status.apply_stun(0.8 * ctrl.tree_mult(Effect.STUN_DURATION))
+				enemy.status.apply_stun(n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION))
 
 
 func _cast_w(mult: float) -> void:
+	var n: Dictionary = NUMBERS["korgath_w"]
 	var origin: Vector3 = ctrl.player.global_position
-	var radius: float = 4.5 * ctrl.tree_mult(Effect.RADIUS)
-	var shield_amount: int = roundi(160.0 * mult * ctrl.tree_mult(Effect.SHIELD))
-	ctrl.player.health.apply_shield(shield_amount, 4.0 * ctrl.tree_mult(Effect.DURATION))
+	var radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
+	var shield_amount: int = scale_amount(n["shield"], mult, ctrl.tree_mult(Effect.SHIELD))
+	ctrl.player.health.apply_shield(shield_amount, n["shield_seconds"] * ctrl.tree_mult(Effect.DURATION))
 	VfxHelper.spawn_ring(ctrl.world_parent(), origin, radius, Color(0.72, 0.62, 0.55), 0.45)
 	VfxHelper.spawn_floating_text(ctrl.world_parent(), origin + Vector3.UP * 0.4, "KALKAN +%d" % shield_amount, COLOR, true)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(origin, radius):
-		enemy.health.take_damage(roundi(55.0 * mult), false, false)
+		enemy.health.take_damage(scale_amount(n["damage"], mult), false, false)
 		if enemy.status != null:
-			enemy.status.apply_slow(0.3, 2.5)
+			enemy.status.apply_slow(n["slow"], n["slow_seconds"])
 
 
 func _cast_e(target_point: Vector3, mult: float) -> void:
+	var n: Dictionary = NUMBERS["korgath_e"]
 	var start: Vector3 = ctrl.player.global_position
-	var dest: Vector3 = ctrl.resolve_dash_destination(target_point, 8.0 * ctrl.tree_mult(Effect.RANGE))
+	var dest: Vector3 = ctrl.resolve_dash_destination(target_point, n["range"] * ctrl.tree_mult(Effect.RANGE))
 	ctrl.face_player(ctrl.flat_direction_to(dest))
 	VfxHelper.spawn_beam(ctrl.world_parent(), start, dest, 1.0, COLOR, 0.3)
 	ctrl.teleport_player(dest)
 
-	var radius: float = 3.4 * ctrl.tree_mult(Effect.RADIUS)
+	var radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_burst(ctrl.world_parent(), dest, radius, COLOR, 0.4)
 	VfxHelper.spawn_ring(ctrl.world_parent(), dest, radius, COLOR, 0.45)
 	_shake_camera(0.22)
-	var dmg: int = roundi(75.0 * mult)
+	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(dest, radius):
-		_pull_enemy_to(enemy, dest, 0.4)
+		_pull_enemy_to(enemy, dest, n["pull"])
 		ctrl.heavy_blow(enemy)
 		enemy.health.take_damage(dmg, false, false)
 		if enemy.status != null:
-			enemy.status.apply_stun(1.0 * ctrl.tree_mult(Effect.STUN_DURATION))
+			enemy.status.apply_stun(n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION))
 
 
 func _cast_r(target_point: Vector3, mult: float) -> void:
-	var center: Vector3 = ctrl.clamp_point_in_range(target_point, 7.5 * ctrl.tree_mult(Effect.RANGE))
+	var n: Dictionary = NUMBERS["korgath_r"]
+	var center: Vector3 = ctrl.clamp_point_in_range(target_point, n["range"] * ctrl.tree_mult(Effect.RANGE))
 	ctrl.face_player(ctrl.flat_direction_to(center))
-	var radius: float = 5.5 * ctrl.tree_mult(Effect.RADIUS)
+	var radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_pillar(ctrl.world_parent(), center, radius, COLOR, 0.6)
 	VfxHelper.spawn_ring(ctrl.world_parent(), center, radius, COLOR, 0.6)
 	_shake_camera(0.34)
-	var dmg: int = roundi(175.0 * mult)
+	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, radius):
 		ctrl.heavy_blow(enemy)
 		enemy.health.take_damage(dmg, false, true)
 		if enemy.status != null:
-			enemy.status.apply_stun(1.8 * ctrl.tree_mult(Effect.STUN_DURATION))
+			enemy.status.apply_stun(n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION))
 
 	# Çatlak zemin
 	var zone := AoeZone.new()
 	zone.radius = radius
-	zone.duration = 4.0 * ctrl.tree_mult(Effect.DURATION)
-	zone.tick_interval = 0.5
-	zone.tick_damage = roundi(28.0 * mult)
+	zone.duration = n["zone_seconds"] * ctrl.tree_mult(Effect.DURATION)
+	zone.tick_interval = n["interval"]
+	zone.tick_damage = scale_amount(n["zone_damage"], mult)
 	zone.save_dc = ctrl.get_save_dc()
 	zone.ignore_armor = false
 	zone.color = COLOR

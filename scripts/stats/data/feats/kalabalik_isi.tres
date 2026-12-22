@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"kalabalik_isi"
 display_name = "Kalabalık İşi"
-description = "6 m içinde 5 ya da daha çok düşman varken AC +2."
+description = "Etrafın sarılınca vurulman zorlaşır."
 chain = "Horde"
 sort_order = 170
 is_combat_feat = true

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"buyuk_yarma"
 display_name = "Büyük Yarma"
-description = "Yarma'nın bedava vuruşu da öldürürse zincir devam eder. Sınırı yoktur."
+description = "Yarma'nın bedava vuruşu da öldürürse sıradaki düşmana geçer."
 chain = "Yarma zinciri"
 sort_order = 30
 is_combat_feat = true

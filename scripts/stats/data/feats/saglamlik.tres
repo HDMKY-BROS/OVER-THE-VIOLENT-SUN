@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"saglamlik"
 display_name = "Sağlamlık"
-description = "Can +30. Birden çok kez alınabilir."
+description = "Daha çok canın olur. Birden çok kez alabilirsin."
 chain = "Dayanma"
 sort_order = 130
 is_repeatable = true

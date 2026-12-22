@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"yakin_atis"
 display_name = "Yakın Atış"
-description = "6 m içindeki hedefe normal saldırı hasarı +%10."
+description = "Yakınındaki düşmana daha sert atarsın."
 chain = "Atış zincirleri"
 sort_order = 70
 is_combat_feat = true
