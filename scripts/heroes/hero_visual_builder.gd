@@ -1,7 +1,7 @@
 class_name HeroVisualBuilder
 extends RefCounted
-## 3 kahraman (Barok, Veyra, Solarion) için iskeletli ve animasyonlu 3D modelleri yükler
-## ve Diablo karanlık gotik atmosferine uyarlar. Üç kahraman da kendi modelleriyle
+## 5 kahraman (Barok, Veyra, Solarion, Korgath, Aelira) için iskeletli ve animasyonlu 3D modelleri yükler
+## ve Diablo karanlık gotik atmosferine uyarlar. Hepsi kendi modelleriyle
 ## (Meshy + Mixamo, koddan çizilen silahlar) görünür. Model yüklenemezse CC0 Quaternius
 ## modeline düşülür.
 
@@ -15,7 +15,6 @@ const WIZARD_SCENE: PackedScene = preload("res://assets/models/characters/Wizard
 const BAROK_MODEL_DIR: String = "res://assets/heroes/barok/model/"
 const SOLARION_MODEL_DIR: String = "res://assets/heroes/solarion/model/"
 const VEYRA_MODEL_DIR: String = "res://assets/heroes/veyra/model/"
-## Bu ikisinin modeli henüz depoda yok, gelene kadar yedek model görünür.
 const KORGATH_MODEL_DIR: String = "res://assets/heroes/korgath/model/"
 const AELIRA_MODEL_DIR: String = "res://assets/heroes/aelira/model/"
 ## Veyra'nın animasyon dosyalarının adları rol adı değil (eski Hero sistemi de kullanıyor,
