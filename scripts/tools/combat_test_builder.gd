@@ -611,8 +611,6 @@ func _build_runtime_nodes() -> void:
 	camera.set("target", player)
 	var lo := Vector2(-INNER, -INNER)
 	var hi := Vector2(INNER, INNER)
-	camera.set("bounds_min", lo)
-	camera.set("bounds_max", hi)
 	camera.set("map_bounds_min", lo)
 	camera.set("map_bounds_max", hi)
 

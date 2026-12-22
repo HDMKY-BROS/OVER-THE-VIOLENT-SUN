@@ -134,7 +134,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _story_intro_overlay != null and _story_intro_overlay.visible:
-		if event.is_action_pressed("ui_accept") or event.is_action_pressed("camera_focus_hero"):
+		if event.is_action_pressed("ui_accept") or event.is_action_pressed("center_on_hero"):
 			get_viewport().set_input_as_handled()
 			_on_story_intro_next_pressed()
 			return
@@ -548,6 +548,7 @@ func _build_banner() -> void:
 func _build_dialogue_box() -> void:
 	_dialogue_panel = PanelContainer.new()
 	_dialogue_panel.visible = false
+	_dialogue_panel.add_to_group(TopDownCamera.EDGE_PAN_BLOCKERS)
 	_dialogue_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_dialogue_panel.offset_left = -280.0
 	_dialogue_panel.offset_top = -205.0
@@ -879,6 +880,7 @@ func _build_inventory_panel() -> void:
 	_inventory_panel = PanelContainer.new()
 	_inventory_panel.name = "InventoryPanel"
 	_inventory_panel.visible = false
+	_inventory_panel.add_to_group(TopDownCamera.EDGE_PAN_BLOCKERS)
 	_inventory_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_inventory_panel.offset_left = 10.0
 	_inventory_panel.offset_top = 40.0
@@ -985,6 +987,7 @@ func _build_shop_panel() -> void:
 	_shop_panel = PanelContainer.new()
 	_shop_panel.name = "ShopPanel"
 	_shop_panel.visible = false
+	_shop_panel.add_to_group(TopDownCamera.EDGE_PAN_BLOCKERS)
 	_shop_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_shop_panel.offset_left = -310.0
 	_shop_panel.offset_top = 114.0

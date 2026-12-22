@@ -3022,11 +3022,6 @@ navigation_mesh = SubResource("NavigationMesh_700ev")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 8)
 
 [node name="MobaCamera" parent="." unique_id=223341704 node_paths=PackedStringArray("target") instance=ExtResource("42_ppvpw")]
-edge_margin = 20.0
-edge_pan_speed = 18.0
-edge_pan_enabled = true
-bounds_min = Vector2(-55, -55)
-bounds_max = Vector2(55, 55)
 target = NodePath("../Player")
 map_bounds_min = Vector2(-55, -55)
 map_bounds_max = Vector2(55, 55)

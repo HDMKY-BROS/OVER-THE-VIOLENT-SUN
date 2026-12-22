@@ -225,6 +225,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	_panel = PanelContainer.new()
+	_panel.add_to_group(TopDownCamera.EDGE_PAN_BLOCKERS)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.07, 0.09, 0.96)
 	style.border_color = Color(0.55, 0.42, 0.26)
