@@ -22,17 +22,8 @@ extends CharacterBody3D
 ## Karakterin yeni yöne ne kadar çabuk döndüğü. Büyüdükçe daha keskin döner.
 @export_range(1.0, 30.0, 0.5) var turn_speed: float = 12.0
 
-## Tıklama işaretinin ekranda kalma süresi.
-@export_range(0.1, 3.0, 0.05, "suffix:s") var click_marker_duration: float = 0.5
-
 ## Saldırı-yürüyüş (A + sol tık) sırasında düşmanın otomatik hedefleneceği mesafe.
 @export_range(0.5, 30.0, 0.5, "suffix:m") var attack_move_acquire_range: float = 6.5
-
-## Normal yürüme tıklama halkasının rengi.
-@export var move_marker_color: Color = Color(1.0, 0.85, 0.2, 1.0)
-
-## Saldırı-yürüyüş (A + sol tık) tıklama halkasının rengi.
-@export var attack_move_marker_color: Color = Color(0.95, 0.25, 0.2, 1.0)
 
 ## Can sıfıra inince bir kez yayılır (sunucuda). DeathScreen bunu dinler.
 signal died
@@ -54,6 +45,8 @@ signal stats_refreshed
 signal revived
 
 const RAY_LENGTH: float = 1000.0
+## Fare altındaki düşmana kaç saniyede bir bakılır (imleç için).
+const ENEMY_HOVER_INTERVAL: float = 0.05
 const CHASE_REPATH_DISTANCE: float = 0.25
 const MAX_POTIONS: int = 5
 const MAX_BACKPACK: int = 12
@@ -74,7 +67,7 @@ const WALK_THROUGH_MAX_STEPS: int = 4
 const WALK_THROUGH_REACH: float = 1.0
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
-@onready var _click_marker: Node3D = $ClickMarker
+@onready var _click_indicator: ClickIndicator3D = $ClickIndicator
 @onready var _mesh: MeshInstance3D = $MeshInstance3D
 @onready var _attack: MeleeAttack = $MeleeAttack
 @onready var health: Health = $Health
@@ -170,8 +163,8 @@ var net_build: PackedByteArray = PackedByteArray():
 var _is_build_dirty: bool = true
 var _net_sync: MultiplayerSynchronizer
 
-var _marker_tween: Tween
-var _click_marker_material: StandardMaterial3D
+## Fare altındaki düşmana (imleç için) ne zaman tekrar bakılacak.
+var _enemy_hover_timer: float = 0.0
 var _awaiting_attack_move_click: bool = false
 var _aiming_skill_index: int = -1
 var _attack_target: Enemy
@@ -203,8 +196,6 @@ var _aim_line_mat: StandardMaterial3D
 
 func _ready() -> void:
 	_nav_agent.target_position = global_position
-	_click_marker.visible = false
-	_setup_click_marker_material()
 	_setup_aim_indicators()
 	if not (self is Hero):
 		_setup_diablo_lantern()
@@ -242,6 +233,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_cancel_all_targeting()
+	CursorManager.set_enemy_hovered(false)
 
 
 ## Kahramanı uygular (statlar, ekipman bonusları, 3D model, yetenekler).
@@ -791,7 +783,7 @@ func trigger_skill_slot(slot_index: int) -> void:
 
 	_cancel_attack_move_targeting()
 	_aiming_skill_index = slot_index
-	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
+	CursorManager.set_skill_target_mode(true)
 	targeting_skill_changed.emit(slot_index)
 	_update_aim_indicators()
 
@@ -895,10 +887,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		var clicked_enemy := attack_hit["collider"] as Enemy
 		if clicked_enemy != null:
+			_click_indicator.show_target(clicked_enemy)
 			_send_attack_order(clicked_enemy)
 			return
 		attack_hit = _resolve_walkable_hit(attack_hit, mouse_event.position)
-		_show_click_marker(attack_hit["position"], attack_move_marker_color)
+		_click_indicator.show_attack_move(attack_hit["position"], attack_hit["normal"])
 		_send_attack_move_order(attack_hit["position"])
 		return
 
@@ -922,10 +915,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var enemy := hit["collider"] as Enemy
 	if enemy != null:
+		_click_indicator.show_target(enemy)
 		_send_attack_order(enemy)
 		return
 	hit = _resolve_walkable_hit(hit, mouse_event.position)
-	_show_click_marker(hit["position"], move_marker_color)
+	_click_indicator.show_move(hit["position"], hit["normal"])
 	_send_move_order(hit["position"])
 
 
@@ -1131,6 +1125,22 @@ func _process(delta: float) -> void:
 							_send_move_order(hit["position"])
 			else:
 				_hold_move_timer = 0.0
+	_update_enemy_hover(delta)
+
+
+## Yerelde çalışır: fare bir düşmanın üstünde mi (imleç için)? Tıklamayla aynı ışını kullanır.
+## Sol tık basılı yürürken ışını zaten yürüme atar, ikinci kez atılmaz.
+func _update_enemy_hover(delta: float) -> void:
+	if not is_locally_controlled():
+		return
+	if health.is_dead():
+		CursorManager.set_enemy_hovered(false)
+		return
+	_enemy_hover_timer -= delta
+	if _enemy_hover_timer > 0.0 or _hold_move_armed or not CursorManager.needs_enemy_check():
+		return
+	_enemy_hover_timer = ENEMY_HOVER_INTERVAL
+	_get_click_hit(get_viewport().get_mouse_position())
 
 
 ## Sunucuda çalışır: karakteri yol boyunca yürütür, etkileşim ve saldırıları işler.
@@ -1698,15 +1708,14 @@ func _on_revived() -> void:
 
 func _enter_attack_move_targeting() -> void:
 	_awaiting_attack_move_click = true
-	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
+	CursorManager.set_attack_move_mode(true)
 
 
 func _cancel_attack_move_targeting() -> void:
 	if not _awaiting_attack_move_click:
 		return
 	_awaiting_attack_move_click = false
-	if _aiming_skill_index == -1:
-		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	CursorManager.set_attack_move_mode(false)
 
 
 func _cancel_skill_targeting() -> void:
@@ -1719,8 +1728,7 @@ func _cancel_skill_targeting() -> void:
 		_aim_target_ring.visible = false
 	if _aim_line_mesh != null:
 		_aim_line_mesh.visible = false
-	if not _awaiting_attack_move_click:
-		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	CursorManager.set_skill_target_mode(false)
 	targeting_skill_changed.emit(-1)
 
 
@@ -1831,17 +1839,7 @@ func _setup_diablo_lantern() -> void:
 	add_child(_lantern_light)
 
 
-func _setup_click_marker_material() -> void:
-	var marker_mesh := _click_marker as MeshInstance3D
-	if marker_mesh == null or marker_mesh.mesh == null:
-		return
-	var base_material := marker_mesh.mesh.surface_get_material(0) as StandardMaterial3D
-	if base_material == null:
-		return
-	_click_marker_material = base_material.duplicate() as StandardMaterial3D
-	marker_mesh.material_override = _click_marker_material
-
-
+## Farenin altındaki ilk nesne. Bulduğunun düşman olup olmadığını imlece de haber verir.
 func _get_click_hit(screen_position: Vector2) -> Dictionary:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera == null:
@@ -1852,7 +1850,10 @@ func _get_click_hit(screen_position: Vector2) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.exclude = [get_rid()]
 
-	return get_world_3d().direct_space_state.intersect_ray(query)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	var enemy := hit.get("collider") as Enemy
+	CursorManager.set_enemy_hovered(enemy != null and not enemy.health.is_dead())
+	return hit
 
 
 ## Yerelde çalışır (sadece girdi, sonucu sunucu yine kendisi doğrular). Tıklama bir kaya,
@@ -1944,20 +1945,3 @@ func _get_mouse_ground_point(screen_pos: Vector2 = Vector2(-1.0, -1.0)) -> Vecto
 	if hit != null:
 		return hit as Vector3
 	return global_position + Vector3.FORWARD * 4.0
-
-
-func _show_click_marker(world_position: Vector3, marker_color: Color = Color(-1.0, 0.0, 0.0, 0.0)) -> void:
-	if _marker_tween != null and _marker_tween.is_valid():
-		_marker_tween.kill()
-
-	var resolved_color: Color = move_marker_color if marker_color.r < 0.0 else marker_color
-	if _click_marker_material != null:
-		_click_marker_material.albedo_color = resolved_color
-
-	_click_marker.global_position = world_position + Vector3.UP * 0.02
-	_click_marker.scale = Vector3.ONE
-	_click_marker.visible = true
-
-	_marker_tween = create_tween()
-	_marker_tween.tween_property(_click_marker, "scale", Vector3.ONE * 0.3, click_marker_duration)
-	_marker_tween.tween_callback(_click_marker.hide)

@@ -273,7 +273,7 @@ func _begin_drag(mouse_position: Vector2) -> void:
 	_is_dragging = true
 	_returning_to_target = false
 	_drag_last_mouse_pos = mouse_position
-	Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+	CursorManager.set_camera_pan(true)
 
 
 ## Sürükleme modunu kapatır ve imleci normale döndürür.
@@ -281,7 +281,7 @@ func _end_drag() -> void:
 	if not _is_dragging:
 		return
 	_is_dragging = false
-	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	CursorManager.set_camera_pan(false)
 
 
 ## Fare hareketine göre kamerayı zemin düzleminde birebir sürükler.

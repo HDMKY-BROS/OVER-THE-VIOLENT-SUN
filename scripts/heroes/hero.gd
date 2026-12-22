@@ -81,6 +81,7 @@ func _ready() -> void:
 	# Yetenek hedeflemesi başlarsa ya da kahraman ölürse A emri beklemesi biter.
 	targeting_changed.connect(func(_index: int) -> void: _set_attack_move_armed(false))
 	health.died.connect(_set_attack_move_armed.bind(false))
+	tree_exiting.connect(_set_attack_move_armed.bind(false))
 
 
 ## Statları, görüntüyü ve yetenek listesini HeroData'dan alır.
@@ -141,7 +142,8 @@ func _physics_process(delta: float) -> void:
 
 ## Görüntü: resim gittiği yöne baksın. Resimdeki Veyra sağa bakıyor.
 ## Her bilgisayarda yerelde çalışır.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_enemy_hover(delta)
 	if not _sprite.visible:
 		return
 	var camera: Camera3D = get_viewport().get_camera_3d()
@@ -319,9 +321,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			var enemy := hit["collider"] as Enemy
 			if enemy != null:
+				_click_indicator.show_target(enemy)
 				_request_attack(enemy)
 			else:
-				_show_click_marker(hit["position"])
+				_click_indicator.show_attack_move(hit["position"], hit["normal"])
 				request_attack_move(hit["position"])
 			return
 		if (mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_RIGHT) or event.is_action_pressed(&"ui_cancel"):
@@ -334,10 +337,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	super(event)
 
 
-## Görüntü: A basılıyken fare artı (+) şeklini alır.
+## Görüntü: A basılıyken fare nişangâh olur.
 func _set_attack_move_armed(value: bool) -> void:
+	# Başka oyuncunun kahramanı ölünce de çağrılır: kendi imlecimiz değişmesin.
+	if _attack_move_armed == value:
+		return
 	_attack_move_armed = value
-	Input.set_default_cursor_shape(Input.CURSOR_CROSS if value else Input.CURSOR_ARROW)
+	CursorManager.set_attack_move_mode(value)
 
 
 ## Kahramanı verilen yöne hemen çevirir (yetenek kullanırken).
