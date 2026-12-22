@@ -15,4 +15,4 @@ skill_points_per_level = 4
 class_skills = Array[int]([0, 3, 4, 8])
 main_stat = 4
 ac_armor = 2
-recommended_stats = PackedInt32Array(8, 12, 12, 10, 16, 14)
+recommended_stats = PackedInt32Array(8, 12, 12, 10, 16, 13)
