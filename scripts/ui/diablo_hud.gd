@@ -464,7 +464,7 @@ func _build_quick_hero_bar() -> void:
 	help_btn.add_theme_font_size_override("font_size", 11)
 	help_btn.add_theme_stylebox_override("normal", _make_panel_style(COLOR_BG, COLOR_BORDER, 1, 3, 4.0, 2.0))
 	help_btn.add_theme_color_override("font_color", COLOR_GOLD)
-	help_btn.tooltip_text = "Kontroller:\n• Sol/Sağ Tık: Yürü, Saldır, Etkileş, Varil Kır (Sol Basılı: Akıcı Yürü)\n• Shift: Kaçınma Taklası (i-frame + Varil Kırar!)  |  F: Can İksiri\n• Q / W / E / R: Yetenekler (2x tuş: hızlı kullan)\n• I: Envanter & Yetenek Puanı  |  B: Demirci  |  M: Mini Harita\n• S: Dur  |  A + Sol Tık: Attack-Move  |  1/2/3: Kahraman Değiştir"
+	help_btn.tooltip_text = "Kontroller:\n• Sol/Sağ Tık: Yürü, Saldır, Etkileş, Varil Kır (Sol Basılı: Akıcı Yürü)\n• Shift: Kaçınma Taklası (i-frame + Varil Kırar!)  |  F: Can İksiri\n• Q / W / E / R: Yetenekler (2x tuş: hızlı kullan)\n• I: Envanter & Yetenek Puanı  |  B: Demirci  |  M: Mini Harita\n• S: Dur  |  A + Sol Tık: Attack-Move  |  1-5: Kahraman Değiştir"
 	hbox.add_child(help_btn)
 
 

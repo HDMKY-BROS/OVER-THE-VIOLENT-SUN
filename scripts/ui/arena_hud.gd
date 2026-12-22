@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Dota 2 tarzı Arena Horde arayüzü:
 ## - Başlangıçta 3 kahraman (Barok, Veyra, Solarion) seçim ekranı
 ## - Üstte dalga durumu, kalan düşman, öldürme, altın ve dalga atlama (G) butonu
-## - Sol üstte hızlı test kahraman değiştirme butonları (1 / 2 / 3) ve kontrol özeti
+## - Sol üstte hızlı test kahraman değiştirme butonları (1-5) ve kontrol özeti
 ## - Altta kahraman statları, kaçınma yükü, can/kalkan barı, mana barı ve P / Q / W / E / R yetenek paneli
 ##
 ## Ağ notu: panel yalnızca görüntüdür, hesap yapmaz; sinyallerle güncellenir.
