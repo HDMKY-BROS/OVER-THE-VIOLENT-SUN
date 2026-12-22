@@ -1,0 +1,80 @@
+[gd_resource type="Resource" script_class="SkillTreeBranch" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_node.gd" id="1_7e116"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_upgrade.gd" id="2_869ec"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_modifier.gd" id="3_c673c"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_branch.gd" id="4_736c1"]
+
+[sub_resource type="Resource" id="Resource_53f4d"]
+script = ExtResource("3_c673c")
+effect = 17
+value = 0.03
+
+[sub_resource type="Resource" id="Resource_8f35b"]
+script = ExtResource("1_7e116")
+id = &"agir_yumruk"
+display_name = "Ağır Yumruk"
+description = "Normal saldırı hasarı puan başına +%3."
+modifiers = Array[ExtResource("3_c673c")]([SubResource("Resource_53f4d")])
+
+[sub_resource type="Resource" id="Resource_341e1"]
+script = ExtResource("3_c673c")
+effect = 22
+value = 30.0
+
+[sub_resource type="Resource" id="Resource_36459"]
+script = ExtResource("1_7e116")
+id = &"nasirli_deri"
+display_name = "Nasırlı Deri"
+description = "Can puan başına +30."
+max_rank = 3
+modifiers = Array[ExtResource("3_c673c")]([SubResource("Resource_341e1")])
+
+[sub_resource type="Resource" id="Resource_8eb26"]
+script = ExtResource("3_c673c")
+effect = 24
+value = 1.0
+
+[sub_resource type="Resource" id="Resource_b8ac0"]
+script = ExtResource("1_7e116")
+id = &"dovus_duyusu"
+display_name = "Dövüş Duyusu"
+description = "Saldırı bonusu (isabet) puan başına +1."
+max_rank = 3
+required_level = 6
+modifiers = Array[ExtResource("3_c673c")]([SubResource("Resource_8eb26")])
+
+[sub_resource type="Resource" id="Resource_0d1e6"]
+script = ExtResource("3_c673c")
+effect = 7
+value = 0.05
+
+[sub_resource type="Resource" id="Resource_a44d3"]
+script = ExtResource("1_7e116")
+id = &"sert_vurus"
+display_name = "Sert Vuruş"
+description = "Sersemletme süresi puan başına +%5."
+max_rank = 3
+required_level = 12
+required_stat = 2
+required_stat_value = 14
+modifiers = Array[ExtResource("3_c673c")]([SubResource("Resource_0d1e6")])
+
+[sub_resource type="Resource" id="Resource_cd612"]
+script = ExtResource("3_c673c")
+value = 0.05
+
+[sub_resource type="Resource" id="Resource_6eeb9"]
+script = ExtResource("1_7e116")
+id = &"dovus_ustasi"
+display_name = "Dövüş Ustası"
+description = "Yetenek gücü puan başına +%5."
+max_rank = 3
+required_level = 18
+required_nodes = Array[StringName]([&"sert_vurus"])
+modifiers = Array[ExtResource("3_c673c")]([SubResource("Resource_cd612")])
+
+[resource]
+script = ExtResource("4_736c1")
+display_name = "Fighter kökü"
+nodes = Array[ExtResource("1_7e116")]([SubResource("Resource_8f35b"), SubResource("Resource_36459"), SubResource("Resource_b8ac0"), SubResource("Resource_a44d3"), SubResource("Resource_6eeb9")])
