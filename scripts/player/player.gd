@@ -44,7 +44,6 @@ signal stats_refreshed
 ## Co-op'ta ölen kahraman canlandı (sunucuda ve istemcilerde yayılır).
 signal revived
 
-const RAY_LENGTH: float = 1000.0
 ## Fare altındaki düşmana kaç saniyede bir bakılır (imleç için).
 const ENEMY_HOVER_INTERVAL: float = 0.05
 const CHASE_REPATH_DISTANCE: float = 0.25
@@ -58,13 +57,6 @@ const MASSACRE_WINDOW: float = 5.0
 const MARK_SECONDS: float = 5.0
 const POTION_SHOP_COST: int = 40
 const GAMBLE_SHOP_COST: int = 160
-const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
-## Objenin arkasında kalınca görünen mavi silüet (issue #64).
-const HERO_SILHOUETTE_SHADER: Shader = preload("res://scenes/shaders/hero_silhouette.gdshader")
-## Sağ tık bir engele denk gelirse ışın en fazla kaç engelin içinden geçirilir (issue #64).
-const WALK_THROUGH_MAX_STEPS: int = 4
-## Navmesh yolu tıklanan noktaya bu kadar yaklaşamıyorsa oraya yürünemez (kaya/uçurum tepesi).
-const WALK_THROUGH_REACH: float = 1.0
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _click_indicator: ClickIndicator3D = $ClickIndicator
@@ -177,28 +169,19 @@ var _ranged_cooldown: float = 0.0
 var _hold_move_timer: float = 0.0
 ## Sol tuşa dünyada mı basıldı? Menüde ya da açılır listede başlayan basış yürütmez.
 var _hold_move_armed: bool = false
-var _lantern_light: OmniLight3D
-var _lantern_time: float = 0.0
 
 var _hero_rig: StylizedRig
-## Mavi silüet malzemesi ve şu an açık mı (issue #64, sadece görüntü).
-var _silhouette_mat: ShaderMaterial
-var _silhouette_active: bool = false
-var _silhouette_tween: Tween
-var _shield_dome: MeshInstance3D
-var _aim_range_ring: MeshInstance3D
-var _aim_target_ring: MeshInstance3D
-var _aim_line_mesh: MeshInstance3D
-var _aim_range_mat: ShaderMaterial
-var _aim_target_mat: ShaderMaterial
-var _aim_line_mat: StandardMaterial3D
+## Hedefleme halkaları, fener, silüet ve kalkan kubbesi (sadece görüntü).
+var _visuals := PlayerVisuals.new(self)
+## Ekipman, çanta, demirci ve iksir işlemleri.
+var _inventory := PlayerInventory.new(self)
 
 
 func _ready() -> void:
 	_nav_agent.target_position = global_position
-	_setup_aim_indicators()
+	_visuals.setup_aim_indicators()
 	if not (self is Hero):
-		_setup_diablo_lantern()
+		_visuals.setup_lantern()
 
 	abilities = HeroAbilityController.new()
 	abilities.name = "HeroAbilityController"
@@ -218,7 +201,7 @@ func _ready() -> void:
 	var fader := OcclusionFader.new()
 	fader.name = "OcclusionFader"
 	add_child(fader)
-	_apply_hero_silhouette.call_deferred()
+	_apply_silhouette.call_deferred()
 	if not multiplayer.is_server():
 		# Durum _ready'den önce geldiyse şimdi uygula.
 		_apply_net_hero()
@@ -250,10 +233,10 @@ func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 	_hero_rig = HeroVisualBuilder.apply_hero_visuals(self, _mesh, new_hero)
 	if multiplayer.is_server():
 		_hero_rig.action_triggered.connect(_relay_rig_action)
-	_shield_dome = _hero_rig.shield_dome
+	_visuals.set_shield_dome(_hero_rig.shield_dome)
 	_on_shield_changed(health.current_shield)
 	# Silah modelleri meshlerini _ready'de kurabilir: bir sonraki karede uygula.
-	_apply_hero_silhouette.call_deferred()
+	_apply_silhouette.call_deferred()
 
 	hero_changed.emit(new_hero)
 	progression_changed.emit(level, xp, xp_to_next, gold)
@@ -362,13 +345,11 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var gear_hp: int = armor_upgrade_level * 45 + t_vit * 60
 	var gear_armor: float = float(armor_upgrade_level) * 1.5 + float(t_vit) * 1.5 + (10.0 if protection_timer > 0.0 else 0.0)
 	var gear_speed: float = float(t_agi) * 0.35
-	for slot_key: Variant in equipped_items:
-		var it: LootItem = equipped_items[slot_key] as LootItem
-		if it != null:
-			gear_dmg += it.bonus_damage
-			gear_hp += it.bonus_health
-			gear_armor += it.bonus_armor
-			gear_speed += it.bonus_speed
+	var equipment: Dictionary = _inventory.get_equipment_bonuses()
+	gear_dmg += int(equipment["damage"])
+	gear_hp += int(equipment["health"])
+	gear_armor += float(equipment["armor"])
+	gear_speed += float(equipment["speed"])
 
 	var hp_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.1
 	var dmg_scale: float = 1.0 + float(maxi(level - 1, 0)) * 0.12
@@ -547,173 +528,64 @@ func spend_talent_point(talent_id: String) -> bool:
 ## Sunucuda çalışır: yerden ekipman toplar; mevcut eşyadan güçlüyse otomatik kuşanır,
 ## eski eşyayı çantaya alır.
 func pickup_equipment(item: LootItem) -> bool:
-	if not multiplayer.is_server() or item == null:
-		return false
-	if item.rarity == LootItem.Rarity.LEGENDARY:
-		legendary_picked_up.emit()
-	var current: LootItem = equipped_items.get(item.slot, null) as LootItem
-	if current != null and current.get_power_score() >= item.get_power_score():
-		return false
-	if current != null and backpack.size() < MAX_BACKPACK:
-		backpack.append(current)
-	equipped_items[item.slot] = item
-	_recalculate_stats(false)
-	equipment_changed.emit(equipped_items)
-	backpack_changed.emit(backpack)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return true
+	return _inventory.pickup_equipment(item)
 
 
 ## Eşyayı çantaya ekler (doluysa false döner).
 func add_to_backpack(item: LootItem) -> bool:
-	if not multiplayer.is_server() or item == null or backpack.size() >= MAX_BACKPACK:
-		return false
-	backpack.append(item)
-	backpack_changed.emit(backpack)
-	return true
+	return _inventory.add_to_backpack(item)
 
 
 ## Çantadaki eşyayı kuşanır, varsa mevcut eşyayı çantaya geri koyar.
 func equip_from_backpack(index: int) -> bool:
-	if not multiplayer.is_server() or index < 0 or index >= backpack.size():
-		return false
-	var chosen: LootItem = backpack[index]
-	var prev: LootItem = equipped_items.get(chosen.slot, null) as LootItem
-	equipped_items[chosen.slot] = chosen
-	if prev != null:
-		backpack[index] = prev
-	else:
-		backpack.remove_at(index)
-	AudioManager.play_sfx("ui_click", -5.0)
-	_recalculate_stats(false)
-	equipment_changed.emit(equipped_items)
-	backpack_changed.emit(backpack)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return true
+	return _inventory.equip_from_backpack(index)
 
 
 ## Çantadaki tek bir eşyayı satar ve kazanılan altını döndürür.
 func sell_backpack_item(index: int) -> int:
-	if not multiplayer.is_server() or index < 0 or index >= backpack.size():
-		return 0
-	var it: LootItem = backpack[index]
-	backpack.remove_at(index)
-	var val: int = it.get_sell_value()
-	gold += val
-	AudioManager.play_sfx("ui_click", -6.0)
-	backpack_changed.emit(backpack)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return val
+	return _inventory.sell_backpack_item(index)
 
 
 ## Çantadaki tüm eşyaları satar.
 func sell_all_backpack() -> int:
-	if not multiplayer.is_server() or backpack.is_empty():
-		return 0
-	var total: int = 0
-	for it: LootItem in backpack:
-		total += it.get_sell_value()
-	backpack.clear()
-	gold += total
-	AudioManager.play_sfx("ui_click", -4.0)
-	backpack_changed.emit(backpack)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return total
+	return _inventory.sell_all_backpack()
 
 
 func get_weapon_upgrade_cost() -> int:
-	return 100 + weapon_upgrade_level * 75
+	return _inventory.get_weapon_upgrade_cost()
 
 
 func get_armor_upgrade_cost() -> int:
-	return 100 + armor_upgrade_level * 75
+	return _inventory.get_armor_upgrade_cost()
 
 
 func buy_potion() -> bool:
-	if not multiplayer.is_server() or gold < POTION_SHOP_COST or potions >= MAX_POTIONS:
-		return false
-	gold -= POTION_SHOP_COST
-	potions += 1
-	AudioManager.play_sfx("ui_click", -4.0)
-	potions_changed.emit(potions, MAX_POTIONS)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return true
+	return _inventory.buy_potion()
 
 
 func buy_weapon_upgrade() -> bool:
-	var cost: int = get_weapon_upgrade_cost()
-	if not multiplayer.is_server() or gold < cost:
-		return false
-	gold -= cost
-	weapon_upgrade_level += 1
-	AudioManager.play_sfx("victory_sting", -5.0)
-	_recalculate_stats(false)
-	VfxHelper.spawn_ring(get_parent(), global_position, 2.0, Color(1.0, 0.72, 0.25), 0.45)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, "SİLAH +%d (+6 HASAR)!" % weapon_upgrade_level, Color(1.0, 0.80, 0.28), true)
-	upgrades_changed.emit(weapon_upgrade_level, armor_upgrade_level)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return true
+	return _inventory.buy_weapon_upgrade()
 
 
 func buy_armor_upgrade() -> bool:
-	var cost: int = get_armor_upgrade_cost()
-	if not multiplayer.is_server() or gold < cost:
-		return false
-	gold -= cost
-	armor_upgrade_level += 1
-	AudioManager.play_sfx("victory_sting", -5.0)
-	_recalculate_stats(false)
-	VfxHelper.spawn_ring(get_parent(), global_position, 2.0, Color(0.45, 0.86, 1.0), 0.45)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, "ZIRH +%d (+45 CAN / +1.5 ZIRH)!" % armor_upgrade_level, Color(0.55, 0.88, 1.0), true)
-	upgrades_changed.emit(weapon_upgrade_level, armor_upgrade_level)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return true
+	return _inventory.buy_armor_upgrade()
 
 
 func gamble_mystery_item(tier: int = 3) -> LootItem:
-	if not multiplayer.is_server() or gold < GAMBLE_SHOP_COST:
-		return null
-	gold -= GAMBLE_SHOP_COST
-	var rarity: int = LootItem.Rarity.LEGENDARY if randf() < 0.28 else LootItem.Rarity.RARE
-	var rolled: LootItem = LootItem.roll_item(tier, rarity)
-	AudioManager.play_sfx("victory_sting" if rarity == LootItem.Rarity.LEGENDARY else "ui_click", -4.0)
-	if not pickup_equipment(rolled):
-		if not add_to_backpack(rolled):
-			gold += rolled.get_sell_value()
-	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, rolled.get_rarity_color(), 0.5)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.6, "[%s] %s" % [rolled.get_rarity_label().to_upper(), rolled.item_name], rolled.get_rarity_color(), true)
-	progression_changed.emit(level, xp, xp_to_next, gold)
-	return rolled
+	return _inventory.gamble_mystery_item(tier)
 
 
 ## Sunucuda çalışır: kan iksiri (F tuşu) içer ve %45 can yeniler. Yerdeyken içilemez.
 func use_potion() -> bool:
-	if not multiplayer.is_server() or health.is_dead() or is_lying():
-		return false
-	if potions <= 0 or health.current_health >= health.max_health:
-		return false
-	potions -= 1
-	var heal_amount: int = roundi(float(health.max_health) * 0.45)
-	var gained: int = health.heal(heal_amount)
-	potions_changed.emit(potions, MAX_POTIONS)
-	VfxHelper.spawn_ring(get_parent(), global_position, 1.8, Color(0.95, 0.18, 0.24), 0.4)
-	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, "+%d CAN" % gained, Color(1.0, 0.38, 0.42), true)
-	return true
+	return _inventory.use_potion()
 
 
 func add_potion(count: int = 1) -> bool:
-	if not multiplayer.is_server() or potions >= MAX_POTIONS:
-		return false
-	potions = mini(potions + count, MAX_POTIONS)
-	potions_changed.emit(potions, MAX_POTIONS)
-	return true
+	return _inventory.add_potion(count)
 
 
 func refill_potions() -> void:
-	if not multiplayer.is_server():
-		return
-	potions = MAX_POTIONS
-	potions_changed.emit(potions, MAX_POTIONS)
+	_inventory.refill_potions()
 
 
 ## Sunucuda çalışır: öldürme veya dalga temizleme ödülü ekler ve gerekirse seviye atlatır.
@@ -776,7 +648,7 @@ func trigger_skill_slot(slot_index: int) -> void:
 
 	# Aynı yetenek tuşuna ikinci kez basılırsa imleç konumuna hızlı kullanım (quick-cast)!
 	if _aiming_skill_index == slot_index:
-		var quick_point: Vector3 = _get_mouse_ground_point()
+		var quick_point: Vector3 = PlayerRaycast.get_mouse_ground_point(self)
 		_cancel_all_targeting()
 		_send_cast_skill_order(slot_index, quick_point)
 		return
@@ -840,7 +712,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Kaçınma Taklası (Shift tuşu — i-frame!)
 	if event.is_action_pressed("evade_dash"):
 		get_viewport().set_input_as_handled()
-		var evade_pt: Vector3 = _get_mouse_ground_point()
+		var evade_pt: Vector3 = PlayerRaycast.get_mouse_ground_point(self)
 		_request_evade.rpc_id(1, evade_pt)
 		return
 
@@ -869,7 +741,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _aiming_skill_index != -1:
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
 			var cast_slot: int = _aiming_skill_index
-			var cast_point: Vector3 = _get_mouse_ground_point(mouse_event.position)
+			var cast_point: Vector3 = PlayerRaycast.get_mouse_ground_point(self, mouse_event.position)
 			_cancel_skill_targeting()
 			get_viewport().set_input_as_handled()
 			_send_cast_skill_order(cast_slot, cast_point)
@@ -890,7 +762,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_click_indicator.show_target(clicked_enemy)
 			_send_attack_order(clicked_enemy)
 			return
-		attack_hit = _resolve_walkable_hit(attack_hit, mouse_event.position)
+		attack_hit = PlayerRaycast.resolve_walkable_hit(self, attack_hit, mouse_event.position)
 		_click_indicator.show_attack_move(attack_hit["position"], attack_hit["normal"])
 		_send_attack_move_order(attack_hit["position"])
 		return
@@ -918,7 +790,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_click_indicator.show_target(enemy)
 		_send_attack_order(enemy)
 		return
-	hit = _resolve_walkable_hit(hit, mouse_event.position)
+	hit = PlayerRaycast.resolve_walkable_hit(self, hit, mouse_event.position)
 	_click_indicator.show_move(hit["position"], hit["normal"])
 	_send_move_order(hit["position"])
 
@@ -1103,9 +975,7 @@ func _request_switch_hero(hero_id: String) -> void:
 func _process(delta: float) -> void:
 	if multiplayer.is_server():
 		_update_net_state()
-	_lantern_time += delta
-	if _lantern_light != null:
-		_lantern_light.light_energy = 2.7 + sin(_lantern_time * 8.0) * 0.22 + sin(_lantern_time * 15.0) * 0.1
+	_visuals.update_lantern(delta)
 	if _aiming_skill_index != -1:
 		_update_aim_indicators()
 
@@ -1387,8 +1257,7 @@ func _emit_active_shrine_status() -> void:
 
 
 func _on_shield_changed(current_shield: int) -> void:
-	if _shield_dome != null:
-		_shield_dome.visible = current_shield > 0
+	_visuals.set_shield_visible(current_shield > 0)
 
 
 func _on_damaged(amount: int, _is_critical: bool) -> void:
@@ -1726,12 +1595,7 @@ func _cancel_skill_targeting() -> void:
 	if _aiming_skill_index == -1:
 		return
 	_aiming_skill_index = -1
-	if _aim_range_ring != null:
-		_aim_range_ring.visible = false
-	if _aim_target_ring != null:
-		_aim_target_ring.visible = false
-	if _aim_line_mesh != null:
-		_aim_line_mesh.visible = false
+	_visuals.hide_aim_indicators()
 	CursorManager.set_skill_target_mode(false)
 	targeting_skill_changed.emit(-1)
 
@@ -1741,211 +1605,23 @@ func _cancel_all_targeting() -> void:
 	_cancel_attack_move_targeting()
 
 
-func _setup_aim_indicators() -> void:
-	_aim_range_ring = MeshInstance3D.new()
-	_aim_range_ring.top_level = true
-	_aim_range_ring.visible = false
-	_aim_range_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var range_plane := PlaneMesh.new()
-	range_plane.size = Vector2(2.0, 2.0)
-	_aim_range_mat = ShaderMaterial.new()
-	_aim_range_mat.shader = SPELL_ZONE_SHADER
-	_aim_range_mat.set_shader_parameter("fill_progress", 0.0)
-	_aim_range_mat.set_shader_parameter("opacity", 0.52)
-	_aim_range_mat.set_shader_parameter("spin_speed", 0.7)
-	_aim_range_ring.mesh = range_plane
-	_aim_range_ring.material_override = _aim_range_mat
-	add_child(_aim_range_ring)
-
-	_aim_target_ring = MeshInstance3D.new()
-	_aim_target_ring.top_level = true
-	_aim_target_ring.visible = false
-	_aim_target_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var target_plane := PlaneMesh.new()
-	target_plane.size = Vector2(2.0, 2.0)
-	_aim_target_mat = ShaderMaterial.new()
-	_aim_target_mat.shader = SPELL_ZONE_SHADER
-	_aim_target_mat.set_shader_parameter("fill_progress", 0.85)
-	_aim_target_mat.set_shader_parameter("opacity", 0.88)
-	_aim_target_mat.set_shader_parameter("spin_speed", -1.8)
-	_aim_target_ring.mesh = target_plane
-	_aim_target_ring.material_override = _aim_target_mat
-	add_child(_aim_target_ring)
-
-	_aim_line_mesh = MeshInstance3D.new()
-	_aim_line_mesh.top_level = true
-	_aim_line_mesh.visible = false
-	_aim_line_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var line_box := BoxMesh.new()
-	line_box.size = Vector3(1.0, 0.03, 1.0)
-	_aim_line_mat = StandardMaterial3D.new()
-	_aim_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_aim_line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_aim_line_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_aim_line_mat.albedo_color = Color(0.5, 0.9, 1.0, 0.55)
-	line_box.material = _aim_line_mat
-	_aim_line_mesh.mesh = line_box
-	add_child(_aim_line_mesh)
-
-
 func _update_aim_indicators() -> void:
 	var skill: ArpgSkillData = abilities.get_skill(_aiming_skill_index)
-	if skill == null:
-		return
-	var c: Color = skill.accent_color
-	_aim_range_mat.set_shader_parameter("zone_color", c)
-	_aim_target_mat.set_shader_parameter("zone_color", c)
-	_aim_line_mat.albedo_color = Color(c.r, c.g, c.b, 0.45)
-
-	var r: float = maxf(skill.cast_range, 2.0)
-	_aim_range_ring.global_position = Vector3(global_position.x, 0.06, global_position.z)
-	_aim_range_ring.scale = Vector3(r, 1.0, r)
-	_aim_range_ring.visible = true
-
-	var mouse_world: Vector3 = _get_mouse_ground_point()
-	var offset: Vector3 = mouse_world - global_position
-	offset.y = 0.0
-	var dir: Vector3 = offset.normalized() if offset.length_squared() > 0.001 else -global_transform.basis.z
-	if offset.length() > r:
-		offset = dir * r
-	var clamped_pos := Vector3(global_position.x + offset.x, 0.08, global_position.z + offset.z)
-
-	if skill.target_type == ArpgSkillData.TargetType.DIRECTION or skill.target_type == ArpgSkillData.TargetType.DASH:
-		var line_len: float = r if skill.target_type == ArpgSkillData.TargetType.DIRECTION else maxf(offset.length(), 1.2)
-		var line_width: float = clampf(skill.radius * 0.55, 0.85, 2.6)
-		var mid: Vector3 = global_position + dir * (line_len * 0.5)
-		_aim_line_mesh.global_position = Vector3(mid.x, 0.07, mid.z)
-		_aim_line_mesh.scale = Vector3(line_width, 1.0, line_len)
-		_aim_line_mesh.rotation = Vector3(0.0, atan2(-dir.x, -dir.z), 0.0)
-		_aim_line_mesh.visible = true
-		var end_pos: Vector3 = global_position + dir * line_len
-		_aim_target_ring.global_position = Vector3(end_pos.x, 0.09, end_pos.z)
-		var end_r: float = maxf(skill.radius * 0.5, 1.0)
-		_aim_target_ring.scale = Vector3(end_r, 1.0, end_r)
-		_aim_target_ring.visible = true
-	else:
-		_aim_line_mesh.visible = false
-		var target_r: float = maxf(skill.radius, 1.2)
-		_aim_target_ring.global_position = clamped_pos
-		_aim_target_ring.scale = Vector3(target_r, 1.0, target_r)
-		_aim_target_ring.visible = true
+	if skill != null:
+		_visuals.update_aim_indicators(skill, PlayerRaycast.get_mouse_ground_point(self))
 
 
-func _setup_diablo_lantern() -> void:
-	# Klasik Diablo Light Radius: karanlık zindanda kahramanın etrafını sıcak fener ışığı aydınlatır!
-	_lantern_light = OmniLight3D.new()
-	_lantern_light.name = "DiabloLightRadius"
-	_lantern_light.light_color = Color(1.0, 0.72, 0.42)
-	_lantern_light.light_energy = 2.7
-	_lantern_light.omni_range = 16.5
-	_lantern_light.omni_attenuation = 1.35
-	_lantern_light.position = Vector3(0.0, 2.35, 0.0)
-	add_child(_lantern_light)
+func _apply_silhouette() -> void:
+	_visuals.apply_silhouette(_mesh)
 
 
-## Farenin altındaki ilk nesne. Bulduğunun düşman olup olmadığını imlece de haber verir.
+## Farenin altındaki ilk nesne (PlayerRaycast). Hero da kullanır.
 func _get_click_hit(screen_position: Vector2) -> Dictionary:
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	if camera == null:
-		return {}
-
-	var from: Vector3 = camera.project_ray_origin(screen_position)
-	var to: Vector3 = from + camera.project_ray_normal(screen_position) * RAY_LENGTH
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [get_rid()]
-
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	var enemy := hit.get("collider") as Enemy
-	CursorManager.set_enemy_hovered(enemy != null and not enemy.health.is_dead())
-	return hit
-
-
-## Yerelde çalışır (sadece girdi, sonucu sunucu yine kendisi doğrular). Tıklama bir kaya,
-## ağaç ya da uçurumun yüzüne/tepesine denk geldiyse ışını o engelin içinden devam ettirip
-## arkasındaki yürünebilir zemini bulur (issue #64). Bulamazsa ilk noktayı aynen döndürür.
-func _resolve_walkable_hit(hit: Dictionary, screen_position: Vector2) -> Dictionary:
-	if _is_walkable_hit(hit):
-		return hit
-	var camera: Camera3D = get_viewport().get_camera_3d()
-	if camera == null:
-		return hit
-	var from: Vector3 = camera.project_ray_origin(screen_position)
-	var to: Vector3 = from + camera.project_ray_normal(screen_position) * RAY_LENGTH
-	var exclude: Array[RID] = [get_rid(), hit["rid"]]
-	for i: int in WALK_THROUGH_MAX_STEPS:
-		var query := PhysicsRayQueryParameters3D.create(from, to)
-		query.exclude = exclude
-		var next: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-		if next.is_empty():
-			break
-		if _is_walkable_hit(next):
-			return next
-		exclude.append(next["rid"])
-	return hit
-
-
-## Zemine benzer mi: yukarı bakan, bir ScatterLayer (ağaç/kaya) çarpışması olmayan ve
-## kahramanın navmesh üzerinden yürüyerek varabildiği yüzey.
-func _is_walkable_hit(hit: Dictionary) -> bool:
-	var body := hit["collider"] as Node
-	if body is CharacterBody3D or (body != null and body.get_parent() is ScatterLayer):
-		return false
-	if (hit["normal"] as Vector3).y < 0.7:
-		return false
-	var pos: Vector3 = hit["position"]
-	var w3d: World3D = get_world_3d()
-	if w3d == null or not w3d.navigation_map.is_valid() or NavigationServer3D.map_get_iteration_id(w3d.navigation_map) == 0:
-		return true
-	var path: PackedVector3Array = NavigationServer3D.map_get_path(w3d.navigation_map, global_position, pos, true)
-	if path.is_empty():
-		return true
-	return path[path.size() - 1].distance_to(pos) <= WALK_THROUGH_REACH
-
-
-## Kahramanın modeline (ve silahına) mavi silüet katmanı verir. Sadece görüntü.
-## Zemin halkası, hale ve kalkan küresi hariç: ModelHolder (HeroVisualBuilder) ve
-## HeroModel (Hero sahneleri, ör. veyra.tscn) altındaki meshler ile yedek kapsül.
-func _apply_hero_silhouette() -> void:
-	if not is_inside_tree():
-		return
-	var mat := ShaderMaterial.new()
-	mat.shader = HERO_SILHOUETTE_SHADER
-	mat.set_shader_parameter(&"strength", 1.0 if _silhouette_active else 0.0)
-	_silhouette_mat = mat
-	var holders: Array[Node] = find_children("ModelHolder", "", true, false)
-	holders.append_array(find_children("HeroModel", "", false, false))
-	for holder: Node in holders:
-		for n: Node in holder.find_children("*", "MeshInstance3D", true, false):
-			(n as MeshInstance3D).material_overlay = mat
-	if _mesh != null:
-		_mesh.material_overlay = mat
+	return PlayerRaycast.get_click_hit(self, screen_position)
 
 
 ## OcclusionFader çağırır (her bilgisayarda yerelde): kahraman bir objenin arkasındaysa
 ## silüeti yumuşakça açar, çıkınca kapatır. Açık alanda kapalı kalır; yoksa kahramanın
 ## başı kendi gövdesini örttüğü yerler de mavi görünürdü. Sadece görüntü.
 func set_silhouette_active(active: bool) -> void:
-	if _silhouette_mat == null or _silhouette_active == active:
-		return
-	_silhouette_active = active
-	if _silhouette_tween != null and _silhouette_tween.is_valid():
-		_silhouette_tween.kill()
-	_silhouette_tween = create_tween()
-	_silhouette_tween.tween_property(_silhouette_mat, "shader_parameter/strength", 1.0 if active else 0.0, 0.2)
-
-
-func _get_mouse_ground_point(screen_pos: Vector2 = Vector2(-1.0, -1.0)) -> Vector3:
-	var viewport: Viewport = get_viewport()
-	if viewport == null:
-		return global_position + Vector3.FORWARD * 4.0
-	var camera: Camera3D = viewport.get_camera_3d()
-	if camera == null:
-		return global_position + Vector3.FORWARD * 4.0
-	var pos: Vector2 = viewport.get_mouse_position() if screen_pos.x < 0.0 else screen_pos
-	var from: Vector3 = camera.project_ray_origin(pos)
-	var dir: Vector3 = camera.project_ray_normal(pos)
-	var plane := Plane(Vector3.UP, global_position.y)
-	var hit: Variant = plane.intersects_ray(from, dir)
-	if hit != null:
-		return hit as Vector3
-	return global_position + Vector3.FORWARD * 4.0
+	_visuals.set_silhouette_active(active)
