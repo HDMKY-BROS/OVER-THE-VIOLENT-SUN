@@ -329,9 +329,8 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 focus_mode = 0
-tooltip_text = "Ayarlar (yakında)"
+tooltip_text = "Ayarlar"
 theme_type_variation = &"UtilityButton"
-disabled = true
 icon = ExtResource("7_gear")
 icon_alignment = 1
 

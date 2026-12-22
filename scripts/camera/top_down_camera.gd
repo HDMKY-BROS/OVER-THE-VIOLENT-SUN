@@ -1,11 +1,14 @@
 class_name TopDownCamera
 extends Node3D
-## Yukarıdan eğik bakan Dota 2 tarzı serbest MOBA kamera.
+## Yukarıdan eğik bakan Dota 2 tarzı serbest MOBA kamera. Karakterin çocuğu değildir:
+## haritada bağımsız durur, takip edeceği kahramanı target ile bilir.
 ##
+## - Serbest başlar. Y (toggle_camera_lock) ya da köşedeki düğme (CameraHud) kahramana kilitler.
+##   Son seçim, tuşlar ve kaydırma hızı SettingsManager'dadır (Ayarlar menüsü).
 ## - Kenar kaydırma: fare ekran kenarına (scroll_edge_margin px) gelince kamera o yöne akar.
 ## - Orta tuşla sürükleme: orta tuş basılıyken harita fareyle 1:1 sürüklenir.
-## - Kahramana odaklanma: Space veya F1 ile kamera yumuşakça hedefe döner;
-##   tuş basılı tutulduğu sürece hedefi takip eder.
+## - Kahramana odaklanma: Space veya F1 (center_on_hero) basılı tutulduğu sürece kamera
+##   yumuşakça hedefi takip eder, bırakılınca olduğu yerde serbest kalır.
 ## - Zoom ve sınırlar: fare tekerleğiyle sınırlı zoom yapılır, kamera harita
 ##   sınırlarının dışına çıkmaz ve menü açıkken kaymaz.
 ##
@@ -13,8 +16,21 @@ extends Node3D
 ## Her bilgisayar (host, istemci veya tek oyunculu) kendi kamerasını
 ## yerelde çalıştırır. Bu yüzden multiplayer.is_server() kontrolü yoktur.
 
+## Kilit durumu değişti (CameraHud dinler).
+signal lock_changed
+
+## Bu gruptaki bir panel açıkken kenar kaydırma durur, kamera takibe devam eder.
+const EDGE_PAN_BLOCKERS: StringName = &"edge_pan_blockers"
+
 ## Odaklanılacak / takip edilecek düğüm (ör. oyuncu kahramanı). Boşsa sadece serbest gezinir.
-@export var target: Node3D
+## Oyun sırasında değişirse (co-op'ta kendi kahramanı doğdu) kamera serbestken de bir kez ona gider.
+@export var target: Node3D:
+	set(value):
+		if value == target:
+			return
+		target = value
+		if is_node_ready() and target != null:
+			focus_hero()
 
 ## Kameranın yere bakış açısı. 90 tam tepeden bakar.
 @export_range(10.0, 89.0, 1.0, "suffix:°") var pitch_degrees: float = 60.0
@@ -37,20 +53,9 @@ extends Node3D
 ## Yakınlaştırma hızı. Büyüdükçe mesafe değişimi daha çabuk biter.
 @export_range(0.1, 30.0, 0.1) var zoom_speed: float = 8.0
 
-## Kamera kahramana kilitli başlasın mı. Kilitliyken kahramanı takip eder,
-## kenar kaydırma ve orta tuşla sürükleme kapalıdır. Y tuşu (camera_toggle_lock)
-## kilitli ve serbest mod arasında geçiş yapar.
-@export var start_locked: bool = true
-
 @export_group("Kenar Kaydırma")
-## Fare ekran kenarına yaklaşınca kameranın kayması açık mı.
-@export var edge_scroll_enabled: bool = true
-
 ## Kenar kaydırmanın devreye gireceği ekran kenarı kalınlığı.
 @export_range(1.0, 100.0, 1.0, "suffix:px") var scroll_edge_margin: float = 20.0
-
-## Kenar kaydırma hızı.
-@export_range(1.0, 60.0, 0.5, "suffix:m/s") var edge_scroll_speed: float = 18.0
 
 @export_group("Sürükleme")
 ## Orta tuşla sürükleme hassasiyeti. 1.0 = zemin imlecin altında birebir kayar.
@@ -66,10 +71,8 @@ extends Node3D
 ## Haritanın sağ-alt (maksimum X, Z) sınırı.
 @export var map_bounds_max: Vector2 = Vector2(20.0, 20.0)
 
-## Tek tık odaklanma bu mesafeye inince tamamlanır ve kamera yeniden serbest kalır.
+## focus_hero ile odaklanma bu mesafeye inince tamamlanır ve kamera yeniden serbest kalır.
 const FOCUS_ARRIVE_EPSILON: float = 0.05
-## Basılı tutarak takip ederken tuş bırakıldığında hedefe bu kadar yakınsa takip hemen durur.
-const FOCUS_RELEASE_STOP_DISTANCE: float = 0.5
 
 @onready var _camera: Camera3D = $Camera3D
 
@@ -81,10 +84,11 @@ var _is_dragging: bool = false
 var _drag_last_mouse_pos: Vector2 = Vector2.ZERO
 var _returning_to_target: bool = false
 var _window_focused: bool = true
-var _mouse_inside_window: bool = true
+## Fare görülene kadar false: imleç pencere dışındayken konumu (0, 0) görünür, kamera köşeye kaymasın.
+var _mouse_inside_window: bool = false
 var diablo_follow_mode: bool = false
 ## true: kamera kahramana kilitli ve onu takip eder. false: serbest (MOBA) kamera.
-var camera_locked: bool = true
+var is_camera_locked: bool = false
 var _shake_trauma: float = 0.0
 var _shake_time: float = 0.0
 
@@ -98,11 +102,9 @@ func add_trauma(amount: float) -> void:
 	_shake_trauma = clampf(_shake_trauma + amount, 0.0, 1.0)
 
 
-## Diablo tarzı kahramanı yumuşakça takip eden yakın izometrik kamera modunu açar.
+## Sefer haritalarının yakın izometrik görünümü. Kilit yine oyuncunun seçimine uyar.
 func enable_diablo_follow_mode(bounds_min: Vector2, bounds_max: Vector2) -> void:
 	diablo_follow_mode = true
-	# Kilitli başlar (takip). Y ile serbest moda geçilince kenar kaydırma çalışır.
-	camera_locked = true
 	pitch_degrees = 53.0
 	distance = 17.5
 	min_distance = 11.5
@@ -118,7 +120,11 @@ func enable_diablo_follow_mode(bounds_min: Vector2, bounds_max: Vector2) -> void
 
 func _ready() -> void:
 	active_camera = self
-	camera_locked = start_locked
+	is_camera_locked = SettingsManager.camera_locked
+	var hud := CameraHud.new()
+	hud.name = "CameraHud"
+	hud.setup(self)
+	add_child(hud)
 	_target_distance = _clamp_distance(distance)
 	_current_distance = _target_distance
 	if DisplayServer.get_name() != "headless":
@@ -150,24 +156,22 @@ func _notification(what: int) -> void:
 			_mouse_inside_window = false
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_mouse_inside_window = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_menu_open():
 		return
 
-	if event.is_action_pressed("camera_toggle_lock"):
+	if event.is_action_pressed(&"toggle_camera_lock"):
 		toggle_camera_lock()
 		get_viewport().set_input_as_handled()
 		return
 
-	if event.is_action_pressed("camera_focus_hero"):
-		_end_drag()
-		_returning_to_target = true
-		get_viewport().set_input_as_handled()
-		return
-
-	if event.is_action_released("camera_focus_hero"):
-		if _distance_to_clamped_target() <= FOCUS_RELEASE_STOP_DISTANCE:
-			_returning_to_target = false
+	# Takibi _process yapar (tuş basılı mı diye bakar).
+	if event.is_action(&"center_on_hero"):
 		get_viewport().set_input_as_handled()
 		return
 
@@ -182,7 +186,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if mouse_event.button_index == MOUSE_BUTTON_MIDDLE:
-		if mouse_event.pressed and not camera_locked:
+		if mouse_event.pressed and not is_camera_locked:
 			_begin_drag(mouse_event.position)
 		else:
 			_end_drag()
@@ -212,11 +216,11 @@ func _process(delta: float) -> void:
 		_end_drag()
 
 	# Kilitli modda kamera, Space basılı tutulmuş gibi kahramanı sürekli takip eder.
-	# Diablo modu da artık bu kilide uyar, Y ile serbest moda geçilebilir.
-	var holding_focus: bool = Input.is_action_pressed("camera_focus_hero") or camera_locked
+	var holding_focus: bool = Input.is_action_pressed(&"center_on_hero") or is_camera_locked
 	if holding_focus:
 		_end_drag()
-		_returning_to_target = true
+		# Tuş bırakılınca kamera olduğu yerde serbest kalsın.
+		_returning_to_target = false
 
 	var edge_direction: Vector3 = Vector3.ZERO
 	if not holding_focus and not _is_dragging:
@@ -232,7 +236,7 @@ func _process(delta: float) -> void:
 			global_position = goal
 			_returning_to_target = false
 	elif edge_direction != Vector3.ZERO:
-		global_position += edge_direction * edge_scroll_speed * delta
+		global_position += edge_direction * SettingsManager.edge_pan_speed * delta
 	else:
 		_returning_to_target = false
 
@@ -248,14 +252,20 @@ func _process(delta: float) -> void:
 	_update_camera_offset()
 
 
-## Kilitli ve serbest kamera modu arasında geçiş yapar (Y tuşu).
+## Kilitli ve serbest kamera modu arasında geçiş yapar (Y tuşu ve köşedeki düğme).
 func toggle_camera_lock() -> void:
-	camera_locked = not camera_locked
-	if camera_locked:
-		_end_drag()
-	else:
-		# Serbest moda geçince kamera olduğu yerde kalsın, kahramana kaymaya devam etmesin.
-		_returning_to_target = false
+	is_camera_locked = not is_camera_locked
+	_end_drag()
+	# Serbest moda geçince kamera olduğu yerde kalsın, kahramana kaymaya devam etmesin.
+	_returning_to_target = false
+	SettingsManager.camera_locked = is_camera_locked
+	lock_changed.emit()
+
+
+## Kamerayı bir kez, yumuşakça kahramana götürür (ışınlanma, kahraman değişmesi).
+func focus_hero() -> void:
+	_end_drag()
+	_returning_to_target = true
 
 
 ## Orta tuş basılınca zemin sürükleme modunu başlatır.
@@ -289,7 +299,7 @@ func _handle_drag_motion(mouse_position: Vector2) -> void:
 
 ## Fare ekran kenarlarındaysa kameranın kayacağı yatay birim yönü döndürür.
 func _get_edge_scroll_direction() -> Vector3:
-	if not edge_scroll_enabled or not _window_focused or not _mouse_inside_window:
+	if not SettingsManager.edge_pan_enabled or not _window_focused or not _mouse_inside_window or _is_panel_open():
 		return Vector3.ZERO
 
 	var viewport: Viewport = get_viewport()
@@ -326,6 +336,14 @@ func _screen_to_ground(screen_position: Vector2) -> Variant:
 	var ray_dir: Vector3 = _camera.project_ray_normal(screen_position)
 	var ground_plane := Plane(Vector3.UP, global_position.y)
 	return ground_plane.intersects_ray(ray_origin, ray_dir)
+
+
+## Karakter ekranı, envanter gibi oyunu örtmeyen bir panel açık mı?
+func _is_panel_open() -> bool:
+	for node: Node in get_tree().get_nodes_in_group(EDGE_PAN_BLOCKERS):
+		if (node as Control).is_visible_in_tree():
+			return true
+	return false
 
 
 ## Ana menü, duraklatma ya da ölüm ekranı açıkken kameranın kaymasını engeller.
@@ -382,12 +400,6 @@ func _clamp_world_to_bounds(world_position: Vector3) -> Vector3:
 		world_position.y,
 		clampf(world_position.z, min_z, max_z)
 	)
-
-
-func _distance_to_clamped_target() -> float:
-	if not is_instance_valid(target):
-		return INF
-	return _horizontal_distance(global_position, _clamp_world_to_bounds(target.global_position))
 
 
 func _horizontal_distance(a: Vector3, b: Vector3) -> float:

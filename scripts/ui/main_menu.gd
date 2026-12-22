@@ -549,8 +549,7 @@ func _show_notice(text: String) -> void:
 func _setup_utility_buttons() -> void:
 	_sound_button.pressed.connect(_on_sound_pressed)
 	_update_sound_button()
-	if _settings_button.disabled:
-		_settings_button.modulate.a = DISABLED_ALPHA
+	_settings_button.pressed.connect(func() -> void: SettingsMenu.open(get_tree()))
 
 
 ## Görseller boşsa yedek görünüm: amblem kodla çizilir, başlık yazıyla gösterilir.
