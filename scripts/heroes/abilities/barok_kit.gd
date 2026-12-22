@@ -93,6 +93,7 @@ func _cast_w(mult: float) -> void:
 	var radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	ctrl.player.health.apply_shield(shield_amount, n["shield_seconds"] * ctrl.tree_mult(Effect.DURATION))
 	VfxHelper.spawn_ring(ctrl.world_parent(), ctrl.player.global_position, radius, Color(0.45, 0.88, 1.0), 0.45)
+	VfxHelper.spawn_ring(ctrl.world_parent(), ctrl.player.global_position, radius * 0.55, Color(1.0, 0.8, 0.3), 0.32)
 	VfxHelper.spawn_floating_text(ctrl.world_parent(), ctrl.player.global_position + Vector3.UP * 0.4, "KALKAN +%d" % shield_amount, Color(0.45, 0.9, 1.0), true)
 	# Demir Kalkan aynı zamanda Meydan okumadır (issue #87).
 	var threat: Threat = Threat.find(ctrl.player)
@@ -126,9 +127,16 @@ func _cast_e(target_point: Vector3, mult: float) -> void:
 			if enemy.status != null:
 				enemy.status.apply_slow(n["slow"], n["slow_seconds"])
 
-	ctrl.teleport_player(dest)
+	ctrl.start_dash(dest, _land_e.bind(mult, hit_set))
+
+
+## Hücum Kırıcı'nın yere iniş darbesi. hit_set: yolda vurulanlar, ikinci kez hasar almaz.
+func _land_e(mult: float, hit_set: Dictionary) -> void:
+	var n: Dictionary = NUMBERS["barok_e"]
+	var dest: Vector3 = ctrl.player.global_position
 	var blast_radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_ring(ctrl.world_parent(), dest, blast_radius, Color(1.0, 0.65, 0.2), 0.4)
+	VfxHelper.spawn_sparks(ctrl.world_parent(), dest, Color(1.0, 0.7, 0.3), 9, 2.4)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(dest, blast_radius):
 		ctrl.heavy_blow(enemy)
 		if not hit_set.has(enemy.get_instance_id()):

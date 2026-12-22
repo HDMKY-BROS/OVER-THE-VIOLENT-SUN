@@ -81,12 +81,6 @@ func _pull_enemy_to(enemy: Enemy, point: Vector3, part: float) -> void:
 	enemy.status.apply_knockback(way, way.length() * KNOCKBACK_DECAY * minf(part * ctrl.tree_mult(Effect.PULL), 1.0))
 
 
-## Ağır vuruşta kısa kamera sarsıntısı: sadece bu bilgisayardaki oyuncunun ekranı (botlar hariç).
-func _shake_camera(amount: float) -> void:
-	if ctrl.player.is_locally_controlled():
-		TopDownCamera.shake_active(amount)
-
-
 func _cast_q(target_point: Vector3, mult: float) -> void:
 	var n: Dictionary = NUMBERS["korgath_q"]
 	var dir: Vector3 = ctrl.flat_direction_to(target_point)
@@ -96,7 +90,7 @@ func _cast_q(target_point: Vector3, mult: float) -> void:
 	var front: Vector3 = origin + dir * 1.6
 	VfxHelper.spawn_beam(ctrl.world_parent(), origin + dir * reach, front, 1.8, COLOR, 0.3)
 	VfxHelper.spawn_burst(ctrl.world_parent(), front, 2.0, COLOR, 0.35)
-	_shake_camera(0.14)
+	VfxHelper.spawn_slash_arc(ctrl.world_parent(), origin, dir, 2, COLOR, 2.4)
 
 	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(origin, reach):
@@ -129,13 +123,17 @@ func _cast_e(target_point: Vector3, mult: float) -> void:
 	var start: Vector3 = ctrl.player.global_position
 	var dest: Vector3 = ctrl.resolve_dash_destination(target_point, n["range"] * ctrl.tree_mult(Effect.RANGE))
 	ctrl.face_player(ctrl.flat_direction_to(dest))
-	VfxHelper.spawn_beam(ctrl.world_parent(), start, dest, 1.0, COLOR, 0.3)
-	ctrl.teleport_player(dest)
+	VfxHelper.spawn_ring(ctrl.world_parent(), start, 1.6, COLOR, 0.3)
+	ctrl.start_dash(dest, _land_e.bind(mult))
 
+
+## Güreşçi Atlayışı'nın çakılışı: çekme, hasar ve sersemletme tam yere inince.
+func _land_e(mult: float) -> void:
+	var n: Dictionary = NUMBERS["korgath_e"]
+	var dest: Vector3 = ctrl.player.global_position
 	var radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_burst(ctrl.world_parent(), dest, radius, COLOR, 0.4)
 	VfxHelper.spawn_ring(ctrl.world_parent(), dest, radius, COLOR, 0.45)
-	_shake_camera(0.22)
 	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(dest, radius):
 		_pull_enemy_to(enemy, dest, n["pull"])
@@ -152,7 +150,6 @@ func _cast_r(target_point: Vector3, mult: float) -> void:
 	var radius: float = n["radius"] * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_pillar(ctrl.world_parent(), center, radius, COLOR, 0.6)
 	VfxHelper.spawn_ring(ctrl.world_parent(), center, radius, COLOR, 0.6)
-	_shake_camera(0.34)
 	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, radius):
 		ctrl.heavy_blow(enemy)
