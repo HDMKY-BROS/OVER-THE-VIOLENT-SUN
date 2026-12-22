@@ -81,6 +81,10 @@ var _skill_cd_overlays: Array[ColorRect] = []
 var _skill_cd_labels: Array[Label] = []
 var _skill_mana_labels: Array[Label] = []
 var _skill_name_labels: Array[Label] = []
+## P yuvasındaki pasif yükü, ör. "3/5". Yükü olmayan kahramanda boş.
+var _passive_label: Label
+## Pasif tam dolu: P yuvası parlar.
+var _passive_ready: bool = false
 var _quick_hero_buttons: Dictionary = {}
 
 # Kompakt Görev Takipçisi, Boss Barı, Diyalog ve Banner
@@ -193,6 +197,8 @@ func bind(player: Player, quest_manager: QuestManager) -> void:
 		if _player.abilities != null:
 			_player.abilities.mana_changed.connect(_on_mana_changed)
 			_player.abilities.cooldowns_changed.connect(_on_cooldowns_changed)
+			_player.abilities.passive_stacks_changed.connect(_on_passive_stacks_changed)
+			_player.abilities.emit_passive_stacks()
 
 		if _player.arpg_hero_data != null:
 			_on_hero_changed(_player.arpg_hero_data)
@@ -806,6 +812,14 @@ func _build_diablo_bottom_bar() -> void:
 		cd_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(cd_lbl)
 		_skill_cd_labels.append(cd_lbl)
+
+	_passive_label = _make_label("", 10, COLOR_MUTED)
+	_passive_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_passive_label.offset_top = 3.0
+	_passive_label.offset_right = -4.0
+	_passive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_passive_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_buttons[0].add_child(_passive_label)
 
 	# İnce altın XP çubuğu (4px)
 	_xp_bar = _make_bar(COLOR_GOLD, Color(0.10, 0.09, 0.12), 4.0)
@@ -1572,8 +1586,29 @@ func _on_hero_changed(hero: ArpgHeroData) -> void:
 		btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.22, 0.13, 0.08, 0.96) if sel else COLOR_BG, hero.accent_color if sel else COLOR_BORDER, 1, 3, 5.0, 2.0))
 
 
+## P yuvasındaki sayaç: 0 soluk, arada altın, tam dolu kahramanın vurgu rengi. Yükü olmayan kahramanda boş.
+func _on_passive_stacks_changed(stacks: int, max_stacks: int) -> void:
+	_passive_ready = max_stacks > 0 and stacks >= max_stacks
+	_passive_label.text = "%d/%d" % [stacks, max_stacks] if max_stacks > 0 else ""
+	var color: Color = COLOR_MUTED if stacks == 0 else COLOR_GOLD
+	if _passive_ready:
+		color = _player.arpg_hero_data.accent_color
+	_passive_label.add_theme_color_override("font_color", color)
+	_refresh_passive_slot_style()
+
+
+## Pasif tam doluyken P yuvasını parlatır.
+func _refresh_passive_slot_style() -> void:
+	var style: StyleBoxFlat = _make_panel_style(COLOR_CARD, COLOR_BORDER, 1, 4, 2.0, 2.0)
+	if _passive_ready:
+		style = _make_panel_style(Color(0.28, 0.16, 0.08, 0.98), _player.arpg_hero_data.accent_color, 2, 4, 2.0, 2.0)
+	_skill_buttons[0].add_theme_stylebox_override("normal", style)
+
+
 func _on_targeting_changed(slot_index: int) -> void:
-	for i: int in _skill_buttons.size():
+	_refresh_passive_slot_style()
+	# P yuvası (0) hedeflenmez, kendi vurgusunu korur.
+	for i: int in range(1, _skill_buttons.size()):
 		var aim: bool = (i == slot_index)
 		_skill_buttons[i].add_theme_stylebox_override("normal", _make_panel_style(Color(0.28, 0.16, 0.08, 0.98) if aim else COLOR_CARD, COLOR_GOLD if aim else COLOR_BORDER, 2 if aim else 1, 4, 2.0, 2.0))
 

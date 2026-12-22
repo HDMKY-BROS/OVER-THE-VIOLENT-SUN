@@ -57,6 +57,8 @@ var _skill_mana_labels: Array[Label] = []
 var _skill_name_labels: Array[Label] = []
 ## P yuvasındaki pasif yükü, ör. "3/4". Yükü olmayan kahramanda boş.
 var _passive_label: Label
+## Pasif tam dolu: P yuvası parlar.
+var _passive_ready: bool = false
 var _active_aim_slot: int = -1
 
 
@@ -573,7 +575,9 @@ func _refresh_skill_slots() -> void:
 
 func _on_targeting_changed(slot_index: int) -> void:
 	_active_aim_slot = slot_index
-	for i: int in _skill_buttons.size():
+	_refresh_passive_slot_style()
+	# P yuvası (0) hedeflenmez, kendi vurgusunu korur.
+	for i: int in range(1, _skill_buttons.size()):
 		var is_aim: bool = (i == _active_aim_slot)
 		var border_col: Color = COLOR_ACCENT if is_aim else COLOR_BORDER
 		var bg_col: Color = Color(0.26, 0.16, 0.08, 0.98) if is_aim else COLOR_CARD_BG
@@ -616,8 +620,23 @@ func _on_cooldowns_changed(cooldowns: Array[float], _max_cooldowns: Array[float]
 			_skill_cd_labels[i].text = "%.1f" % cd if cd < 10.0 else "%d" % ceili(cd)
 
 
+## P yuvasındaki sayaç: 0 soluk, arada altın, tam dolu kahramanın vurgu rengi. Yükü olmayan kahramanda boş.
 func _on_passive_stacks_changed(stacks: int, max_stacks: int) -> void:
+	_passive_ready = max_stacks > 0 and stacks >= max_stacks
 	_passive_label.text = "%d/%d" % [stacks, max_stacks] if max_stacks > 0 else ""
+	var color: Color = COLOR_MUTED if stacks == 0 else COLOR_XP
+	if _passive_ready:
+		color = _player.arpg_hero_data.accent_color
+	_passive_label.add_theme_color_override("font_color", color)
+	_refresh_passive_slot_style()
+
+
+## Pasif tam doluyken P yuvasını parlatır.
+func _refresh_passive_slot_style() -> void:
+	var style: StyleBoxFlat = _make_panel_style(COLOR_CARD_BG, COLOR_BORDER, 1, 6)
+	if _passive_ready:
+		style = _make_panel_style(Color(0.26, 0.16, 0.08, 0.98), _player.arpg_hero_data.accent_color, 2, 6)
+	_skill_buttons[0].add_theme_stylebox_override("normal", style)
 
 
 func _on_evade_changed(charges: int, max_charges: int, _recharge_ratio: float) -> void:
