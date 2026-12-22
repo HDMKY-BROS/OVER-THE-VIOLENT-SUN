@@ -28,6 +28,7 @@ const SECTIONS: Array = [
 			["Veyra 3D model: Meshy (meshy.ai), CC BY 4.0", "Ekibin hazırladığı görselden üretildi. Adobe Mixamo ile iskelet ve animasyon eklendi."],
 			["Barok 3D model: Meshy (meshy.ai), CC BY 4.0", "Ekibin hazırladığı görselden üretildi. Adobe Mixamo ile iskelet ve animasyon eklendi."],
 			["Solarion 3D model: Meshy (meshy.ai), CC BY 4.0", "Ekibin hazırladığı görselden üretildi. Adobe Mixamo ile iskelet ve animasyon eklendi."],
+			["Aelira 3D model: Meshy (meshy.ai), CC BY 4.0", "Ekibin hazırladığı görselden üretildi. Adobe Mixamo ile iskelet ve animasyon eklendi."],
 			["Lisans metni: creativecommons.org/licenses/by/4.0", ""],
 		],
 	},
