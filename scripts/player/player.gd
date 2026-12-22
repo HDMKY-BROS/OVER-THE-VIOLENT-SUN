@@ -8,7 +8,7 @@ extends CharacterBody3D
 ## - A + sol tık (attack-move): hedefe yürürken menzile giren en yakın düşmana saldırır.
 ## - Q / W / E / R: kahramanın yeteneklerini hedefleyip (veya anında) kullanır;
 ##   sağ tık / Esc hedeflemeyi iptal eder.
-## - 1 / 2 / 3: test için kahramanlar arasında (Barok, Veyra, Solarion) anında geçiş.
+## - 1 / 2 / 3 / 4 / 5: test için kahramanlar arasında (Barok, Veyra, Solarion, Korgath, Aelira) anında geçiş.
 ##
 ## Ağ notu: istemci sadece emri (tıklanan nokta / hedef / dur / yetenek) sunucuya RPC
 ## ile gönderir; hareket, hedef seçimi, hasar ve yetenekler yalnızca sunucuda hesaplanır.
@@ -93,7 +93,7 @@ var _stats_enabled: bool = false
 var _feat_effects: FeatEffects
 ## Yere düşme durumu (issue #85). Stat sistemi kapalıysa null: can 0 olunca eskisi gibi ölür.
 var downed: DownedState
-## Hardcore'da ölen kahramanlar (sunucuda): 1/2/3 ile bunlara dönülemez.
+## Hardcore'da ölen kahramanlar (sunucuda): 1-5 ile bunlara dönülemez.
 var lost_hero_ids: Array[String] = []
 ## Test botunun numarası (issue #87, AllyBot): eksi sayı. 0: gerçek oyuncu. Gerçek peer id'leri hep artı
 ## olduğu için çakışmaz. rpc_id'de asla kullanma: botun yetkisi sunucudadır (1).
@@ -683,7 +683,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if controls_locked or not is_locally_controlled():
 		return
 
-	# Test için 1 / 2 / 3 ile kahraman geçişi
+	# Test için 1-5 ile kahraman geçişi
 	if event.is_action_pressed("hero_slot_1"):
 		get_viewport().set_input_as_handled()
 		_send_switch_hero_order("barok")
@@ -695,6 +695,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("hero_slot_3"):
 		get_viewport().set_input_as_handled()
 		_send_switch_hero_order("solarion")
+		return
+	if event.is_action_pressed("hero_slot_4"):
+		get_viewport().set_input_as_handled()
+		_send_switch_hero_order("korgath")
+		return
+	if event.is_action_pressed("hero_slot_5"):
+		get_viewport().set_input_as_handled()
+		_send_switch_hero_order("aelira")
 		return
 
 	# Yetenek kısayolları Q / W / E / R
