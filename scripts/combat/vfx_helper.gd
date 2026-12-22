@@ -8,6 +8,8 @@ extends RefCounted
 ## haritayı yüklemiş istemcilere de gönderilir. Tek oyunculuda ve istemcide bir şey gönderilmez.
 
 const RELAY_GROUP: StringName = &"coop_vfx_relay"
+## Ping kaç saniye görünür (yerde ve mini haritada).
+const PING_DURATION: float = 2.5
 
 
 ## Sunucuda: bu ağa bağlı ArenaMap (iletici). Tek oyunculuda, istemcide veya yoksa null.
@@ -212,6 +214,62 @@ static func spawn_floating_text(parent: Node, pos: Vector3, text: String, color:
 	tween.tween_property(label, "global_position:y", label.global_position.y + (1.35 if big else 0.95), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, duration * 0.55).set_delay(duration * 0.45)
 	tween.chain().tween_callback(label.queue_free)
+
+
+## Ping (Alt + sol tık): yerde genişleyen iki halka, dikey ışık ve atanın adı.
+## Ağ notu: _relay ile gönderilmez, Player._show_ping zaten her bilgisayarda çalışır.
+static func spawn_ping(parent: Node, pos: Vector3, color: Color, hero_name: String) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = pos + Vector3.UP * 0.12
+	var tween: Tween = root.create_tween().set_parallel(true)
+
+	var ring_time: float = PING_DURATION * 0.65
+	for i: int in 2:
+		var torus := TorusMesh.new()
+		torus.inner_radius = 1.5
+		torus.outer_radius = 1.75
+		var delay: float = float(i) * (PING_DURATION - ring_time)
+		var ring: MeshInstance3D = _add_ping_mesh(root, torus, color)
+		ring.scale = Vector3.ONE * 0.01
+		tween.tween_property(ring, "scale", Vector3.ONE, ring_time).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(torus.material, "albedo_color:a", 0.0, ring_time).set_delay(delay)
+
+	var pillar := CylinderMesh.new()
+	pillar.top_radius = 0.05
+	pillar.bottom_radius = 0.16
+	pillar.height = 2.6
+	_add_ping_mesh(root, pillar, color).position.y = pillar.height * 0.5
+	tween.tween_property(pillar.material, "albedo_color:a", 0.0, PING_DURATION).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+	var label := Label3D.new()
+	label.text = "! %s" % hero_name
+	label.modulate = color.lerp(Color.WHITE, 0.25)
+	label.outline_modulate = Color(0.04, 0.04, 0.07, 0.96)
+	label.outline_size = 12
+	label.font_size = 48
+	label.pixel_size = 0.0115
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position.y = 3.0
+	root.add_child(label)
+	for property: String in ["modulate:a", "outline_modulate:a"]:
+		tween.tween_property(label, property, 0.0, PING_DURATION * 0.3).set_delay(PING_DURATION * 0.7)
+	tween.chain().tween_callback(root.queue_free)
+
+
+## Pingin parçası: engebeli zeminin altında kalsa da görünür.
+static func _add_ping_mesh(root: Node3D, mesh: PrimitiveMesh, color: Color) -> MeshInstance3D:
+	var material := _make_additive_material(color, 0.95)
+	material.no_depth_test = true
+	mesh.material = material
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(instance)
+	return instance
 
 
 static func _make_additive_material(color: Color, alpha: float = 0.85) -> StandardMaterial3D:

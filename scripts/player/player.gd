@@ -8,6 +8,7 @@ extends CharacterBody3D
 ## - A + sol tık (attack-move): hedefe yürürken menzile giren en yakın düşmana saldırır.
 ## - Q / W / E / R: kahramanın yeteneklerini hedefleyip (veya anında) kullanır;
 ##   sağ tık / Esc hedeflemeyi iptal eder.
+## - Alt + sol tık: o noktaya ping atar, bütün oyuncular görür (mini haritada da çalışır).
 ## - 1 / 2 / 3 / 4 / 5: test için kahramanlar arasında (Barok, Veyra, Solarion, Korgath, Aelira) anında geçiş.
 ##
 ## Ağ notu: istemci sadece emri (tıklanan nokta / hedef / dur / yetenek) sunucuya RPC
@@ -57,6 +58,10 @@ const MASSACRE_WINDOW: float = 5.0
 const MARK_SECONDS: float = 5.0
 const POTION_SHOP_COST: int = 40
 const GAMBLE_SHOP_COST: int = 160
+## Bir oyuncunun iki pingi arasındaki en az süre.
+const PING_COOLDOWN_MSEC: int = 400
+## Mini haritada tıklanan yerin yüksekliği, bu kadar yukarıdan ve aşağıdan navmesh'e bakılarak bulunur.
+const GROUND_PROBE_HEIGHT: float = 100.0
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _click_indicator: ClickIndicator3D = $ClickIndicator
@@ -179,6 +184,8 @@ var _ranged_cooldown: float = 0.0
 var _hold_move_timer: float = 0.0
 ## Sol tuşa dünyada mı basıldı? Menüde ya da açılır listede başlayan basış yürütmez.
 var _hold_move_armed: bool = false
+## Sunucuda: bu oyuncunun son pinginin zamanı.
+var _last_ping_msec: int = -PING_COOLDOWN_MSEC
 
 var _hero_rig: StylizedRig
 ## Hedefleme halkaları, fener, silüet ve kalkan kubbesi (sadece görüntü).
@@ -778,6 +785,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mouse_event == null or not mouse_event.pressed:
 		return
 
+	# Alt + sol tık sadece ping atar: yürütmez, saldırmaz, hedeflemeyi bozmaz.
+	if mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.alt_pressed:
+		get_viewport().set_input_as_handled()
+		send_ping(_get_ping_point(mouse_event.position))
+		return
+
 	# Yetenek hedefleme modunda sol tık = kullan, sağ tık = iptal!
 	if _aiming_skill_index != -1:
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
@@ -868,6 +881,45 @@ func _send_use_potion_order() -> void:
 
 func _send_interact_order(prop: InteractableProp) -> void:
 	_request_interact.rpc_id(1, prop.get_path())
+
+
+## Yerelde çalışır: mini haritaya sağ tık. En yakın yürünebilir noktaya normal yürüme emri gönderir.
+func order_move_from_minimap(world_pos: Vector3) -> void:
+	if controls_locked or health.is_dead() or not is_locally_controlled():
+		return
+	var destination: Vector3 = get_ground_point(world_pos)
+	var nav_map: RID = get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(nav_map) != 0:
+		destination = NavigationServer3D.map_get_closest_point(nav_map, destination)
+	_cancel_all_targeting()
+	_click_indicator.show_move(destination)
+	_send_move_order(destination)
+
+
+## Yerelde çalışır: ping isteğini sunucuya gönderir (Alt + sol tık, zeminde ya da mini haritada).
+func send_ping(world_pos: Vector3) -> void:
+	if controls_locked or health.is_dead() or not is_locally_controlled():
+		return
+	_request_ping.rpc_id(1, world_pos)
+
+
+## Verilen X, Z'deki zeminin yüksekliği. Navmesh henüz hazır değilse kahramanın yüksekliği kullanılır.
+func get_ground_point(world_pos: Vector3) -> Vector3:
+	var nav_map: RID = get_world_3d().navigation_map
+	var height: float = global_position.y
+	if NavigationServer3D.map_get_iteration_id(nav_map) != 0:
+		var probe: Vector3 = Vector3.UP * GROUND_PROBE_HEIGHT
+		height = NavigationServer3D.map_get_closest_point_to_segment(nav_map, world_pos + probe, world_pos - probe).y
+	return Vector3(world_pos.x, height, world_pos.z)
+
+
+## Farenin altındaki ping noktası. Bir karaktere tıklandıysa onun ayağının dibi.
+func _get_ping_point(screen_position: Vector2) -> Vector3:
+	var hit: Dictionary = _get_click_hit(screen_position)
+	if hit.is_empty():
+		return PlayerRaycast.get_mouse_ground_point(self, screen_position)
+	var body := hit["collider"] as CharacterBody3D
+	return body.global_position if body != null else hit["position"]
 
 
 # --- Sunucu Yetkili RPC İşleyicileri ---
@@ -976,6 +1028,35 @@ func _request_interact(prop_path: NodePath) -> void:
 	_attack_move_active = false
 	_pending_interactable = prop
 	_nav_agent.target_position = prop.global_position
+
+
+## Sunucuda çalışır: göndereni ve bekleme süresini doğrular, pingi oyunculara yayınlar.
+## Kimlik, ad ve renk istemciden alınmaz, sunucudaki kahramandan okunur.
+@rpc("any_peer", "call_local", "reliable")
+func _request_ping(world_pos: Vector3) -> void:
+	if not _is_valid_order_sender() or arpg_hero_data == null or not world_pos.is_finite():
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - _last_ping_msec < PING_COOLDOWN_MSEC:
+		return
+	_last_ping_msec = now
+	# .rpc() yerine tek tek: haritayı henüz yüklememiş istemcide bu düğüm yoktur, orada hata verirdi.
+	var receivers: Array[int] = [1]
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			receivers.append(peer_id)
+	for peer_id: int in receivers:
+		_show_ping.rpc_id(peer_id, arpg_hero_data.get_net_id(), arpg_hero_data.display_name, arpg_hero_data.accent_color, world_pos)
+
+
+## Her bilgisayarda çalışır (tek oyunculuda ve host'ta call_local ile), sadece sunucu çağırabilir.
+@rpc("any_peer", "call_local", "reliable")
+func _show_ping(hero_id: String, hero_name: String, color: Color, world_pos: Vector3) -> void:
+	if multiplayer.get_remote_sender_id() != 1:
+		return
+	VfxHelper.spawn_ping(get_parent(), world_pos, color, hero_name)
+	AudioManager.play_sfx("ui_click", -4.0, 1.7)
+	get_tree().call_group(MobaMinimap.GROUP, &"add_ping", hero_id, color, world_pos)
 
 
 ## Yetenek hasarının seviye, ana stat ve hayatta kalma çarpanı. Kombo hasarı da bununla büyür.
