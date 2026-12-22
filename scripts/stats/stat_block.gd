@@ -4,7 +4,7 @@ extends RefCounted
 ## Hesapları StatRules yapar, burada sadece seçimler tutulur.
 ##
 ## Ağ notu: oyunun doğrusudur, sadece sunucuda değişir. Player.stat_block'ta durur ve
-## Player.refresh_stats() ile uygulanır. İstemciye eşitleme henüz yok, ayrı co-op işi.
+## Player.refresh_stats() ile uygulanır. Kahramanın sahibinde gösterim için kopyası vardır (StatSync).
 
 const DEFAULT_RACE_PATH: String = RaceData.FOLDER + "insan.tres"
 

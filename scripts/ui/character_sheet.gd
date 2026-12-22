@@ -3,9 +3,8 @@ extends CanvasLayer
 ## Karakter ekranı (C tuşu, issue #81): statlar, puan alımı, ırk, geçmiş, kurtarmalar,
 ## BAB, AC ve beceriler. Haritaya eklenir ve bind() ile kahramana bağlanır.
 ##
-## Ağ notu: ekran hesap yapmaz (StatBlock / StatRules yapar). Değişiklikler oyunun
-## doğrusunu değiştirdiği için sadece sunucuda uygulanır (multiplayer.is_server()).
-## Stat durumu istemcilere henüz eşitlenmiyor: co-op istemcisinde ekran boş kalır, ayrı iş.
+## Ağ notu: ekran hesap yapmaz (StatBlock / StatRules yapar). Değişiklikler oyunun doğrusunu
+## değiştirdiği için sunucudan istenir (Player.request_stat_change), sonuç stats_refreshed ile gelir.
 
 const GROUP: StringName = &"character_sheet"
 const COLOR_ACCENT := Color(1.0, 0.62, 0.18)
@@ -80,53 +79,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		_panel.hide()
 
 
-# --- Değişiklikler (sadece sunucuda) ---
+# --- Değişiklikler (sunucudan istenir) ---
 
-## Sunucudaki stat durumu. İstemcide ya da stat sistemi kapalıyken null.
+## Gösterilen stat durumu. İstemcide sunucunun gönderdiği kopya. Stat sistemi kapalıyken null.
 func _get_block() -> StatBlock:
-	if _player == null or not is_instance_valid(_player) or not multiplayer.is_server():
+	if _player == null or not is_instance_valid(_player):
 		return null
 	return _player.stat_block
 
 
+func _request(action: StatSync.Action, id: StringName = &"", a: int = 0, b: int = 0) -> void:
+	if _get_block() != null:
+		_player.request_stat_change(action, id, a, b)
+
+
 func _on_stat_pressed(step: int, stat: StatRules.Stat) -> void:
-	var block: StatBlock = _get_block()
-	if block != null and block.change_stat(stat, step):
-		_player.refresh_stats()
+	_request(StatSync.Action.STAT, &"", stat, step)
 
 
 func _on_skill_pressed(step: int, skill: SkillDefs.Skill) -> void:
-	var block: StatBlock = _get_block()
-	if block != null and block.change_skill(skill, step):
-		_player.refresh_stats()
+	_request(StatSync.Action.SKILL, &"", skill, step)
 
 
 func _on_recommended_pressed() -> void:
-	var block: StatBlock = _get_block()
-	if block != null:
-		block.use_recommended()
-		_player.refresh_stats()
+	_request(StatSync.Action.RECOMMENDED)
 
 
 func _on_clear_pressed() -> void:
-	var block: StatBlock = _get_block()
-	if block != null:
-		block.reset_points()
-		_player.refresh_stats()
+	_request(StatSync.Action.CLEAR)
 
 
 func _on_race_selected(index: int) -> void:
-	var block: StatBlock = _get_block()
-	if block != null:
-		block.set_race(_races[index] as RaceData)
-		_player.refresh_stats()
+	_request(StatSync.Action.RACE, (_races[index] as RaceData).id)
 
 
 func _on_background_selected(index: int) -> void:
-	var block: StatBlock = _get_block()
-	if block != null:
-		block.set_background(_backgrounds[index] as BackgroundData)
-		_player.refresh_stats()
+	_request(StatSync.Action.BACKGROUND, (_backgrounds[index] as BackgroundData).id)
 
 
 # --- Gösterim ---
