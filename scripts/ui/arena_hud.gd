@@ -4,7 +4,7 @@ extends CanvasLayer
 ## - Başlangıçta 3 kahraman (Barok, Veyra, Solarion) seçim ekranı
 ## - Üstte dalga durumu, kalan düşman, öldürme, altın ve dalga atlama (G) butonu
 ## - Sol üstte hızlı test kahraman değiştirme butonları (1 / 2 / 3) ve kontrol özeti
-## - Altta kahraman statları, can/kalkan barı, mana barı ve P / Q / W / E / R yetenek paneli
+## - Altta kahraman statları, kaçınma yükü, can/kalkan barı, mana barı ve P / Q / W / E / R yetenek paneli
 ##
 ## Ağ notu: panel yalnızca görüntüdür, hesap yapmaz; sinyallerle güncellenir.
 
@@ -43,6 +43,7 @@ var _hero_name_label: Label
 var _hero_class_label: Label
 var _level_label: Label
 var _stats_label: Label
+var _evade_label: Label
 var _xp_bar: ProgressBar
 var _hp_bar: ProgressBar
 var _hp_text: Label
@@ -54,6 +55,8 @@ var _skill_cd_overlays: Array[ColorRect] = []
 var _skill_cd_labels: Array[Label] = []
 var _skill_mana_labels: Array[Label] = []
 var _skill_name_labels: Array[Label] = []
+## P yuvasındaki pasif yükü, ör. "3/4". Yükü olmayan kahramanda boş.
+var _passive_label: Label
 var _active_aim_slot: int = -1
 
 
@@ -70,17 +73,21 @@ func bind(player: Player, wave_manager: WaveManager) -> void:
 		_player.hero_changed.connect(_on_hero_changed)
 		_player.targeting_skill_changed.connect(_on_targeting_changed)
 		_player.progression_changed.connect(_on_progression_changed)
+		_player.evade_changed.connect(_on_evade_changed)
 		_player.health.health_changed.connect(_on_health_changed)
 		_player.health.shield_changed.connect(_on_shield_changed)
 		if _player.abilities != null:
 			_player.abilities.mana_changed.connect(_on_mana_changed)
 			_player.abilities.cooldowns_changed.connect(_on_cooldowns_changed)
 			_player.abilities.skills_changed.connect(_refresh_skill_slots)
+			_player.abilities.passive_stacks_changed.connect(_on_passive_stacks_changed)
+			_player.abilities.emit_passive_stacks()
 
 		if _player.arpg_hero_data != null:
 			_on_hero_changed(_player.arpg_hero_data)
 		_on_health_changed(_player.health.current_health, _player.health.max_health)
 		_on_progression_changed(_player.level, _player.xp, _player.xp_to_next, _player.gold)
+		_on_evade_changed(_player.evade_charges, Player.MAX_EVADE_CHARGES, 0.0)
 
 	if _wave_manager != null:
 		_wave_manager.wave_started.connect(_on_wave_started)
@@ -272,6 +279,9 @@ func _build_bottom_dota_panel() -> void:
 	_stats_label = _make_label("Hasar: 36  |  Zırh: 10  |  Hız: 5.6", 12, COLOR_MUTED)
 	left_box.add_child(_stats_label)
 
+	_evade_label = _make_label("", 12, COLOR_TEXT)
+	left_box.add_child(_evade_label)
+
 	# --- Orta blok: Yetenek yuvaları (P Q W E R) + HP/Mana barları ---
 	var center_box := VBoxContainer.new()
 	center_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -352,6 +362,14 @@ func _build_bottom_dota_panel() -> void:
 		cd_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_child(cd_lbl)
 		_skill_cd_labels.append(cd_lbl)
+
+	_passive_label = _make_label("", 15, COLOR_XP)
+	_passive_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_passive_label.offset_top = 6.0
+	_passive_label.offset_right = -6.0
+	_passive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_passive_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_buttons[0].add_child(_passive_label)
 
 	# Can barı
 	var hp_holder := Control.new()
@@ -596,6 +614,15 @@ func _on_cooldowns_changed(cooldowns: Array[float], _max_cooldowns: Array[float]
 		_skill_cd_labels[i].visible = on_cd
 		if on_cd:
 			_skill_cd_labels[i].text = "%.1f" % cd if cd < 10.0 else "%d" % ceili(cd)
+
+
+func _on_passive_stacks_changed(stacks: int, max_stacks: int) -> void:
+	_passive_label.text = "%d/%d" % [stacks, max_stacks] if max_stacks > 0 else ""
+
+
+func _on_evade_changed(charges: int, max_charges: int, _recharge_ratio: float) -> void:
+	_evade_label.text = "Kaçınma [Shift]: %d/%d" % [charges, max_charges]
+	_evade_label.modulate.a = 1.0 if charges > 0 else 0.48
 
 
 func _on_progression_changed(lvl: int, current_xp: int, next_xp: int, total_gold: int) -> void:
