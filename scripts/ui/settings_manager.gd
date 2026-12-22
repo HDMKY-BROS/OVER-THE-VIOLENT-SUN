@@ -11,8 +11,12 @@ signal changed
 
 const SECTION_CAMERA: String = "camera"
 const SECTION_KEYS: String = "keys"
+const SECTION_CURSOR: String = "cursor"
 const MIN_PAN_SPEED: float = 5.0
 const MAX_PAN_SPEED: float = 60.0
+
+## İmleç boyutları: piksel -> menüde görünen ad.
+const CURSOR_SIZES: Dictionary[int, String] = {32: "Küçük (32 px)", 48: "Orta (48 px)", 64: "Büyük (64 px)"}
 
 ## Menüden değiştirilebilen tuşlar: aksiyon -> menüde görünen ad.
 const REBINDABLE: Dictionary[StringName, String] = {
@@ -37,6 +41,13 @@ var edge_pan_enabled: bool = true:
 var edge_pan_speed: float = 18.0:
 	set(value):
 		edge_pan_speed = clampf(value, MIN_PAN_SPEED, MAX_PAN_SPEED)
+		_on_changed()
+## CURSOR_SIZES içinden bir değer.
+var cursor_size: int = 48:
+	set(value):
+		if not value in CURSOR_SIZES:
+			return
+		cursor_size = value
 		_on_changed()
 
 var _is_loading: bool = false
@@ -65,6 +76,9 @@ func load_settings() -> void:
 	var speed: Variant = file.get_value(SECTION_CAMERA, "edge_pan_speed", edge_pan_speed)
 	if speed is float or speed is int:
 		edge_pan_speed = speed
+	var size: Variant = file.get_value(SECTION_CURSOR, "size", cursor_size)
+	if size is int:
+		cursor_size = size
 	for action: StringName in REBINDABLE:
 		var key: Variant = file.get_value(SECTION_KEYS, action, 0)
 		if key is int and key > 0 and not key in RESERVED_KEYS:
@@ -78,6 +92,7 @@ func save_settings() -> void:
 	file.set_value(SECTION_CAMERA, "locked", camera_locked)
 	file.set_value(SECTION_CAMERA, "edge_pan_enabled", edge_pan_enabled)
 	file.set_value(SECTION_CAMERA, "edge_pan_speed", edge_pan_speed)
+	file.set_value(SECTION_CURSOR, "size", cursor_size)
 	for action: StringName in REBINDABLE:
 		file.set_value(SECTION_KEYS, action, int(get_key(action)))
 	var error: Error = file.save(file_path)

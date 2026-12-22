@@ -1,6 +1,6 @@
 class_name SettingsMenu
 extends CanvasLayer
-## Ayarlar menüsü: kamera tuşları, kenar kaydırma ve hızı. Ana menüdeki dişli düğmesinden ve
+## Ayarlar menüsü: kamera tuşları, kenar kaydırma ve hızı, imleç boyutu. Ana menüdeki dişli düğmesinden ve
 ## oyun içinde kamera göstergesinin yanındaki düğmeden açılır. Oyunu durdurmaz.
 ## Değerleri SettingsManager tutar ve kaydeder; değişiklik anında geçerlidir.
 ##
@@ -156,6 +156,14 @@ func _build_ui() -> void:
 	speed_box.add_child(_speed_label)
 	_add_row(box, "Kamera kaydırma hızı", speed_box)
 	_refresh_speed()
+
+	var size_option := OptionButton.new()
+	size_option.custom_minimum_size.x = 180.0
+	for size: int in SettingsManager.CURSOR_SIZES:
+		size_option.add_item(SettingsManager.CURSOR_SIZES[size], size)
+	size_option.select(size_option.get_item_index(SettingsManager.cursor_size))
+	size_option.item_selected.connect(func(index: int) -> void: SettingsManager.cursor_size = size_option.get_item_id(index))
+	_add_row(box, "İmleç boyutu", size_option)
 
 	_status_label = Label.new()
 	box.add_child(_status_label)

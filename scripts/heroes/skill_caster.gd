@@ -41,6 +41,7 @@ func _ready() -> void:
 	_indicator.material_override = material
 	_indicator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_indicator)
+	tree_exiting.connect(_set_active.bind(-1))
 
 
 ## Şu an hedeflenen yetenek (-1: yok).
@@ -101,6 +102,7 @@ func _set_active(skill_index: int) -> void:
 	if _active == skill_index:
 		return
 	_active = skill_index
+	CursorManager.set_skill_target_mode(skill_index >= 0)
 	_mesh.clear_surfaces()
 	_hero.targeting_changed.emit(skill_index)
 
