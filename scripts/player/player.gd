@@ -345,9 +345,10 @@ func _select_stat_block() -> void:
 	stat_block = _stat_blocks[arpg_hero_data.get_net_id()]
 
 
-func _recalculate_stats(reset_vitals: bool) -> void:
-	if arpg_hero_data == null:
-		return
+## Kahramanın hasar, hız, can ve mana değerleri. block null ise stat sistemi kapalı sayılır.
+## Hiçbir şey değiştirmez: V ve T ekranları "alırsan ne olur" sorusunu bir kopyayla buradan sorar
+## (issue #145). İstemcide ekipman ve sunaklar bilinmez, sonuç gerçek değerle karşılaştırılmalıdır.
+func compute_stats(block: StatBlock) -> Dictionary[StringName, float]:
 	var t_might: int = int(talents.get("might", 0))
 	var t_vit: int = int(talents.get("vitality", 0))
 	var t_agi: int = int(talents.get("agility", 0))
@@ -375,41 +376,63 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 	var stat_move_mult: float = 1.0
 	var mana_scale: float = 1.0
 	var stat_hp: int = 0
-	# İstemcideki kopya hesap yapmaz: sonuçlar net_vitals, net_mana ve net_build ile gelir.
-	if stat_block != null and multiplayer.is_server():
-		stat_block.set_level(level)
+	if block != null:
 		# Can artık yüzdeyle değil, can zarı ve CON ile büyür (issue #82).
 		hp_scale = 1.0
 		# abilities.setup ile aynı artış: puan değişince mana seviye 1 değerine düşmesin.
 		mana_scale = 1.0 + float(maxi(level - 1, 0)) * 0.08
-		var dex_mod: int = stat_block.get_mod(StatRules.Stat.DEX)
-		stat_dmg_mult = StatRules.attack_damage_multiplier(arpg_hero_data.is_ranged, stat_block.get_mod(StatRules.Stat.STR), dex_mod)
+		var dex_mod: int = block.get_mod(StatRules.Stat.DEX)
+		stat_dmg_mult = StatRules.attack_damage_multiplier(arpg_hero_data.is_ranged, block.get_mod(StatRules.Stat.STR), dex_mod)
 		stat_speed_mult = StatRules.attack_speed_multiplier(dex_mod)
-		stat_mana_mult = StatRules.mana_regen_multiplier(stat_block.get_mod(StatRules.Stat.WIS))
+		stat_mana_mult = StatRules.mana_regen_multiplier(block.get_mod(StatRules.Stat.WIS))
 		# Feat'lerin sürekli bonusları (issue #83).
-		stat_dmg_mult *= 1.0 + stat_block.sum_feats(&"attack_damage")
-		stat_speed_mult *= 1.0 + stat_block.sum_feats(&"attack_speed")
-		_feat_effects = FeatEffects.get_or_create(self)
+		stat_dmg_mult *= 1.0 + block.sum_feats(&"attack_damage")
+		stat_speed_mult *= 1.0 + block.sum_feats(&"attack_speed")
 		if downed != null:
 			stat_dmg_mult *= downed.get_survival_multiplier()
 		# Yetenek ağacının pasifleri (issue #84).
-		stat_dmg_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.ATTACK_DAMAGE)
-		stat_speed_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.ATTACK_SPEED)
-		stat_mana_mult *= stat_block.get_tree_multiplier(SkillModifier.Effect.MANA_REGEN)
-		mana_scale *= stat_block.get_tree_multiplier(SkillModifier.Effect.MAX_MANA)
-		stat_move_mult = stat_block.get_tree_multiplier(SkillModifier.Effect.MOVE_SPEED)
-		stat_hp = int(stat_block.sum_feats(&"health")) + stat_block.get_tree_bonus(SkillModifier.Effect.HEALTH) + StatRules.bonus_health(stat_block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(stat_block.class_data.hit_die, level)
-		CombatStats.get_or_create(self).apply_block(stat_block, arpg_hero_data.is_ranged)
+		stat_dmg_mult *= block.get_tree_multiplier(SkillModifier.Effect.ATTACK_DAMAGE)
+		stat_speed_mult *= block.get_tree_multiplier(SkillModifier.Effect.ATTACK_SPEED)
+		stat_mana_mult *= block.get_tree_multiplier(SkillModifier.Effect.MANA_REGEN)
+		mana_scale *= block.get_tree_multiplier(SkillModifier.Effect.MAX_MANA)
+		stat_move_mult = block.get_tree_multiplier(SkillModifier.Effect.MOVE_SPEED)
+		stat_hp = int(block.sum_feats(&"health")) + block.get_tree_bonus(SkillModifier.Effect.HEALTH) + StatRules.bonus_health(block.get_mod(StatRules.Stat.CON), level) + StatRules.level_health(block.class_data.hit_die, level)
 
-	move_speed = (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult * stat_move_mult
-	_attack.damage = roundi(float(roundi(float(arpg_hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult * stat_dmg_mult)
-	_attack.attack_speed = arpg_hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0) * stat_speed_mult
+	var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp + stat_hp
+	if downed != null:
+		total_hp = roundi(float(total_hp) * downed.get_max_health_multiplier() * downed.get_survival_multiplier())
+	return {
+		&"move_speed": (arpg_hero_data.move_speed + gear_speed) * frenzy_spd_mult * stat_move_mult,
+		&"damage": roundf(float(roundi(float(arpg_hero_data.attack_damage) * dmg_scale) + gear_dmg) * frenzy_dmg_mult * stat_dmg_mult),
+		&"attack_speed": arpg_hero_data.attack_speed * (1.25 if frenzy_timer > 0.0 else 1.0) * stat_speed_mult,
+		&"max_mana": arpg_hero_data.max_mana * mana_scale + float(t_wis) * 35.0,
+		&"mana_regen": arpg_hero_data.mana_regen + float(t_wis) * 1.5,
+		&"mana_regen_multiplier": stat_mana_mult,
+		&"max_health": float(total_hp),
+		&"armor": arpg_hero_data.armor + gear_armor,
+	}
+
+
+func _recalculate_stats(reset_vitals: bool) -> void:
+	if arpg_hero_data == null:
+		return
+	# İstemcideki kopya hesap yapmaz: sonuçlar net_vitals, net_mana ve net_build ile gelir.
+	var server_block: StatBlock = stat_block if multiplayer.is_server() else null
+	if server_block != null:
+		server_block.set_level(level)
+		_feat_effects = FeatEffects.get_or_create(self)
+		CombatStats.get_or_create(self).apply_block(server_block, arpg_hero_data.is_ranged)
+	var stats: Dictionary[StringName, float] = compute_stats(server_block)
+
+	move_speed = stats[&"move_speed"]
+	_attack.damage = int(stats[&"damage"])
+	_attack.attack_speed = stats[&"attack_speed"]
 	_attack.attack_range = arpg_hero_data.attack_range
 
 	if abilities != null:
-		abilities.max_mana = arpg_hero_data.max_mana * mana_scale + float(t_wis) * 35.0
-		abilities.mana_regen = arpg_hero_data.mana_regen + float(t_wis) * 1.5
-		abilities.mana_regen_multiplier = stat_mana_mult
+		abilities.max_mana = stats[&"max_mana"]
+		abilities.mana_regen = stats[&"mana_regen"]
+		abilities.mana_regen_multiplier = stats[&"mana_regen_multiplier"]
 		if reset_vitals:
 			abilities.current_mana = abilities.max_mana
 		elif stat_block != null:
@@ -418,10 +441,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 		abilities.mana_changed.emit(abilities.current_mana, abilities.max_mana)
 
 	if multiplayer.is_server():
-		var total_hp: int = roundi(float(arpg_hero_data.max_health) * hp_scale) + gear_hp + stat_hp
-		if downed != null:
-			total_hp = roundi(float(total_hp) * downed.get_max_health_multiplier() * downed.get_survival_multiplier())
-		health.configure(total_hp, arpg_hero_data.armor + gear_armor, not reset_vitals)
+		health.configure(int(stats[&"max_health"]), stats[&"armor"], not reset_vitals)
 		_is_build_dirty = true
 	elif stat_block != null:
 		_apply_net_attack()
@@ -485,11 +505,12 @@ func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
 	return true
 
 
-func get_evade_cooldown() -> float:
+## block: önizlemede puan basılmış kopya, normalde kahramanın kendisininki.
+func get_evade_cooldown(block: StatBlock = stat_block) -> float:
 	var t_agi: int = int(talents.get("agility", 0))
 	var cooldown: float = maxf(BASE_EVADE_COOLDOWN - float(t_agi) * 0.35, 1.8)
 	# Tetikte düğümü (issue #87).
-	return cooldown * stat_block.get_tree_multiplier(SkillModifier.Effect.EVADE_COOLDOWN) if stat_block != null else cooldown
+	return cooldown * block.get_tree_multiplier(SkillModifier.Effect.EVADE_COOLDOWN) if block != null else cooldown
 
 
 ## Diablo Dünya Sunaklarından geçici güçlendirme uygular (Öfke / Koruma / Servet).

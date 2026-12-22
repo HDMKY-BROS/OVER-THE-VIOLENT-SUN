@@ -94,25 +94,38 @@ static func find(feat_id: StringName) -> FeatData:
 	return null
 
 
+## Bütün şartlar: {"text": "STR 13", "have": "sende 10" ya da boş, "met": tutuyor mu}.
+func get_requirements(block: StatBlock) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if required_hero_type == HeroType.MELEE:
+		result.append(_requirement("Yakın dövüş kahramanı", not block.is_ranged))
+	if required_hero_type == HeroType.RANGED:
+		result.append(_requirement("Menzilli kahraman", block.is_ranged))
+	if required_stat_value > 0:
+		result.append(_requirement("%s %d" % [StatRules.STAT_NAMES[required_stat], required_stat_value],
+			block.get_stat(required_stat) >= required_stat_value, "sende %d" % block.get_stat(required_stat)))
+	if required_bab > 0:
+		result.append(_requirement("BAB %d" % required_bab, block.get_bab() >= required_bab, "sende %d" % block.get_bab()))
+	if required_level > 0:
+		result.append(_requirement("Seviye %d" % required_level, block.level >= required_level))
+	for feat_id: StringName in required_feats:
+		var feat: FeatData = find(feat_id)
+		result.append(_requirement(feat.display_name if feat != null else String(feat_id), block.has_feat(feat_id)))
+	if required_skill_ranks > 0:
+		var ranks: float = block.get_skill_ranks(required_skill)
+		result.append(_requirement("%s değeri %d" % [SkillDefs.NAMES[required_skill], required_skill_ranks],
+			ranks >= float(required_skill_ranks), "sende %s" % str(ranks).trim_suffix(".0").replace(".", ",")))
+	return result
+
+
+func _requirement(text: String, met: bool, have: String = "") -> Dictionary:
+	return {"text": text, "have": have, "met": met}
+
+
 ## Bu yapının tutmadığı şartlar, oyuncuya gösterilecek yazıyla. Boş: hepsi tamam.
 func get_missing(block: StatBlock) -> PackedStringArray:
 	var missing: PackedStringArray = []
-	if required_hero_type == HeroType.MELEE and block.is_ranged:
-		missing.append("Yakın dövüş kahramanı gerekli")
-	if required_hero_type == HeroType.RANGED and not block.is_ranged:
-		missing.append("Menzilli kahraman gerekli")
-	if required_stat_value > 0 and block.get_stat(required_stat) < required_stat_value:
-		missing.append("%s %d gerekli, sende %d" % [
-			StatRules.STAT_NAMES[required_stat], required_stat_value, block.get_stat(required_stat)])
-	if block.get_bab() < required_bab:
-		missing.append("BAB %d gerekli, sende %d" % [required_bab, block.get_bab()])
-	if block.level < required_level:
-		missing.append("Seviye %d gerekli" % required_level)
-	for feat_id: StringName in required_feats:
-		if not block.has_feat(feat_id):
-			var feat: FeatData = find(feat_id)
-			missing.append("%s gerekli" % (feat.display_name if feat != null else String(feat_id)))
-	if required_skill_ranks > 0 and block.get_skill_ranks(required_skill) < float(required_skill_ranks):
-		missing.append("%s değeri %d gerekli, sende %s" % [
-			SkillDefs.NAMES[required_skill], required_skill_ranks, str(block.get_skill_ranks(required_skill))])
+	for requirement: Dictionary in get_requirements(block):
+		if not requirement["met"]:
+			missing.append("%s gerekli%s" % [requirement["text"], "" if requirement["have"] == "" else ", " + requirement["have"]])
 	return missing

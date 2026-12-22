@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"saha_hekimi"
 display_name = "Saha Hekimi"
-description = "Müttefiki %40 daha hızlı kaldırırsın, kaldırdığın +%20 canla kalkar."
+description = "Yere düşen müttefiki daha hızlı ve daha çok canla kaldırırsın."
 chain = "Horde"
 sort_order = 160
 required_skill = 3

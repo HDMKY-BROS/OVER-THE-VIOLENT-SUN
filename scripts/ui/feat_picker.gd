@@ -36,8 +36,8 @@ var _rights_label: Label
 var _rows: Dictionary[StringName, Button] = {}
 var _name_label: Label
 var _tag_label: Label
-var _description_label: Label
-var _pending_label: Label
+## Açıklama, sana etkisi, şartlar (TooltipText).
+var _body: RichTextLabel
 var _blocker_label: Label
 var _take_button: Button
 
@@ -198,10 +198,16 @@ func _refresh_detail(block: StatBlock) -> void:
 		tags.append("Tekrar alınabilir")
 	_name_label.text = _selected.display_name
 	_tag_label.text = ", ".join(tags)
-	_description_label.text = _selected.description
-	_pending_label.text = "Henüz etkisiz: %s." % _selected.pending_text if not _selected.pending_text.is_empty() else ""
+	_body.text = TooltipText.to_bbcode(TooltipText.describe_feat(_player, _selected))
 	var blockers: PackedStringArray = block.get_feat_blockers(_selected)
-	_blocker_label.text = "\n".join(blockers)
+	# Şartlar açıklamada zaten yeşil / kırmızı yazıyor, burada sadece kalan nedenler görünür.
+	var missing: PackedStringArray = _selected.get_missing(block)
+	var reasons: PackedStringArray = []
+	for blocker: String in blockers:
+		if not missing.has(blocker):
+			reasons.append(blocker)
+	_blocker_label.text = "\n".join(reasons)
+	_blocker_label.visible = not reasons.is_empty()
 	_blocker_label.add_theme_color_override(&"font_color",
 		COLOR_TAKEN if block.has_feat(_selected.id) and not _selected.is_repeatable else COLOR_BLOCKED)
 	_take_button.disabled = not blockers.is_empty()
@@ -257,14 +263,19 @@ func _build_ui() -> void:
 	columns.add_child(scroll)
 	_build_list(scroll)
 
+	# Uzun açıklama ekrandan taşmasın diye ayrıntı da kaydırılır.
+	var detail_scroll := ScrollContainer.new()
+	detail_scroll.custom_minimum_size.x = 460.0
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	columns.add_child(detail_scroll)
 	var detail := VBoxContainer.new()
-	detail.custom_minimum_size.x = 340.0
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail.add_theme_constant_override(&"separation", 8)
-	columns.add_child(detail)
+	detail_scroll.add_child(detail)
 	_name_label = _add_label(detail, "", COLOR_ACCENT, 18)
 	_tag_label = _add_wrapped_label(detail, COLOR_HEADER)
-	_description_label = _add_wrapped_label(detail, Color.WHITE)
-	_pending_label = _add_wrapped_label(detail, COLOR_HEADER)
+	_body = TooltipText.create_body()
+	detail.add_child(_body)
 	_blocker_label = _add_wrapped_label(detail, COLOR_BLOCKED)
 	_take_button = _add_button(detail, "Feat'i al", _on_take_pressed)
 	_add_wrapped_label(detail, COLOR_MUTED).text = "Geri almak için karakter ekranında (C) \"Puanları sıfırla\"."

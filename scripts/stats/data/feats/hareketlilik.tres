@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"hareketlilik"
 display_name = "Hareketlilik"
-description = "Yürürken vurulman zorlaşır: hareket halindeyken AC +2."
+description = "Yürürken vurulman zorlaşır."
 chain = "Hareket zinciri"
 sort_order = 50
 is_combat_feat = true

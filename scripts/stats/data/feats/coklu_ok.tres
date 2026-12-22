@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"coklu_ok"
 display_name = "Çoklu Ok"
-description = "Aynı anda 2 ok atarsın (BAB 11'de 3, 16'da 4). Ek oklar yarım hasar verir ve menzildeki başka düşmanlara gider, yoksa aynı hedefe."
+description = "Her atışta birden çok ok atarsın. Ek oklar menzildeki başka düşmanlara gider, yoksa aynı hedefe."
 chain = "Atış zincirleri"
 sort_order = 90
 is_combat_feat = true

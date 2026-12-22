@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"ince_nisan"
 display_name = "İnce Nişan"
-description = "2,5 m yakınında başka düşman olan hedefe isabet +2."
+description = "Kalabalığın içindeki düşmanı daha kolay vurursun."
 chain = "Atış zincirleri"
 sort_order = 100
 is_combat_feat = true

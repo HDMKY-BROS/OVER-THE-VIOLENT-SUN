@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"vur_kac"
 display_name = "Vur-Kaç"
-description = "Yürürken durmadan vurursun: menziline giren en yakın düşmana normal saldırı yaparsın."
+description = "Vurmak için durman gerekmez, yürürken de saldırırsın."
 chain = "Hareket zinciri"
 sort_order = 60
 is_combat_feat = true

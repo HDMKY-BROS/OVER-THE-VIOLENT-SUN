@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"yarma"
 display_name = "Yarma"
-description = "Normal saldırıyla bir düşmanı öldürünce 3 m yakınındaki bir düşmana bedava vurursun."
+description = "Normal saldırınla bir düşmanı öldürünce yanındakine bedava vurursun."
 chain = "Yarma zinciri"
 sort_order = 20
 is_combat_feat = true

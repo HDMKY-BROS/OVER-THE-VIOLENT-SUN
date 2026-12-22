@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"agir_darbe"
 display_name = "Ağır Darbe"
-description = "Güçlü ama dikkatsiz vurursun. Normal saldırı hasarı +%20, isabet -2."
+description = "Daha sert ama daha dikkatsiz vurursun."
 chain = "Yarma zinciri"
 sort_order = 10
 is_combat_feat = true
