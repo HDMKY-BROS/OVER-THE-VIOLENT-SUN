@@ -1107,12 +1107,13 @@ func _build_hero_select_overlay() -> void:
 
 	var cards := HBoxContainer.new()
 	cards.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards.add_theme_constant_override("separation", 16)
+	cards.add_theme_constant_override("separation", 8)
 	outer.add_child(cards)
 
 	for hero: ArpgHeroData in HeroCatalog.get_all_heroes():
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(290.0, 480.0)
+		# 5 kart 1152 birime (1280x720 pencere) sığar (issue #111).
+		card.custom_minimum_size = Vector2(218.0, 480.0)
 		card.add_theme_stylebox_override("panel", _make_panel_style(COLOR_CARD, hero.accent_color, 2, 8, 10.0, 8.0))
 		cards.add_child(card)
 
@@ -1121,7 +1122,7 @@ func _build_hero_select_overlay() -> void:
 		card.add_child(cv)
 
 		var art_frame := PanelContainer.new()
-		art_frame.custom_minimum_size = Vector2(0.0, 165.0)
+		art_frame.custom_minimum_size = Vector2(0.0, 140.0)
 		art_frame.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.03, 0.05), hero.accent_color, 1, 5, 2.0, 2.0))
 		cv.add_child(art_frame)
 
@@ -1140,7 +1141,9 @@ func _build_hero_select_overlay() -> void:
 		cv.add_child(desc)
 
 		var range_txt: String = "Menzilli" if hero.is_ranged else "Yakın Dövüş"
-		cv.add_child(_make_label("Can: %d | Mana: %d | Zırh: %.0f | Hasar: %d (%s)" % [hero.max_health, int(hero.max_mana), hero.armor, hero.attack_damage, range_txt], 11, COLOR_GOLD))
+		var stats := _make_label("Can: %d | Mana: %d | Zırh: %.0f | Hasar: %d (%s)" % [hero.max_health, int(hero.max_mana), hero.armor, hero.attack_damage, range_txt], 11, COLOR_GOLD)
+		stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv.add_child(stats)
 		cv.add_child(HSeparator.new())
 
 		for s: ArpgSkillData in hero.skills:

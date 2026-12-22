@@ -1348,6 +1348,10 @@ func _fire_auto_attack_projectile(target_enemy: Enemy, damage_mult: float = 1.0,
 	if stat_block != null:
 		proj.mark_bonus = stat_block.get_tree_multiplier(SkillModifier.Effect.MARK) - 1.0
 		proj.mark_duration = MARK_SECONDS
+	# Aelira'nın pasifi: iyileştirme ya da kalkandan sonraki ilk mermi (issue #111).
+	if abilities.take_mark_shot():
+		proj.mark_bonus += HeroAbilityController.AELIRA_MARK_BONUS
+		proj.mark_duration = maxf(proj.mark_duration, HeroAbilityController.AELIRA_MARK_SECONDS)
 	var dir: Vector3 = target_enemy.global_position - global_position
 	dir.y = 0.0
 	proj.direction = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD

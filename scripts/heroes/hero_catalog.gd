@@ -9,6 +9,7 @@ static func get_all_heroes() -> Array[ArpgHeroData]:
 		create_veyra(),
 		create_solarion(),
 		create_korgath(),
+		create_aelira(),
 	]
 
 
@@ -264,6 +265,68 @@ static func create_korgath() -> ArpgHeroData:
 			"korgath_r", "Kül Kıran Çakışı", "R",
 			"Hedef 5.5m alana dev çakış: 175 hasar + 1.8 sn Sersemletme ve 4 sn çatlak zemin (0.5 sn'de 28 hasar). Ağır darbe: kombo patlatır.",
 			24.0, 100.0, 7.5, 5.5, ArpgSkillData.TargetType.POINT_AOE, Color(1.0, 0.42, 0.14)
+		),
+	]
+	return h
+
+
+## 5. DESTEK — Aelira "Zümrüt Şafak" (issue #111)
+static func create_aelira() -> ArpgHeroData:
+	var h := ArpgHeroData.new()
+	h.id = "aelira"
+	h.stat_class = load("res://scripts/stats/data/classes/support.tres") as ClassData
+	h.default_background = load("res://scripts/stats/data/backgrounds/saha_hekimi.tres") as BackgroundData
+	h.skill_tree = load("res://scripts/skill_tree/data/aelira_tree.tres") as SkillTreeData
+	h.display_name = "Aelira"
+	h.title = "Zümrüt Şafak"
+	h.hero_class = ArpgHeroData.HeroClass.SUPPORT
+	h.main_role = ArpgHeroData.Role.SUPPORT
+	h.side_role = ArpgHeroData.Role.CONTROL
+	# Yakındaki müttefikler ve kendisi saniyede canlarının %1,5'i kadar iyileşir.
+	h.aura_type = ArpgHeroData.AuraType.REGEN
+	h.aura_power = 0.015
+	h.aura_radius = 8.5
+	h.summary = "Şafak ışığıyla takım arkadaşlarını iyileştiren ve kalkanlayan, düşmanları işaretleyip yavaşlatan menzilli Elf destek."
+	h.portrait_path = "res://assets/heroes/aelira_portrait.jpg"
+	h.primary_color = Color(0.11, 0.20, 0.20)
+	h.secondary_color = Color(0.76, 0.60, 0.34)
+	h.accent_color = Color(0.32, 0.90, 0.64)
+	h.max_health = 470
+	h.health_regen = 3.0
+	h.max_mana = 340.0
+	h.mana_regen = 11.5
+	h.move_speed = 5.3
+	h.attack_damage = 28
+	h.attack_speed = 1.30
+	h.attack_range = 10.0
+	h.armor = 8.0
+	h.is_ranged = true
+	h.projectile_color = Color(0.45, 0.96, 0.70)
+	h.skills = [
+		ArpgSkillData.create(
+			"aelira_p", "Zümrüt Şafak Bağlantısı", "P",
+			"Pasif: 8.5m içindeki müttefiklerin canı yenilenir. İyileştirme ya da kalkan verdikten sonraki normal saldırı 4 sn Av İşareti bırakır (+%15 parti hasarı).",
+			0.0, 0.0, 0.0, 8.5, ArpgSkillData.TargetType.PASSIVE, Color(0.32, 0.90, 0.64)
+		),
+		ArpgSkillData.create(
+			"aelira_q", "Şafak Işını", "Q",
+			"Delici ışık hattı: müttefikleri 95 iyileştirir, düşmanlara 65 hasar ve 2.5 sn %30 yavaşlatma. Başka müttefike değmezse kendini 48 iyileştirir.",
+			4.5, 40.0, 14.0, 1.6, ArpgSkillData.TargetType.DIRECTION, Color(0.45, 0.96, 0.70)
+		),
+		ArpgSkillData.create(
+			"aelira_w", "Zümrüt Kalkan Çemberi", "W",
+			"Hedef 4.5m alandaki müttefiklere 4 sn 180 kalkan; düşmanlara 35 hasar ve dışarı itme.",
+			9.5, 60.0, 12.0, 4.5, ArpgSkillData.TargetType.POINT_AOE, Color(0.32, 0.90, 0.64)
+		),
+		ArpgSkillData.create(
+			"aelira_e", "Işık Sarmaşığı", "E",
+			"3.5 sn süren 4m alan: düşmanlara 0.5 sn'de 22 hasar, %40 yavaşlatma ve Av İşareti; müttefiklere her vuruşta 10 mana.",
+			8.5, 55.0, 13.0, 4.0, ArpgSkillData.TargetType.POINT_AOE, Color(0.32, 0.90, 0.64)
+		),
+		ArpgSkillData.create(
+			"aelira_r", "Hayat Sunağı", "R",
+			"Hedef 6.5m alan: müttefiklere 150 kalkan, düşmanlara 85 hasar + 1.2 sn Sersemletme ve itme. Sonra 5 sn boyunca müttefikleri 0.5 sn'de 36 iyileştirir.",
+			26.0, 120.0, 12.0, 6.5, ArpgSkillData.TargetType.POINT_AOE, Color(0.35, 0.95, 0.68)
 		),
 	]
 	return h
