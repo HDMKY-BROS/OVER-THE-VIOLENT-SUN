@@ -1,0 +1,432 @@
+[gd_resource type="Resource" script_class="SkillTreeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_node.gd" id="1_931bb"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_upgrade.gd" id="2_99d7e"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_modifier.gd" id="3_90a90"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_branch.gd" id="4_771ca"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_data.gd" id="5_07b03"]
+[ext_resource type="Resource" path="res://scripts/skill_tree/data/support_root.tres" id="6_bf536"]
+
+[sub_resource type="Resource" id="Resource_ca49c"]
+script = ExtResource("3_90a90")
+effect = 11
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_122d4"]
+script = ExtResource("2_99d7e")
+display_name = "Parlak Şifa"
+description = "İyileştirme +%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_ca49c")])
+
+[sub_resource type="Resource" id="Resource_bb214"]
+script = ExtResource("3_90a90")
+effect = 3
+value = 0.4
+
+[sub_resource type="Resource" id="Resource_e8e33"]
+script = ExtResource("2_99d7e")
+display_name = "Geniş Işın"
+description = "Işının eni +%40"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_bb214")])
+
+[sub_resource type="Resource" id="Resource_75952"]
+script = ExtResource("3_90a90")
+value = 0.15
+
+[sub_resource type="Resource" id="Resource_28318"]
+script = ExtResource("2_99d7e")
+display_name = "Keskin Işık"
+description = "Hasar ve iyileştirme +%15"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_75952")])
+
+[sub_resource type="Resource" id="Resource_53627"]
+script = ExtResource("3_90a90")
+effect = 4
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_d7f7b"]
+script = ExtResource("2_99d7e")
+display_name = "Uzun Işın"
+description = "Menzil +%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_53627")])
+
+[sub_resource type="Resource" id="Resource_54c56"]
+script = ExtResource("3_90a90")
+effect = 1
+value = -0.25
+
+[sub_resource type="Resource" id="Resource_eae51"]
+script = ExtResource("2_99d7e")
+display_name = "Hızlı Şafak"
+description = "Bekleme −%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_54c56")])
+
+[sub_resource type="Resource" id="Resource_22805"]
+script = ExtResource("3_90a90")
+effect = 2
+value = -0.4
+
+[sub_resource type="Resource" id="Resource_a1bb1"]
+script = ExtResource("2_99d7e")
+display_name = "Hafif Işık"
+description = "Mana bedeli −%40"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_22805")])
+
+[sub_resource type="Resource" id="Resource_adfdc"]
+script = ExtResource("1_931bb")
+id = &"aelira_q"
+display_name = "Şafak Işını"
+type = 0
+max_rank = 10
+skill_id = "aelira_q"
+bronze = Array[ExtResource("2_99d7e")]([SubResource("Resource_122d4"), SubResource("Resource_e8e33")])
+silver = Array[ExtResource("2_99d7e")]([SubResource("Resource_28318"), SubResource("Resource_d7f7b")])
+gold = Array[ExtResource("2_99d7e")]([SubResource("Resource_eae51"), SubResource("Resource_a1bb1")])
+
+[sub_resource type="Resource" id="Resource_7c062"]
+script = ExtResource("3_90a90")
+effect = 10
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_17b5a"]
+script = ExtResource("2_99d7e")
+display_name = "Kalın Zümrüt"
+description = "Kalkan +%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_7c062")])
+
+[sub_resource type="Resource" id="Resource_bbd10"]
+script = ExtResource("3_90a90")
+effect = 3
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_bc7f0"]
+script = ExtResource("2_99d7e")
+display_name = "Geniş Çember"
+description = "Alan +%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_bbd10")])
+
+[sub_resource type="Resource" id="Resource_1ae25"]
+script = ExtResource("3_90a90")
+effect = 5
+value = 0.5
+
+[sub_resource type="Resource" id="Resource_7a54e"]
+script = ExtResource("2_99d7e")
+display_name = "Kalıcı Zümrüt"
+description = "Kalkan süresi +%50"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_1ae25")])
+
+[sub_resource type="Resource" id="Resource_2ccad"]
+script = ExtResource("3_90a90")
+effect = 12
+value = 0.5
+
+[sub_resource type="Resource" id="Resource_4e8d1"]
+script = ExtResource("2_99d7e")
+display_name = "İten Işık"
+description = "Geri itme +%50"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_2ccad")])
+
+[sub_resource type="Resource" id="Resource_3bd50"]
+script = ExtResource("3_90a90")
+effect = 1
+value = -0.2
+
+[sub_resource type="Resource" id="Resource_358be"]
+script = ExtResource("2_99d7e")
+display_name = "Hazır Çember"
+description = "Bekleme −%20"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_3bd50")])
+
+[sub_resource type="Resource" id="Resource_8c331"]
+script = ExtResource("3_90a90")
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_7891c"]
+script = ExtResource("2_99d7e")
+display_name = "Zümrüt Patlaması"
+description = "Hasar ve kalkan +%30"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_8c331")])
+
+[sub_resource type="Resource" id="Resource_d85a1"]
+script = ExtResource("1_931bb")
+id = &"aelira_w"
+display_name = "Zümrüt Kalkan Çemberi"
+type = 0
+max_rank = 10
+required_level = 6
+required_nodes = Array[StringName]([&"aelira_q"])
+skill_id = "aelira_w"
+default_key = 2
+bronze = Array[ExtResource("2_99d7e")]([SubResource("Resource_17b5a"), SubResource("Resource_bc7f0")])
+silver = Array[ExtResource("2_99d7e")]([SubResource("Resource_7a54e"), SubResource("Resource_4e8d1")])
+gold = Array[ExtResource("2_99d7e")]([SubResource("Resource_358be"), SubResource("Resource_7891c")])
+
+[sub_resource type="Resource" id="Resource_e81ea"]
+script = ExtResource("3_90a90")
+effect = 11
+value = 0.08
+
+[sub_resource type="Resource" id="Resource_31f38"]
+script = ExtResource("1_931bb")
+id = &"sifali_eller"
+display_name = "Şifalı Eller"
+description = "Şafak Şifası dalının iyileştirmesi puan başına +%8."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"aelira_q"])
+required_stat = 4
+required_stat_value = 16
+exclusive_group = &"aelira_sifa"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_e81ea")])
+
+[sub_resource type="Resource" id="Resource_9a490"]
+script = ExtResource("3_90a90")
+effect = 10
+value = 0.08
+
+[sub_resource type="Resource" id="Resource_39acc"]
+script = ExtResource("1_931bb")
+id = &"zumrut_zirh"
+display_name = "Zümrüt Zırh"
+description = "Şafak Şifası dalının kalkanı puan başına +%8."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"aelira_q"])
+exclusive_group = &"aelira_sifa"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_9a490")])
+
+[sub_resource type="Resource" id="Resource_e0fa9"]
+script = ExtResource("3_90a90")
+effect = 1
+value = -0.03
+
+[sub_resource type="Resource" id="Resource_ffebd"]
+script = ExtResource("1_931bb")
+id = &"sifa_ustaligi"
+display_name = "Şifa Ustalığı"
+description = "Şafak Şifası dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+type = 2
+required_level = 12
+required_nodes = Array[StringName]([&"aelira_q"])
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_e0fa9")])
+
+[sub_resource type="Resource" id="Resource_4b678"]
+script = ExtResource("4_771ca")
+display_name = "Şafak Şifası"
+nodes = Array[ExtResource("1_931bb")]([SubResource("Resource_adfdc"), SubResource("Resource_d85a1"), SubResource("Resource_31f38"), SubResource("Resource_39acc"), SubResource("Resource_ffebd")])
+
+[sub_resource type="Resource" id="Resource_27919"]
+script = ExtResource("3_90a90")
+effect = 3
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_318f6"]
+script = ExtResource("2_99d7e")
+display_name = "Yayılan Sarmaşık"
+description = "Alan +%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_27919")])
+
+[sub_resource type="Resource" id="Resource_1380a"]
+script = ExtResource("3_90a90")
+effect = 5
+value = 0.4
+
+[sub_resource type="Resource" id="Resource_d1fff"]
+script = ExtResource("2_99d7e")
+display_name = "Uzun Sarmaşık"
+description = "Alanın süresi +%40"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_1380a")])
+
+[sub_resource type="Resource" id="Resource_46faf"]
+script = ExtResource("3_90a90")
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_5f0e8"]
+script = ExtResource("2_99d7e")
+display_name = "Dikenli Işık"
+description = "Hasar +%25"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_46faf")])
+
+[sub_resource type="Resource" id="Resource_2e83b"]
+script = ExtResource("3_90a90")
+effect = 2
+value = -0.3
+
+[sub_resource type="Resource" id="Resource_628b3"]
+script = ExtResource("2_99d7e")
+display_name = "Az Emek"
+description = "Mana bedeli −%30"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_2e83b")])
+
+[sub_resource type="Resource" id="Resource_53fbd"]
+script = ExtResource("3_90a90")
+effect = 1
+value = -0.2
+
+[sub_resource type="Resource" id="Resource_5c86b"]
+script = ExtResource("2_99d7e")
+display_name = "Hızlı Filiz"
+description = "Bekleme −%20"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_53fbd")])
+
+[sub_resource type="Resource" id="Resource_82cd7"]
+script = ExtResource("3_90a90")
+effect = 4
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_f06e5"]
+script = ExtResource("2_99d7e")
+display_name = "Uzak Kök"
+description = "Menzil +%30"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_82cd7")])
+
+[sub_resource type="Resource" id="Resource_40d79"]
+script = ExtResource("1_931bb")
+id = &"aelira_e"
+display_name = "Işık Sarmaşığı"
+type = 0
+max_rank = 10
+skill_id = "aelira_e"
+default_key = 3
+bronze = Array[ExtResource("2_99d7e")]([SubResource("Resource_318f6"), SubResource("Resource_d1fff")])
+silver = Array[ExtResource("2_99d7e")]([SubResource("Resource_5f0e8"), SubResource("Resource_628b3")])
+gold = Array[ExtResource("2_99d7e")]([SubResource("Resource_5c86b"), SubResource("Resource_f06e5")])
+
+[sub_resource type="Resource" id="Resource_e16c9"]
+script = ExtResource("3_90a90")
+effect = 11
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_6d346"]
+script = ExtResource("2_99d7e")
+display_name = "Bereketli Sunak"
+description = "İyileştirme +%30"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_e16c9")])
+
+[sub_resource type="Resource" id="Resource_25f2a"]
+script = ExtResource("3_90a90")
+effect = 10
+value = 0.4
+
+[sub_resource type="Resource" id="Resource_725aa"]
+script = ExtResource("2_99d7e")
+display_name = "Sunağın Siperi"
+description = "Kalkan +%40"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_25f2a")])
+
+[sub_resource type="Resource" id="Resource_7e5d5"]
+script = ExtResource("3_90a90")
+effect = 5
+value = 0.4
+
+[sub_resource type="Resource" id="Resource_e270d"]
+script = ExtResource("2_99d7e")
+display_name = "Uzun Şafak"
+description = "Sunağın süresi +%40"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_7e5d5")])
+
+[sub_resource type="Resource" id="Resource_7962a"]
+script = ExtResource("3_90a90")
+effect = 3
+value = 0.2
+
+[sub_resource type="Resource" id="Resource_f266b"]
+script = ExtResource("2_99d7e")
+display_name = "Büyük Sunak"
+description = "Alan +%20"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_7962a")])
+
+[sub_resource type="Resource" id="Resource_651dc"]
+script = ExtResource("3_90a90")
+effect = 1
+value = -0.2
+
+[sub_resource type="Resource" id="Resource_0ca21"]
+script = ExtResource("2_99d7e")
+display_name = "Yeniden Doğuş"
+description = "Bekleme −%20"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_651dc")])
+
+[sub_resource type="Resource" id="Resource_66a95"]
+script = ExtResource("3_90a90")
+effect = 7
+value = 0.6
+
+[sub_resource type="Resource" id="Resource_a6e29"]
+script = ExtResource("2_99d7e")
+display_name = "Kör Eden Işık"
+description = "Sersemletme süresi +%60"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_66a95")])
+
+[sub_resource type="Resource" id="Resource_b7ee4"]
+script = ExtResource("1_931bb")
+id = &"aelira_r"
+display_name = "Hayat Sunağı"
+type = 0
+max_rank = 10
+required_level = 6
+required_nodes = Array[StringName]([&"aelira_e"])
+skill_id = "aelira_r"
+default_key = 4
+bronze = Array[ExtResource("2_99d7e")]([SubResource("Resource_6d346"), SubResource("Resource_725aa")])
+silver = Array[ExtResource("2_99d7e")]([SubResource("Resource_e270d"), SubResource("Resource_f266b")])
+gold = Array[ExtResource("2_99d7e")]([SubResource("Resource_0ca21"), SubResource("Resource_a6e29")])
+
+[sub_resource type="Resource" id="Resource_1a441"]
+script = ExtResource("3_90a90")
+effect = 25
+value = 0.03
+
+[sub_resource type="Resource" id="Resource_ef48d"]
+script = ExtResource("1_931bb")
+id = &"av_isigi"
+display_name = "Av Işığı"
+description = "Normal saldırıların düşmanı işaretler, parti ona puan başına +%3 fazla vurur. Pasifin Av İşareti de bu kadar güçlenir."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"aelira_e"])
+exclusive_group = &"aelira_isik"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_1a441")])
+
+[sub_resource type="Resource" id="Resource_f4c81"]
+script = ExtResource("3_90a90")
+effect = 21
+value = 0.06
+
+[sub_resource type="Resource" id="Resource_d583d"]
+script = ExtResource("1_931bb")
+id = &"berrak_zihin"
+display_name = "Berrak Zihin"
+description = "En yüksek mana puan başına +%6."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"aelira_e"])
+exclusive_group = &"aelira_isik"
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_f4c81")])
+
+[sub_resource type="Resource" id="Resource_d3200"]
+script = ExtResource("3_90a90")
+effect = 1
+value = -0.03
+
+[sub_resource type="Resource" id="Resource_25c0c"]
+script = ExtResource("1_931bb")
+id = &"isik_ustaligi"
+display_name = "Işık Ustalığı"
+description = "Işık Bağlantısı dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+type = 2
+required_level = 12
+required_nodes = Array[StringName]([&"aelira_e"])
+modifiers = Array[ExtResource("3_90a90")]([SubResource("Resource_d3200")])
+
+[sub_resource type="Resource" id="Resource_c7a1f"]
+script = ExtResource("4_771ca")
+display_name = "Işık Bağlantısı"
+nodes = Array[ExtResource("1_931bb")]([SubResource("Resource_40d79"), SubResource("Resource_b7ee4"), SubResource("Resource_ef48d"), SubResource("Resource_d583d"), SubResource("Resource_25c0c")])
+
+[resource]
+script = ExtResource("5_07b03")
+class_root = ExtResource("6_bf536")
+branches = Array[ExtResource("4_771ca")]([SubResource("Resource_4b678"), SubResource("Resource_c7a1f")])
+starting_node = &"aelira_q"

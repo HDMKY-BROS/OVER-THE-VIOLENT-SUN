@@ -32,6 +32,11 @@ var heal_target: Node3D = null
 var heal_allies: bool = false
 ## Alandaki ayaktaki kahramanlara vuruş başına verilen mana.
 var mana_per_tick_allies: int = 0
+## Vurulan düşmana her vuruşta yavaşlatma ve Av İşareti (issue #111). 0: yok.
+var slow_percent: float = 0.0
+var slow_duration: float = 1.0
+var mark_bonus: float = 0.0
+var mark_duration: float = 2.0
 var spawn_sun_orb: bool = false
 var spawn_pillar_on_burst: bool = false
 ## Ref kurtarmasının zorluğu (issue #81). 0: kurtarma yok, hep tam hasar.
@@ -193,6 +198,8 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 			status.apply_chill(chill_per_tick, freeze_mult)
 		if burn_dps > 0.0 and burn_duration > 0.0:
 			status.apply_burn(burn_dps, burn_duration)
+		status.apply_slow(slow_percent, slow_duration)
+		status.apply_mark(mark_bonus, mark_duration)
 		if is_burst and stun_on_burst > 0.0:
 			status.apply_stun(stun_on_burst)
 	CombatLog.swap_source(previous)

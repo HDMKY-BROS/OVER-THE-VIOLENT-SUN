@@ -1,0 +1,81 @@
+[gd_resource type="Resource" script_class="SkillTreeBranch" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_node.gd" id="1_a0719"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_upgrade.gd" id="2_19d09"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_modifier.gd" id="3_df684"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_branch.gd" id="4_3341e"]
+
+[sub_resource type="Resource" id="Resource_cc274"]
+script = ExtResource("3_df684")
+effect = 20
+value = 0.05
+
+[sub_resource type="Resource" id="Resource_634a2"]
+script = ExtResource("1_a0719")
+id = &"safak_akisi"
+display_name = "Şafak Akışı"
+description = "Mana yenilenmesi puan başına +%5."
+modifiers = Array[ExtResource("3_df684")]([SubResource("Resource_cc274")])
+
+[sub_resource type="Resource" id="Resource_5571d"]
+script = ExtResource("3_df684")
+effect = 27
+value = 0.1
+
+[sub_resource type="Resource" id="Resource_59015"]
+script = ExtResource("1_a0719")
+id = &"son_isik"
+display_name = "Son Işık"
+description = "Canın %35'in altına inince 4 saniyelik kalkan: puan başına azami canın %10'u. 45 saniyede bir çalışır."
+max_rank = 3
+modifiers = Array[ExtResource("3_df684")]([SubResource("Resource_5571d")])
+
+[sub_resource type="Resource" id="Resource_b5f9b"]
+script = ExtResource("3_df684")
+effect = 11
+value = 0.06
+
+[sub_resource type="Resource" id="Resource_b6a43"]
+script = ExtResource("1_a0719")
+id = &"isik_kalbi"
+display_name = "Işık Kalbi"
+description = "İyileştirme miktarın puan başına +%6."
+max_rank = 3
+required_level = 6
+modifiers = Array[ExtResource("3_df684")]([SubResource("Resource_b5f9b")])
+
+[sub_resource type="Resource" id="Resource_51b19"]
+script = ExtResource("3_df684")
+effect = 10
+value = 0.08
+
+[sub_resource type="Resource" id="Resource_1c53c"]
+script = ExtResource("1_a0719")
+id = &"koruyucu_isik"
+display_name = "Koruyucu Işık"
+description = "Kalkan miktarın puan başına +%8."
+max_rank = 3
+required_level = 12
+required_stat = 4
+required_stat_value = 14
+modifiers = Array[ExtResource("3_df684")]([SubResource("Resource_51b19")])
+
+[sub_resource type="Resource" id="Resource_f72c7"]
+script = ExtResource("3_df684")
+effect = 1
+value = -0.03
+
+[sub_resource type="Resource" id="Resource_91cdb"]
+script = ExtResource("1_a0719")
+id = &"derin_nur"
+display_name = "Derin Nur"
+description = "Bütün yeteneklerin bekleme süresi puan başına %3 kısalır."
+max_rank = 3
+required_level = 18
+required_nodes = Array[StringName]([&"koruyucu_isik"])
+modifiers = Array[ExtResource("3_df684")]([SubResource("Resource_f72c7")])
+
+[resource]
+script = ExtResource("4_3341e")
+display_name = "Support kökü"
+nodes = Array[ExtResource("1_a0719")]([SubResource("Resource_634a2"), SubResource("Resource_59015"), SubResource("Resource_b6a43"), SubResource("Resource_1c53c"), SubResource("Resource_91cdb")])

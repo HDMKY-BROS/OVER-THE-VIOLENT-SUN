@@ -20,6 +20,10 @@ const KORGATH_MAX_RAGE: int = 5
 const KORGATH_RAGE_POWER: float = 1.25
 const KORGATH_RAGE_HEAL: float = 0.08
 const KORGATH_COLOR := Color(0.95, 0.42, 0.16)
+## Aelira'nın Av İşareti pasifi (issue #111).
+const AELIRA_MARK_BONUS: float = 0.15
+const AELIRA_MARK_SECONDS: float = 4.0
+const AELIRA_COLOR := Color(0.32, 0.90, 0.64)
 ## StatusEffectComponent geri itme hızını saniyede bu oranla söndürür: gidilen yol = hız / 9.
 const KNOCKBACK_DECAY: float = 9.0
 
@@ -52,6 +56,8 @@ var _cast_node: SkillTreeNode
 ## Şu anki ağır darbenin kalan kombo hakkı (Combo).
 var _combos_left: int = 0
 var _health_regen_accum: float = 0.0
+## Aelira iyileştirme ya da kalkan verdi: sonraki normal saldırı işaret bırakır.
+var _aelira_mark_ready: bool = false
 var _cd_emit_timer: float = 0.0
 
 
@@ -73,6 +79,7 @@ func setup(p_player: Player, p_hero: ArpgHeroData, level: int = 1, reset_mana: b
 	if reset_mana or not same_hero:
 		reset_cooldowns()
 		passive_counter = 0
+		_aelira_mark_ready = false
 	max_cooldowns = [0.0, 5.0, 10.0, 8.0, 25.0]
 	for i: int in mini(p_hero.skills.size(), 5):
 		max_cooldowns[i] = p_hero.skills[i].cooldown
@@ -205,6 +212,15 @@ func on_auto_attack_hit(target_enemy: Enemy) -> void:
 			passive_stacks_changed.emit(passive_counter, KORGATH_MAX_RAGE)
 
 
+## Sunucuda çalışır: menzilli normal saldırı atılırken Player sorar. Aelira'nın işareti hazırsa harcar.
+## Menzilli kahramanlarda on_auto_attack_hit çalışmaz, işareti mermi taşır.
+func take_mark_shot() -> bool:
+	if not multiplayer.is_server() or not _aelira_mark_ready:
+		return false
+	_aelira_mark_ready = false
+	return true
+
+
 ## Sunucuda çalışır: Q/W/E/R (slot 1..4) yeteneğini çalıştırır.
 func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float = 1.0) -> bool:
 	if not multiplayer.is_server() or _player == null or _player.health.is_dead():
@@ -272,6 +288,14 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 			_cast_korgath_e(target_point, mult)
 		"korgath_r":
 			_cast_korgath_r(target_point, mult)
+		"aelira_q":
+			_cast_aelira_q(target_point, mult)
+		"aelira_w":
+			_cast_aelira_w(target_point, mult)
+		"aelira_e":
+			_cast_aelira_e(target_point, mult)
+		"aelira_r":
+			_cast_aelira_r(target_point, mult)
 		_:
 			return false
 
@@ -693,6 +717,120 @@ func _cast_korgath_r(target_point: Vector3, mult: float) -> void:
 	zone.save_dc = _get_save_dc()
 	zone.ignore_armor = false
 	zone.color = KORGATH_COLOR
+	_player.get_parent().add_child(zone)
+	zone.global_position = Vector3(center.x, 0.0, center.z)
+
+
+# ==============================================================================
+# AELIRA (DESTEK, issue #111) YETENEKLERİ
+# Hepsi execute_skill'den çağrılır, yani sadece sunucuda çalışır.
+# ==============================================================================
+
+## Ayaktaki kahramanlar (kendisi dahil). Yerdeki, Aciz ve ölü olanlar destek almaz.
+func _get_standing_allies() -> Array[Player]:
+	var result: Array[Player] = []
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		var ally := node as Player
+		if ally != null and not ally.health.is_dead() and not ally.is_down():
+			result.append(ally)
+	return result
+
+
+func _aelira_heal(ally: Player, amount: int) -> void:
+	_aelira_mark_ready = true
+	var gained: int = ally.health.heal(amount)
+	if gained > 0:
+		VfxHelper.spawn_floating_text(_player.get_parent(), ally.global_position, "+%d" % gained, Color(0.35, 0.95, 0.45))
+
+
+## Alandaki ayaktaki müttefiklere kalkan verir.
+func _aelira_shield_allies(center: Vector3, radius: float, amount: int, duration: float) -> void:
+	for ally: Player in _get_standing_allies():
+		if _flat_dist(ally.global_position, center) <= radius:
+			_aelira_mark_ready = true
+			ally.health.apply_shield(amount, duration)
+			VfxHelper.spawn_floating_text(_player.get_parent(), ally.global_position + Vector3.UP * 0.4, "KALKAN +%d" % amount, AELIRA_COLOR, true)
+
+
+func _cast_aelira_q(target_point: Vector3, mult: float) -> void:
+	var dir: Vector3 = _flat_direction_to(target_point)
+	_face_player(dir)
+	var start: Vector3 = _player.global_position
+	var end: Vector3 = start + dir * 14.0 * _tree_mult(Effect.RANGE)
+	var width: float = 1.6 * _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_beam(_player.get_parent(), start, end, width, Color(0.45, 0.96, 0.70), 0.35)
+
+	var heal_mult: float = mult * _tree_mult(Effect.HEAL)
+	var reached_ally: bool = false
+	for ally: Player in _get_standing_allies():
+		var closest: Vector3 = _closest_point_on_segment_xz(ally.global_position, start, end)
+		if ally != _player and _flat_dist(ally.global_position, closest) <= width:
+			reached_ally = true
+			_aelira_heal(ally, roundi(95.0 * heal_mult))
+	if not reached_ally and not _player.is_down():
+		_aelira_heal(_player, roundi(48.0 * heal_mult))
+
+	for enemy: Enemy in _get_all_alive_enemies():
+		var closest: Vector3 = _closest_point_on_segment_xz(enemy.global_position, start, end)
+		if _flat_dist(enemy.global_position, closest) <= width:
+			enemy.health.take_damage(roundi(65.0 * mult), true, false)
+			if enemy.status != null:
+				enemy.status.apply_slow(0.3, 2.5)
+
+
+func _cast_aelira_w(target_point: Vector3, mult: float) -> void:
+	var center: Vector3 = _clamp_point_in_range(target_point, 12.0 * _tree_mult(Effect.RANGE))
+	_face_player(_flat_direction_to(center))
+	var radius: float = 4.5 * _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_burst(_player.get_parent(), center, radius, AELIRA_COLOR, 0.4)
+	VfxHelper.spawn_ring(_player.get_parent(), center, radius, AELIRA_COLOR, 0.5)
+	_aelira_shield_allies(center, radius, roundi(180.0 * mult * _tree_mult(Effect.SHIELD)), 4.0 * _tree_mult(Effect.DURATION))
+	for enemy: Enemy in _get_enemies_in_radius(center, radius):
+		enemy.health.take_damage(roundi(35.0 * mult), true, false)
+		if enemy.status != null:
+			enemy.status.apply_knockback(enemy.global_position - center, 10.0 * _tree_mult(Effect.KNOCKBACK))
+
+
+func _cast_aelira_e(target_point: Vector3, mult: float) -> void:
+	var center: Vector3 = _clamp_point_in_range(target_point, 13.0 * _tree_mult(Effect.RANGE))
+	_face_player(_flat_direction_to(center))
+	var zone := AoeZone.new()
+	zone.radius = 4.0 * _tree_mult(Effect.RADIUS)
+	zone.duration = 3.5 * _tree_mult(Effect.DURATION)
+	zone.tick_interval = 0.5
+	zone.tick_damage = roundi(22.0 * mult)
+	zone.save_dc = _get_save_dc()
+	zone.mana_per_tick_allies = 10
+	zone.slow_percent = 0.4
+	zone.mark_bonus = AELIRA_MARK_BONUS
+	zone.color = AELIRA_COLOR
+	_player.get_parent().add_child(zone)
+	zone.global_position = Vector3(center.x, 0.0, center.z)
+
+
+func _cast_aelira_r(target_point: Vector3, mult: float) -> void:
+	var center: Vector3 = _clamp_point_in_range(target_point, 12.0 * _tree_mult(Effect.RANGE))
+	_face_player(_flat_direction_to(center))
+	var radius: float = 6.5 * _tree_mult(Effect.RADIUS)
+	var color := Color(0.35, 0.95, 0.68)
+	VfxHelper.spawn_pillar(_player.get_parent(), center, radius, color, 0.6)
+	VfxHelper.spawn_ring(_player.get_parent(), center, radius, color, 0.6)
+	_aelira_shield_allies(center, radius, roundi(150.0 * mult * _tree_mult(Effect.SHIELD)), 4.0)
+	for enemy: Enemy in _get_enemies_in_radius(center, radius):
+		enemy.health.take_damage(roundi(85.0 * mult), true, false)
+		if enemy.status != null:
+			enemy.status.apply_knockback(enemy.global_position - center, 11.0 * _tree_mult(Effect.KNOCKBACK))
+			enemy.status.apply_stun(1.2 * _tree_mult(Effect.STUN_DURATION))
+
+	# Şafak sunağı
+	var zone := AoeZone.new()
+	zone.radius = radius
+	zone.duration = 5.0 * _tree_mult(Effect.DURATION)
+	zone.tick_interval = 0.5
+	zone.tick_damage = 0
+	zone.heal_allies = true
+	zone.heal_per_tick = roundi(36.0 * mult * _tree_mult(Effect.HEAL))
+	zone.color = color
 	_player.get_parent().add_child(zone)
 	zone.global_position = Vector3(center.x, 0.0, center.z)
 

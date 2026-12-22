@@ -395,7 +395,7 @@ func _build_hero_select_overlay() -> void:
 
 	var outer_vbox := VBoxContainer.new()
 	outer_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	outer_vbox.add_theme_constant_override("separation", 18)
+	outer_vbox.add_theme_constant_override("separation", 8)
 	center.add_child(outer_vbox)
 
 	var title := _make_label("ARENA HORDE — KAHRAMANINI SEÇ", 30, COLOR_ACCENT)
@@ -408,12 +408,13 @@ func _build_hero_select_overlay() -> void:
 
 	var cards_hbox := HBoxContainer.new()
 	cards_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards_hbox.add_theme_constant_override("separation", 18)
+	cards_hbox.add_theme_constant_override("separation", 8)
 	outer_vbox.add_child(cards_hbox)
 
 	for hero: ArpgHeroData in HeroCatalog.get_all_heroes():
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(315.0, 520.0)
+		# 5 kart 1152 birime (1280x720 pencere) sığar (issue #111).
+		card.custom_minimum_size = Vector2(218.0, 520.0)
 		card.add_theme_stylebox_override("panel", _make_panel_style(COLOR_CARD_BG, hero.accent_color, 2, 10))
 		cards_hbox.add_child(card)
 
@@ -423,7 +424,7 @@ func _build_hero_select_overlay() -> void:
 
 		# LoL / Arcane boyalı kahraman portresi
 		var art_frame := PanelContainer.new()
-		art_frame.custom_minimum_size = Vector2(0.0, 178.0)
+		art_frame.custom_minimum_size = Vector2(0.0, 140.0)
 		var art_style := _make_panel_style(Color(0.04, 0.05, 0.08), hero.accent_color, 1, 6)
 		art_style.content_margin_left = 2.0
 		art_style.content_margin_right = 2.0
@@ -442,7 +443,7 @@ func _build_hero_select_overlay() -> void:
 		var badge := _make_label(hero.get_class_label(), 12, hero.accent_color)
 		cv.add_child(badge)
 
-		var hname := _make_label("%s — %s" % [hero.display_name, hero.title], 20, COLOR_TEXT)
+		var hname := _make_label("%s — %s" % [hero.display_name, hero.title], 18, COLOR_TEXT)
 		cv.add_child(hname)
 
 		var hdesc := _make_label(hero.summary, 12, COLOR_MUTED)
@@ -454,6 +455,7 @@ func _build_hero_select_overlay() -> void:
 			hero.max_health, int(hero.max_mana), hero.armor, hero.attack_damage, range_text
 		]
 		var hstats := _make_label(stat_str, 12, COLOR_XP)
+		hstats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(hstats)
 
 		var sep := HSeparator.new()
