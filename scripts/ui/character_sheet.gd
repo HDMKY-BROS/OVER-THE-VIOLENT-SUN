@@ -11,6 +11,11 @@ const COLOR_ACCENT := Color(1.0, 0.62, 0.18)
 const COLOR_HEADER := Color(0.85, 0.78, 0.62)
 const COLOR_MUTED := Color(0.62, 0.63, 0.68)
 
+## Savaş satırları, yukarıdan aşağıya. Adlar TooltipText.describe_combat_row'a gider.
+const COMBAT_ROWS: Array[StringName] = [
+	&"health", &"damage", &"attack_speed", &"attack_bonus", &"armor_class", &"saves", &"save_dc",
+]
+
 var _player: Player
 var _races: Array[Resource] = []
 var _backgrounds: Array[Resource] = []
@@ -21,7 +26,8 @@ var _race_option: OptionButton
 var _background_option: OptionButton
 var _race_text: Label
 var _points_label: Label
-var _combat_label: Label
+## COMBAT_ROWS sırasıyla.
+var _combat_labels: Array[Label] = []
 var _effects_label: Label
 var _skill_points_label: Label
 var _rights_label: Label
@@ -159,7 +165,7 @@ func _refresh() -> void:
 
 func _refresh_combat(block: StatBlock) -> void:
 	var is_ranged: bool = _player.arpg_hero_data.is_ranged
-	_combat_label.text = "\n".join([
+	var lines: PackedStringArray = [
 		"Can: %d   (can zarı d%d)" % [_player.health.max_health, block.class_data.hit_die],
 		"Normal saldırı hasarı: %d" % _player._attack.damage,
 		"Saldırı hızı: %.2f / sn" % _player._attack.attack_speed,
@@ -175,7 +181,9 @@ func _refresh_combat(block: StatBlock) -> void:
 		"Kurtarma:  Fort %s   Ref %s   Will %s" % [
 			_signed(block.get_fort()), _signed(block.get_ref()), _signed(block.get_will())],
 		"Büyülerinin zorluğu: %d" % block.get_save_dc(),
-	])
+	]
+	for i: int in COMBAT_ROWS.size():
+		_combat_labels[i].text = lines[i]
 	_effects_label.text = "\n".join([
 		"Normal saldırı hasarı  %s" % _percent(StatRules.attack_damage_multiplier(
 			is_ranged, block.get_mod(StatRules.Stat.STR), block.get_mod(StatRules.Stat.DEX))),
@@ -266,7 +274,7 @@ func _build_left(box: VBoxContainer) -> void:
 
 	_points_label = _add_label(box, "", COLOR_HEADER)
 	for i: int in StatRules.STAT_COUNT:
-		var row := _add_row(box, StatRules.STAT_NAMES[i], 60.0, _on_stat_pressed.bind(i))
+		var row := _add_row(box, StatRules.STAT_NAMES[i], 60.0, _on_stat_pressed.bind(i), _tip(TooltipText.describe_stat, i))
 		_stat_minus.append(row[1])
 		_stat_values.append(row[2])
 		_stat_plus.append(row[3])
@@ -276,14 +284,18 @@ func _build_left(box: VBoxContainer) -> void:
 	_add_button(buttons, "Puanları sıfırla", _on_clear_pressed)
 
 	_add_label(box, "Savaş", COLOR_HEADER)
-	_combat_label = _add_label(box, "", Color.WHITE)
+	var combat := VBoxContainer.new()
+	combat.add_theme_constant_override(&"separation", 1)
+	box.add_child(combat)
+	for row_name: StringName in COMBAT_ROWS:
+		_combat_labels.append(_add_label(combat, "", Color.WHITE, _tip(TooltipText.describe_combat_row, row_name)))
 
 
 func _build_right(box: VBoxContainer) -> void:
 	_rights_label = _add_label(box, "", COLOR_HEADER)
 	_skill_points_label = _add_label(box, "", COLOR_HEADER)
 	for i: int in SkillDefs.NAMES.size():
-		var row := _add_row(box, SkillDefs.NAMES[i], 130.0, _on_skill_pressed.bind(i))
+		var row := _add_row(box, SkillDefs.NAMES[i], 130.0, _on_skill_pressed.bind(i), _tip(TooltipText.describe_ability, i))
 		_skill_names.append(row[0])
 		_skill_minus.append(row[1])
 		_skill_values.append(row[2])
@@ -302,14 +314,19 @@ func _add_column(parent: Control, width: float) -> VBoxContainer:
 	return box
 
 
+## Üstüne gelince çağrılacak açıklama (issue #145). Stat sistemi kapalıysa boş.
+func _tip(describe: Callable, what: Variant) -> Callable:
+	return func() -> Dictionary: return describe.call(_player, what) if _get_block() != null else {}
+
+
 ## Satır: ad, − düğmesi, değer, + düğmesi. callback(adım) çağrılır. Sırayla dördünü döndürür.
-func _add_row(parent: Control, text: String, name_width: float, callback: Callable) -> Array[Control]:
+func _add_row(parent: Control, text: String, name_width: float, callback: Callable, tip: Callable) -> Array[Control]:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
-	var name_label := _add_label(row, text, Color.WHITE)
+	var name_label := _add_label(row, text, Color.WHITE, tip)
 	name_label.custom_minimum_size.x = name_width
 	var minus := _add_button(row, "−", func() -> void: callback.call(-1))
-	var value := _add_label(row, "", Color.WHITE)
+	var value := _add_label(row, "", Color.WHITE, tip)
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var plus := _add_button(row, "+", func() -> void: callback.call(1))
@@ -330,8 +347,12 @@ func _add_option(parent: Control, text: String, items: Array[Resource], callback
 	return option
 
 
-func _add_label(parent: Control, text: String, color: Color) -> Label:
+## tip verilirse üstüne gelince açıklama çıkar.
+func _add_label(parent: Control, text: String, color: Color, tip: Callable = Callable()) -> Label:
 	var label := Label.new()
+	if tip.is_valid():
+		label = TooltipText.TipLabel.new()
+		(label as TooltipText.TipLabel).tip = tip
 	label.text = text
 	label.add_theme_color_override(&"font_color", color)
 	label.add_theme_font_size_override(&"font_size", 14)

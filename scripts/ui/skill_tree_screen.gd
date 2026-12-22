@@ -14,6 +14,7 @@ const COLOR_TAKEN := Color(0.5, 0.9, 0.55)
 const COLOR_BLOCKED := Color(1.0, 0.5, 0.42)
 const COLUMN_WIDTH: float = 205.0
 const DETAIL_WIDTH: float = 430.0
+const DETAIL_HEIGHT: float = 530.0
 ## Ayrıntının kaydırma çubuğuna kalan yeri.
 const SCROLL_BAR_WIDTH: float = 10.0
 const NOTICE_TIME: float = 6.0
@@ -26,7 +27,9 @@ var _seen_state: SkillTreeState
 var _seen_dropped: int = 0
 
 var _panel: PanelContainer
+## Geri verilen puan yazısı: ekran kapalıyken altta, açıkken "Takılı" satırının yerinde.
 var _notice: Label
+var _panel_notice: Label
 var _points_label: Label
 var _equipped_label: Label
 var _columns: HBoxContainer
@@ -36,12 +39,16 @@ var _name_label: Label
 var _tag_label: Label
 ## Açıklama, şimdiki → sonraki puan, bedel (TooltipText).
 var _body: RichTextLabel
-## Daha az önemli ayrıntılar, düğmelerin altında ve soluk.
+## Daha az önemli ayrıntılar, soluk. Aktif yetenekte kademelere yer kalsın diye kapalı başlar.
 var _details: RichTextLabel
+var _details_button: Button
+var _show_details: bool = false
+var _scroll: ScrollContainer
 var _blocker_label: Label
 var _point_button: Button
 ## Sadece aktif yeteneklerde görünen bölüm.
 var _active_box: VBoxContainer
+var _equip_row: HBoxContainer
 var _tier_labels: Array[Label] = []
 ## Kademe × 2 seçenek, sırayla.
 var _upgrade_buttons: Array[Button] = []
@@ -75,11 +82,13 @@ func open() -> void:
 	get_tree().call_group(CharacterSheet.GROUP, &"close")
 	get_tree().call_group(FeatPicker.GROUP, &"close")
 	_panel.show()
+	_refresh_notice()
 	_refresh()
 
 
 func close() -> void:
 	_panel.hide()
+	_refresh_notice()
 
 
 ## Yerelde çalışır: T açar/kapar, Esc kapatır.
@@ -146,16 +155,32 @@ func _on_stats_refreshed() -> void:
 
 func _show_notice(text: String) -> void:
 	_notice.text = text
-	_notice.show()
+	_refresh_notice()
 	get_tree().create_timer(NOTICE_TIME).timeout.connect(func() -> void:
 		if is_instance_valid(_notice) and _notice.text == text:
-			_notice.hide())
+			_notice.text = ""
+			_refresh_notice())
+
+
+func _refresh_notice() -> void:
+	var has_notice: bool = not _notice.text.is_empty()
+	_notice.visible = has_notice and not _panel.visible
+	_panel_notice.text = _notice.text
+	_panel_notice.visible = has_notice
+	_equipped_label.visible = not has_notice
 
 
 # --- Gösterim ---
 
 func _select(node: SkillTreeNode) -> void:
 	_selected = node
+	_scroll.scroll_vertical = 0
+	_refresh()
+
+
+func _on_details_pressed() -> void:
+	_show_details = not _show_details
+	_scroll.scroll_vertical = 0
 	_refresh()
 
 
@@ -236,6 +261,10 @@ func _refresh_detail(block: StatBlock) -> void:
 	_blocker_label.visible = not blockers.is_empty()
 	_point_button.disabled = not blockers.is_empty()
 
+	_details.visible = base == null or _show_details
+	_details_button.visible = base != null
+	_details_button.text = "Ayrıntıları gizle" if _show_details else "Ayrıntılar"
+	_equip_row.visible = base != null
 	_active_box.visible = base != null
 	if base == null:
 		return
@@ -278,6 +307,7 @@ func _build_ui() -> void:
 	_notice.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	# En altta durur: üstte feat ekranının yazısı, ortada karakter ekranı var.
 	_notice.offset_top = -26.0
+	_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_notice.add_theme_color_override(&"font_outline_color", Color.BLACK)
@@ -311,6 +341,9 @@ func _build_ui() -> void:
 	_points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_button(top, "Kapat (T)", close)
 	_equipped_label = _add_label(root, "", Color.WHITE, 13)
+	_panel_notice = _add_label(root, "", COLOR_ACCENT, 13)
+	_panel_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_panel_notice.hide()
 
 	_columns = HBoxContainer.new()
 	_columns.add_theme_constant_override(&"separation", 12)
@@ -319,26 +352,50 @@ func _build_ui() -> void:
 
 
 func _build_detail() -> void:
-	# Uzun açıklama ekrandan taşmasın diye ayrıntı kaydırılır.
-	var scroll := ScrollContainer.new()
-	scroll.name = "Detail"
-	scroll.custom_minimum_size = Vector2(DETAIL_WIDTH, 500.0)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_columns.add_child(scroll)
+	# Üst bölüm sabit: ad, "Puan bas" ve "Tuşa tak" hep görünür. Altındaki metin ve kademeler kaydırılır.
 	var detail := VBoxContainer.new()
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.name = "Detail"
+	detail.custom_minimum_size = Vector2(DETAIL_WIDTH, DETAIL_HEIGHT)
 	detail.add_theme_constant_override(&"separation", 4)
-	scroll.add_child(detail)
-	_name_label = _add_label(detail, "", COLOR_ACCENT, 17)
+	_columns.add_child(detail)
+	var name_row := HBoxContainer.new()
+	detail.add_child(name_row)
+	_name_label = _add_label(name_row, "", COLOR_ACCENT, 17)
+	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_details_button = _add_button(name_row, "", _on_details_pressed)
 	_tag_label = _add_wrapped_label(detail, COLOR_HEADER)
-	_point_button = _add_button(detail, "Puan bas (+1)", _on_point_pressed)
+
+	var action_row := HBoxContainer.new()
+	detail.add_child(action_row)
+	_point_button = _add_button(action_row, "Puan bas (+1)", _on_point_pressed)
+	_point_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_equip_row = HBoxContainer.new()
+	action_row.add_child(_equip_row)
+	_add_label(_equip_row, "Tuşa tak:", COLOR_HEADER, 13)
+	for slot: int in range(1, SkillTreeState.SLOT_COUNT):
+		var button := _add_button(_equip_row, SkillTreeNode.SkillKey.find_key(slot), _on_equip_pressed.bind(slot))
+		button.toggle_mode = true
+		button.custom_minimum_size.x = 44.0
+		_equip_buttons.append(button)
 	_blocker_label = _add_wrapped_label(detail, COLOR_BLOCKED)
+
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_style_scroll_bar(_scroll.get_v_scroll_bar())
+	detail.add_child(_scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override(&"separation", 4)
+	_scroll.add_child(content)
 	_body = TooltipText.create_body()
-	detail.add_child(_body)
+	content.add_child(_body)
+	_details = TooltipText.create_body()
+	content.add_child(_details)
 
 	_active_box = VBoxContainer.new()
-	_active_box.add_theme_constant_override(&"separation", 3)
-	detail.add_child(_active_box)
+	_active_box.add_theme_constant_override(&"separation", 1)
+	content.add_child(_active_box)
 	for tier: int in SkillTreeState.TIER_COUNT:
 		_tier_labels.append(_add_label(_active_box, "", COLOR_HEADER, 13))
 		var row := HBoxContainer.new()
@@ -349,18 +406,19 @@ func _build_detail() -> void:
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			button.add_theme_font_size_override(&"font_size", 12)
 			_upgrade_buttons.append(button)
-	var equip_row := HBoxContainer.new()
-	_active_box.add_child(equip_row)
-	_add_label(equip_row, "Tuşa tak:", COLOR_HEADER, 13)
-	for slot: int in range(1, SkillTreeState.SLOT_COUNT):
-		var button := _add_button(equip_row, SkillTreeNode.SkillKey.find_key(slot), _on_equip_pressed.bind(slot))
-		button.toggle_mode = true
-		button.custom_minimum_size.x = 44.0
-		_equip_buttons.append(button)
+	_add_wrapped_label(content, COLOR_MUTED).text = "Geri almak için karakter ekranında (C) \"Puanları sıfırla\"."
 
-	_details = TooltipText.create_body()
-	detail.add_child(_details)
-	_add_wrapped_label(detail, COLOR_MUTED).text = "Geri almak için karakter ekranında (C) \"Puanları sıfırla\"."
+
+## Çubuk sadece taşan içerikte çıkar. Parlak renk ve koyu yol, aşağıda devamı olduğunu belli eder.
+func _style_scroll_bar(bar: VScrollBar) -> void:
+	bar.custom_minimum_size.x = SCROLL_BAR_WIDTH
+	for style_name: StringName in [&"scroll", &"grabber", &"grabber_highlight", &"grabber_pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(1.0, 1.0, 1.0, 0.12) if style_name == &"scroll" else COLOR_ACCENT
+		style.set_corner_radius_all(4)
+		style.content_margin_left = SCROLL_BAR_WIDTH / 2.0
+		style.content_margin_right = SCROLL_BAR_WIDTH / 2.0
+		bar.add_theme_stylebox_override(style_name, style)
 
 
 ## Ağacın düğmelerini kurar: her dal bir sütun, seviyeler alt alta.

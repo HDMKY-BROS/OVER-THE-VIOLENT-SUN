@@ -20,6 +20,14 @@ const COLOR_TEXT := Color(0.93, 0.91, 0.87)
 const COLOR_MUTED := Color(0.68, 0.67, 0.72)
 const COLOR_XP := Color(0.92, 0.74, 0.24)
 
+## Pasif mührü. Stat sistemi açıkken ipucu TooltipText'ten gelir, kapalıyken tooltip_text görünür (issue #145).
+class TipCrest extends WarHudStyle.PassiveCrest:
+	var tip: Callable
+
+	func _make_custom_tooltip(_for_text: String) -> Object:
+		return TooltipText.create_tip(tip.call())
+
+
 var _player: Player
 var _wave_manager: WaveManager
 
@@ -299,7 +307,9 @@ func _build_battle_row(parent: Control) -> void:
 	_potion_label = _add_pouch_labels(_potion_button, "[F]", "İksir")
 
 	_portrait = WarHudStyle.ShieldBossPortrait.new()
-	_passive_crest = WarHudStyle.PassiveCrest.new()
+	var crest := TipCrest.new()
+	crest.tip = func() -> Dictionary: return TooltipText.describe_skill(_player, 0)
+	_passive_crest = crest
 	_passive_crest.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_passive_crest.offset_left = -17.0
 	_passive_crest.offset_top = -3.0
@@ -341,7 +351,9 @@ func _build_info_row(parent: Control) -> void:
 
 ## Q / W / E / R levhası: renk şeridi, tuş, mana bedeli, ad ve bekleme karartması.
 func _make_skill_plate(slot_index: int, key_text: String) -> Button:
-	var slot: Button = _make_forged_button(Vector2(115.0, 74.0), WarHudStyle.COLOR_IRON_LIGHT)
+	var tip_button := TooltipText.TipButton.new()
+	tip_button.tip = func() -> Dictionary: return TooltipText.describe_skill(_player, slot_index)
+	var slot: Button = _make_forged_button(Vector2(115.0, 74.0), WarHudStyle.COLOR_IRON_LIGHT, tip_button)
 	slot.pressed.connect(_on_skill_button_pressed.bind(slot_index))
 	_skill_buttons.append(slot)
 
@@ -406,8 +418,7 @@ func _add_cooldown_overlay(slot: Button, font_size: int) -> void:
 	_skill_cd_labels.append(cd_lbl)
 
 
-func _make_forged_button(min_size: Vector2, bg: Color) -> Button:
-	var button := Button.new()
+func _make_forged_button(min_size: Vector2, bg: Color, button: Button = Button.new()) -> Button:
 	button.custom_minimum_size = min_size
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.focus_mode = Control.FOCUS_NONE
