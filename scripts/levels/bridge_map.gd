@@ -1,0 +1,38 @@
+class_name BridgeMap
+extends Node3D
+## Büyük haritanın (bridge_01) kök scripti (issue #130, karar kaydı 0007).
+##
+## Haritada yeni kahraman sistemi (Player + ArpgHeroData) oynanır. Bu script alt paneli kurar ve
+## kahramanın öldürdüğü düşmanın ödülünü verir. Siviller, goblinler ve kaya düşmesi kendi
+## düğümlerindedir. Stat sistemi (Player.enable_stats) burada kapalıdır.
+##
+## Ağ notu: harita şimdilik tek oyunculudur. Ödülü sadece sunucu verir (multiplayer.is_server()),
+## panel sadece görüntüdür.
+
+@onready var _player: Player = $Player
+@onready var _enemies: Node3D = $Enemies
+
+
+func _ready() -> void:
+	var hud := ArenaHud.new()
+	hud.name = "ArenaHud"
+	add_child(hud)
+	hud.bind(_player, null)
+	hud.use_map_layout()
+	if multiplayer.is_server():
+		_enemies.child_entered_tree.connect(_on_enemy_added)
+
+
+## Sunucuda çalışır.
+func _on_enemy_added(node: Node) -> void:
+	var enemy := node as Enemy
+	if enemy != null:
+		enemy.killed.connect(_on_enemy_killed)
+
+
+## Sunucuda çalışır: ödül sadece son vuruşu kahraman yaptıysa verilir. Bu haritada düşman
+## tarafları birbirini de öldürür (issue #77), onların kavgası altın ve XP kazandırmaz.
+func _on_enemy_killed(_enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
+	var killer := CombatLog.source as Player
+	if killer != null:
+		killer.add_rewards(gold_reward, xp_reward)

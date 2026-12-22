@@ -3,7 +3,7 @@
 [ext_resource type="Texture2D" path="res://assets/textures/pbr/moss_albedo.png" id="1_177ql"]
 [ext_resource type="PackedScene" path="res://scenes/levels/horde_spawner.tscn" id="1_hspwn"]
 [ext_resource type="Texture2D" path="res://assets/textures/pbr/moss_normal.png" id="2_31ncu"]
-[ext_resource type="PackedScene" path="res://scenes/heroes/veyra/veyra.tscn" id="2_x1jei"]
+[ext_resource type="PackedScene" uid="uid://b7rxsxyoujcgq" path="res://scenes/player/player.tscn" id="2_x1jei"]
 [ext_resource type="PackedScene" path="res://scenes/camera/top_down_camera.tscn" id="3_agkkk"]
 [ext_resource type="Texture2D" path="res://assets/textures/pbr/moss_rough.png" id="3_twvs2"]
 [ext_resource type="Texture2D" path="res://assets/textures/pbr/cobble_diff.jpg" id="4_p2sg5"]
@@ -50,6 +50,7 @@
 [ext_resource type="PackedScene" path="res://scenes/maps/bridge_01_gate_mouth.tscn" id="48_gatem"]
 [ext_resource type="Script" path="res://scripts/world/gate_sequence.gd" id="49_gateseq"]
 [ext_resource type="Script" path="res://scripts/world/player_block_zone.gd" id="50_pblock"]
+[ext_resource type="Script" path="res://scripts/levels/bridge_map.gd" id="51_bmap"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_f43kd"]
 
@@ -438,6 +439,7 @@ bottom_radius = 1.8
 height = 0.04
 
 [node name="Bridge01" type="Node3D" unique_id=1941483225]
+script = ExtResource("51_bmap")
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=884626211]
 transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 0, 0)
@@ -3795,14 +3797,6 @@ respawn_delay = 15.0
 
 [node name="Player" parent="." unique_id=601426033 instance=ExtResource("2_x1jei")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -186, 0, 102)
-sprite_height = 2.6
-mana_regen = 2.0
-xp_per_kill = 40
-auto_attack_when_idle = true
-attack_move_acquire_bonus = 2.0
-health_per_level = 40
-mana_per_level = 20
-damage_per_level = 3
 
 [node name="TopDownCamera" parent="." unique_id=1430347474 node_paths=PackedStringArray("target") instance=ExtResource("3_agkkk")]
 target = NodePath("../Player")
