@@ -105,6 +105,7 @@ func bind_glb_model(
 ## clips: rol -> PackedScene. Roller: idle, run, attack, evade, death,
 ## skill_q, skill_w, skill_e, skill_r. Olmayan rol oynatılmaz.
 ## timing: rol -> Vector3(başlangıç oranı, bitiş oranı, süre sn), bkz. _clip_timing.
+## pinned_roles: gövdesi yatayda hiç kaymayacak roller (ör. sıçrama), bkz. _pin_root.
 ## Mixamo iskeletinde zemin Y=0'dadır; model sadece boyuna göre ölçeklenir.
 func bind_mixamo_model(
 	model_scene: PackedScene,
@@ -112,7 +113,8 @@ func bind_mixamo_model(
 	tint_multiply: Color,
 	clips: Dictionary,
 	timing: Dictionary = {},
-	yaw_offset_deg: float = 180.0
+	yaw_offset_deg: float = 180.0,
+	pinned_roles: Array[String] = []
 ) -> Node3D:
 	if model_scene == null:
 		return null
@@ -142,6 +144,8 @@ func bind_mixamo_model(
 			continue
 		anim.loop_mode = Animation.LOOP_LINEAR if role in MIXAMO_LOOPING_ROLES else Animation.LOOP_NONE
 		var drift: float = _remove_root_drift(anim)
+		if role in pinned_roles:
+			_pin_root(anim)
 		if role == "run" and anim.length > 0.0:
 			_run_reference_speed = drift * s / anim.length
 		library.add_animation(StringName(role), anim)
@@ -399,6 +403,19 @@ static func _remove_root_drift(anim: Animation) -> float:
 			anim.track_set_key_value(track, key, value)
 		return Vector2(last.x - first.x, last.z - first.z).length()
 	return 0.0
+
+
+## Kök kemiği yatayda (X ve Z) iskeletin ortasına sabitler, sadece yukarı aşağı oynar.
+## Klibin ortasında ileri atılan hareketlerde model kahramanın yerinden ayrılmasın diye.
+static func _pin_root(anim: Animation) -> void:
+	for track: int in anim.get_track_count():
+		if anim.track_get_type(track) != Animation.TYPE_POSITION_3D:
+			continue
+		if StringName(anim.track_get_path(track).get_concatenated_subnames()) != MIXAMO_ROOT_BONE:
+			continue
+		for key: int in anim.track_get_key_count(track):
+			var value: Vector3 = anim.track_get_key_value(track, key)
+			anim.track_set_key_value(track, key, Vector3(0.0, value.y, 0.0))
 
 
 func _refresh_material_effects() -> void:
