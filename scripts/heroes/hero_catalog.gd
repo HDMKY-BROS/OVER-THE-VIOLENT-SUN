@@ -1,6 +1,6 @@
 class_name HeroCatalog
 extends RefCounted
-## Test ve prototip için 3 sınıfın kahramanlarını (Tank, Savaşçı, Büyücü) üretir.
+## Test ve prototip için oynanabilir kahramanları üretir.
 
 
 static func get_all_heroes() -> Array[ArpgHeroData]:
@@ -8,6 +8,7 @@ static func get_all_heroes() -> Array[ArpgHeroData]:
 		create_barok(),
 		create_veyra(),
 		create_solarion(),
+		create_korgath(),
 	]
 
 
@@ -205,6 +206,64 @@ static func create_solarion() -> ArpgHeroData:
 			"solarion_r", "Kıyamet Güneşi", "R",
 			"4 sn boyunca hedef 6m alanda düşmanları merkeze çeken dev bir güneş çağırır (48/tık) ve 140 hasarlık süpernovayla biter!",
 			26.0, 130.0, 13.0, 6.0, ArpgSkillData.TargetType.POINT_AOE, Color(1.0, 0.3, 0.08)
+		),
+	]
+	return h
+
+
+## 4. DÖVÜŞÇÜ — Korgath "Kül Kıran" (issue #110)
+static func create_korgath() -> ArpgHeroData:
+	var h := ArpgHeroData.new()
+	h.id = "korgath"
+	h.stat_class = load("res://scripts/stats/data/classes/fighter.tres") as ClassData
+	h.default_background = load("res://scripts/stats/data/backgrounds/kiralik_kilic.tres") as BackgroundData
+	h.skill_tree = load("res://scripts/skill_tree/data/korgath_tree.tres") as SkillTreeData
+	h.display_name = "Korgath"
+	h.title = "Kül Kıran"
+	h.hero_class = ArpgHeroData.HeroClass.FIGHTER
+	h.main_role = ArpgHeroData.Role.DAMAGE
+	h.side_role = ArpgHeroData.Role.FRONTLINE
+	h.summary = "Ağır güreş tutuşları, yere çakışları ve kombo patlatan ağır darbeleriyle düşman saflarını dağıtan Kara Ork dövüşçü."
+	h.portrait_path = "res://assets/heroes/korgath_portrait.jpg"
+	h.primary_color = Color(0.16, 0.16, 0.17)
+	h.secondary_color = Color(0.42, 0.32, 0.22)
+	h.accent_color = Color(0.92, 0.36, 0.16)
+	h.max_health = 660
+	h.health_regen = 3.8
+	h.max_mana = 220.0
+	h.mana_regen = 7.0
+	h.move_speed = 5.3
+	h.attack_damage = 44
+	h.attack_speed = 1.30
+	h.attack_range = 2.3
+	h.armor = 13.0
+	h.is_ranged = false
+	h.projectile_color = Color(0.95, 0.48, 0.20)
+	h.skills = [
+		ArpgSkillData.create(
+			"korgath_p", "Çukur Öfkesi", "P",
+			"Pasif: Vuruşlar ve yetenekler Öfke biriktirir (en fazla 5). 5 yükte sonraki yetenek yükleri harcar: +%25 güç ve eksik canın %8'i kadar iyileşme.",
+			0.0, 0.0, 0.0, 0.0, ArpgSkillData.TargetType.PASSIVE, Color(0.92, 0.36, 0.16)
+		),
+		ArpgSkillData.create(
+			"korgath_q", "Kemik Çatlatan Kapan", "Q",
+			"Önündeki konideki düşmanları önüne çeker ve yere çarpar: 85 hasar + 0.8 sn Sersemletme. Ağır darbe: kombo patlatır.",
+			4.5, 35.0, 4.5, 3.5, ArpgSkillData.TargetType.DIRECTION, Color(0.95, 0.48, 0.20)
+		),
+		ArpgSkillData.create(
+			"korgath_w", "Kül Narası", "W",
+			"Çevresindeki düşmanlara 55 hasar ve 2.5 sn %30 yavaşlatma; kendine 4 sn 160 kalkan.",
+			9.0, 45.0, 0.0, 4.5, ArpgSkillData.TargetType.SELF_INSTANT, Color(0.72, 0.62, 0.55)
+		),
+		ArpgSkillData.create(
+			"korgath_e", "Güreşçi Atlayışı", "E",
+			"Hedef noktaya atlayıp yere çakılır: 75 hasar, 1 sn Sersemletme ve merkeze kısa çekme. Ağır darbe: kombo patlatır.",
+			7.0, 50.0, 8.0, 3.4, ArpgSkillData.TargetType.DASH, Color(0.92, 0.36, 0.16)
+		),
+		ArpgSkillData.create(
+			"korgath_r", "Kül Kıran Çakışı", "R",
+			"Hedef 5.5m alana dev çakış: 175 hasar + 1.8 sn Sersemletme ve 4 sn çatlak zemin (0.5 sn'de 28 hasar). Ağır darbe: kombo patlatır.",
+			24.0, 100.0, 7.5, 5.5, ArpgSkillData.TargetType.POINT_AOE, Color(1.0, 0.42, 0.14)
 		),
 	]
 	return h

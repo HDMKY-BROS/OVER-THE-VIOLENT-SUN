@@ -1,6 +1,6 @@
 class_name HeroAbilityController
 extends Node
-## 3 kahramanın (Barok, Veyra, Solarion) tüm pasif ve aktif Q / W / E / R yeteneklerini yürütür.
+## Kahramanların tüm pasif ve aktif Q / W / E / R yeteneklerini yürütür.
 ##
 ## Ağ notu: bekleme süreleri, mana tüketimi, hasar ve durum etkileri yalnızca sunucuda hesaplanır
 ## (multiplayer.is_server()).
@@ -15,6 +15,13 @@ const Effect = SkillModifier.Effect
 ## Tank yeteneklerinin vurduğu düşman başına tehdit puanı (issue #87) ve Meydan okumanın süresi.
 const BAROK_THREAT: Dictionary[String, float] = {"q": 60.0, "w": 80.0, "e": 40.0, "r": 100.0}
 const TAUNT_SECONDS: float = 3.0
+## Korgath'ın Öfke pasifi (issue #110).
+const KORGATH_MAX_RAGE: int = 5
+const KORGATH_RAGE_POWER: float = 1.25
+const KORGATH_RAGE_HEAL: float = 0.08
+const KORGATH_COLOR := Color(0.95, 0.42, 0.16)
+## StatusEffectComponent geri itme hızını saniyede bu oranla söndürür: gidilen yol = hız / 9.
+const KNOCKBACK_DECAY: float = 9.0
 
 ## Takılı yetenekler ya da sayıları değişince (HUD yenilensin).
 signal skills_changed
@@ -193,6 +200,9 @@ func on_auto_attack_hit(target_enemy: Enemy) -> void:
 		"veyra":
 			if target_enemy.status != null:
 				target_enemy.status.apply_chill(1)
+		"korgath":
+			passive_counter = mini(passive_counter + 1, KORGATH_MAX_RAGE)
+			passive_stacks_changed.emit(passive_counter, KORGATH_MAX_RAGE)
 
 
 ## Sunucuda çalışır: Q/W/E/R (slot 1..4) yeteneğini çalıştırır.
@@ -221,6 +231,8 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 
 	_combos_left = Combo.MAX_PER_BLOW
 	var mult: float = damage_scale * (1.35 if empowered else 1.0)
+	if hero.id == "korgath":
+		mult *= _korgath_use_rage()
 	var tree: SkillTreeState = _get_tree_state()
 	_cast_node = tree.get_equipped(slot_index) if tree != null else null
 	if _cast_node != null:
@@ -252,6 +264,14 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 			_cast_solarion_e(target_point, mult, radius_mult)
 		"solarion_r":
 			_cast_solarion_r(target_point, mult, radius_mult)
+		"korgath_q":
+			_cast_korgath_q(target_point, mult)
+		"korgath_w":
+			_cast_korgath_w(mult)
+		"korgath_e":
+			_cast_korgath_e(target_point, mult)
+		"korgath_r":
+			_cast_korgath_r(target_point, mult)
 		_:
 			return false
 
@@ -569,6 +589,115 @@ func _cast_solarion_r(target_point: Vector3, mult: float, radius_mult: float) ->
 
 
 # ==============================================================================
+# KORGATH (DÖVÜŞÇÜ / GÜREŞÇİ, issue #110) YETENEKLERİ
+# Hepsi execute_skill'den çağrılır, yani sadece sunucuda çalışır.
+# ==============================================================================
+
+## Yetenek kullanılınca: 5 yük varsa harcar ve güç çarpanını döner, yoksa 1 yük ekler.
+func _korgath_use_rage() -> float:
+	var power: float = 1.0
+	if passive_counter >= KORGATH_MAX_RAGE:
+		passive_counter = 0
+		power = KORGATH_RAGE_POWER
+		# Aciz kahraman (canı 0 puanda) bedavaya kalkmasın (issue #85).
+		if not _player.is_down():
+			_player.health.heal(roundi(float(_player.health.max_health - _player.health.current_health) * KORGATH_RAGE_HEAL))
+		VfxHelper.spawn_floating_text(_player.get_parent(), _player.global_position + Vector3.UP * 0.5, "ÖFKE PATLAMASI!", KORGATH_COLOR, true)
+	else:
+		passive_counter += 1
+	passive_stacks_changed.emit(passive_counter, KORGATH_MAX_RAGE)
+	return power
+
+
+## Düşmanı noktaya çeker. part: aradaki yolun ne kadarı (1 = tamamı), noktayı geçmez.
+func _pull_enemy_to(enemy: Enemy, point: Vector3, part: float) -> void:
+	if enemy.status == null:
+		return
+	var way: Vector3 = point - enemy.global_position
+	way.y = 0.0
+	enemy.status.apply_knockback(way, way.length() * KNOCKBACK_DECAY * minf(part * _tree_mult(Effect.PULL), 1.0))
+
+
+func _cast_korgath_q(target_point: Vector3, mult: float) -> void:
+	var dir: Vector3 = _flat_direction_to(target_point)
+	_face_player(dir)
+	var origin: Vector3 = _player.global_position
+	var reach: float = 4.5 * _tree_mult(Effect.RADIUS)
+	var front: Vector3 = origin + dir * 1.6
+	VfxHelper.spawn_beam(_player.get_parent(), origin + dir * reach, front, 1.8, KORGATH_COLOR, 0.3)
+	VfxHelper.spawn_burst(_player.get_parent(), front, 2.0, KORGATH_COLOR, 0.35)
+
+	var dmg: int = roundi(85.0 * mult)
+	for enemy: Enemy in _get_enemies_in_radius(origin, reach):
+		var to_enemy: Vector3 = enemy.global_position - origin
+		to_enemy.y = 0.0
+		if to_enemy.length_squared() < 0.01 or dir.dot(to_enemy.normalized()) >= 0.35:
+			_pull_enemy_to(enemy, front, 0.8)
+			_heavy_blow(enemy)
+			enemy.health.take_damage(dmg, false, false)
+			if enemy.status != null:
+				enemy.status.apply_stun(0.8 * _tree_mult(Effect.STUN_DURATION))
+
+
+func _cast_korgath_w(mult: float) -> void:
+	var origin: Vector3 = _player.global_position
+	var radius: float = 4.5 * _tree_mult(Effect.RADIUS)
+	var shield_amount: int = roundi(160.0 * mult * _tree_mult(Effect.SHIELD))
+	_player.health.apply_shield(shield_amount, 4.0 * _tree_mult(Effect.DURATION))
+	VfxHelper.spawn_ring(_player.get_parent(), origin, radius, Color(0.72, 0.62, 0.55), 0.45)
+	VfxHelper.spawn_floating_text(_player.get_parent(), origin + Vector3.UP * 0.4, "KALKAN +%d" % shield_amount, KORGATH_COLOR, true)
+	for enemy: Enemy in _get_enemies_in_radius(origin, radius):
+		enemy.health.take_damage(roundi(55.0 * mult), false, false)
+		if enemy.status != null:
+			enemy.status.apply_slow(0.3, 2.5)
+
+
+func _cast_korgath_e(target_point: Vector3, mult: float) -> void:
+	var start: Vector3 = _player.global_position
+	var dest: Vector3 = _resolve_dash_destination(target_point, 8.0 * _tree_mult(Effect.RANGE))
+	_face_player(_flat_direction_to(dest))
+	VfxHelper.spawn_beam(_player.get_parent(), start, dest, 1.0, KORGATH_COLOR, 0.3)
+	_teleport_player(dest)
+
+	var radius: float = 3.4 * _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_burst(_player.get_parent(), dest, radius, KORGATH_COLOR, 0.4)
+	VfxHelper.spawn_ring(_player.get_parent(), dest, radius, KORGATH_COLOR, 0.45)
+	var dmg: int = roundi(75.0 * mult)
+	for enemy: Enemy in _get_enemies_in_radius(dest, radius):
+		_pull_enemy_to(enemy, dest, 0.4)
+		_heavy_blow(enemy)
+		enemy.health.take_damage(dmg, false, false)
+		if enemy.status != null:
+			enemy.status.apply_stun(1.0 * _tree_mult(Effect.STUN_DURATION))
+
+
+func _cast_korgath_r(target_point: Vector3, mult: float) -> void:
+	var center: Vector3 = _clamp_point_in_range(target_point, 7.5 * _tree_mult(Effect.RANGE))
+	_face_player(_flat_direction_to(center))
+	var radius: float = 5.5 * _tree_mult(Effect.RADIUS)
+	VfxHelper.spawn_pillar(_player.get_parent(), center, radius, KORGATH_COLOR, 0.6)
+	VfxHelper.spawn_ring(_player.get_parent(), center, radius, KORGATH_COLOR, 0.6)
+	var dmg: int = roundi(175.0 * mult)
+	for enemy: Enemy in _get_enemies_in_radius(center, radius):
+		_heavy_blow(enemy)
+		enemy.health.take_damage(dmg, false, true)
+		if enemy.status != null:
+			enemy.status.apply_stun(1.8 * _tree_mult(Effect.STUN_DURATION))
+
+	# Çatlak zemin
+	var zone := AoeZone.new()
+	zone.radius = radius
+	zone.duration = 4.0 * _tree_mult(Effect.DURATION)
+	zone.tick_interval = 0.5
+	zone.tick_damage = roundi(28.0 * mult)
+	zone.save_dc = _get_save_dc()
+	zone.ignore_armor = false
+	zone.color = KORGATH_COLOR
+	_player.get_parent().add_child(zone)
+	zone.global_position = Vector3(center.x, 0.0, center.z)
+
+
+# ==============================================================================
 # YARDIMCILAR
 # ==============================================================================
 
@@ -584,6 +713,8 @@ func _get_passive_max() -> int:
 		return 4
 	if hero.id == "solarion":
 		return 3
+	if hero.id == "korgath":
+		return KORGATH_MAX_RAGE
 	return 0
 
 

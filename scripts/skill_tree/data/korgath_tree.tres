@@ -1,0 +1,429 @@
+[gd_resource type="Resource" script_class="SkillTreeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_node.gd" id="1_ccd2c"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_upgrade.gd" id="2_05b9c"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_modifier.gd" id="3_f7eaf"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_branch.gd" id="4_8a33d"]
+[ext_resource type="Script" path="res://scripts/skill_tree/skill_tree_data.gd" id="5_1fa79"]
+[ext_resource type="Resource" path="res://scripts/skill_tree/data/fighter_root.tres" id="6_7414e"]
+
+[sub_resource type="Resource" id="Resource_8ba10"]
+script = ExtResource("3_f7eaf")
+effect = 3
+value = 0.2
+
+[sub_resource type="Resource" id="Resource_9591c"]
+script = ExtResource("2_05b9c")
+display_name = "Geniş Kapan"
+description = "Alan +%20"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_8ba10")])
+
+[sub_resource type="Resource" id="Resource_d55ea"]
+script = ExtResource("3_f7eaf")
+effect = 7
+value = 0.4
+
+[sub_resource type="Resource" id="Resource_ab8a9"]
+script = ExtResource("2_05b9c")
+display_name = "Çatlayan Kemik"
+description = "Sersemletme süresi +%40"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_d55ea")])
+
+[sub_resource type="Resource" id="Resource_46744"]
+script = ExtResource("3_f7eaf")
+value = 0.15
+
+[sub_resource type="Resource" id="Resource_67822"]
+script = ExtResource("2_05b9c")
+display_name = "Ağır Çarpma"
+description = "Hasar +%15"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_46744")])
+
+[sub_resource type="Resource" id="Resource_4bb06"]
+script = ExtResource("3_f7eaf")
+effect = 13
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_102e3"]
+script = ExtResource("2_05b9c")
+display_name = "Güçlü Çekiş"
+description = "Çekme gücü +%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_4bb06")])
+
+[sub_resource type="Resource" id="Resource_8676e"]
+script = ExtResource("3_f7eaf")
+effect = 1
+value = -0.25
+
+[sub_resource type="Resource" id="Resource_a3c93"]
+script = ExtResource("2_05b9c")
+display_name = "Hızlı Kapan"
+description = "Bekleme −%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_8676e")])
+
+[sub_resource type="Resource" id="Resource_b243d"]
+script = ExtResource("3_f7eaf")
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_839dc"]
+script = ExtResource("2_05b9c")
+display_name = "Kemik Öğüten"
+description = "Hasar +%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_b243d")])
+
+[sub_resource type="Resource" id="Resource_c9014"]
+script = ExtResource("1_ccd2c")
+id = &"korgath_q"
+display_name = "Kemik Çatlatan Kapan"
+type = 0
+max_rank = 10
+skill_id = "korgath_q"
+bronze = Array[ExtResource("2_05b9c")]([SubResource("Resource_9591c"), SubResource("Resource_ab8a9")])
+silver = Array[ExtResource("2_05b9c")]([SubResource("Resource_67822"), SubResource("Resource_102e3")])
+gold = Array[ExtResource("2_05b9c")]([SubResource("Resource_a3c93"), SubResource("Resource_839dc")])
+
+[sub_resource type="Resource" id="Resource_8a4ef"]
+script = ExtResource("3_f7eaf")
+effect = 4
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_0910d"]
+script = ExtResource("2_05b9c")
+display_name = "Uzun Atlayış"
+description = "Atlama mesafesi +%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_8a4ef")])
+
+[sub_resource type="Resource" id="Resource_7ddd9"]
+script = ExtResource("3_f7eaf")
+effect = 3
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_6a77c"]
+script = ExtResource("2_05b9c")
+display_name = "Büyük Çakılış"
+description = "Alan +%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_7ddd9")])
+
+[sub_resource type="Resource" id="Resource_f6dbe"]
+script = ExtResource("3_f7eaf")
+value = 0.2
+
+[sub_resource type="Resource" id="Resource_c6a28"]
+script = ExtResource("2_05b9c")
+display_name = "Ezici İniş"
+description = "Hasar +%20"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_f6dbe")])
+
+[sub_resource type="Resource" id="Resource_5a683"]
+script = ExtResource("3_f7eaf")
+effect = 7
+value = 0.6
+
+[sub_resource type="Resource" id="Resource_6c840"]
+script = ExtResource("2_05b9c")
+display_name = "Sersemleten İniş"
+description = "Sersemletme süresi +%60"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_5a683")])
+
+[sub_resource type="Resource" id="Resource_bcd83"]
+script = ExtResource("3_f7eaf")
+effect = 1
+value = -0.25
+
+[sub_resource type="Resource" id="Resource_3a96d"]
+script = ExtResource("2_05b9c")
+display_name = "Bitmeyen Atlayış"
+description = "Bekleme −%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_bcd83")])
+
+[sub_resource type="Resource" id="Resource_75bb6"]
+script = ExtResource("3_f7eaf")
+effect = 2
+value = -0.4
+
+[sub_resource type="Resource" id="Resource_cfc8b"]
+script = ExtResource("2_05b9c")
+display_name = "Hafif Ayak"
+description = "Mana bedeli −%40"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_75bb6")])
+
+[sub_resource type="Resource" id="Resource_eb9af"]
+script = ExtResource("1_ccd2c")
+id = &"korgath_e"
+display_name = "Güreşçi Atlayışı"
+type = 0
+max_rank = 10
+required_level = 6
+required_nodes = Array[StringName]([&"korgath_q"])
+skill_id = "korgath_e"
+default_key = 3
+bronze = Array[ExtResource("2_05b9c")]([SubResource("Resource_0910d"), SubResource("Resource_6a77c")])
+silver = Array[ExtResource("2_05b9c")]([SubResource("Resource_c6a28"), SubResource("Resource_6c840")])
+gold = Array[ExtResource("2_05b9c")]([SubResource("Resource_3a96d"), SubResource("Resource_cfc8b")])
+
+[sub_resource type="Resource" id="Resource_582e1"]
+script = ExtResource("3_f7eaf")
+effect = 3
+value = 0.06
+
+[sub_resource type="Resource" id="Resource_38425"]
+script = ExtResource("1_ccd2c")
+id = &"demir_pence"
+display_name = "Demir Pençe"
+description = "Kapan dalı yeteneklerinin alanı puan başına +%6."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"korgath_q"])
+exclusive_group = &"korgath_kapan"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_582e1")])
+
+[sub_resource type="Resource" id="Resource_69a78"]
+script = ExtResource("3_f7eaf")
+effect = 7
+value = 0.1
+
+[sub_resource type="Resource" id="Resource_f69ce"]
+script = ExtResource("1_ccd2c")
+id = &"kirici_tutus"
+display_name = "Kırıcı Tutuş"
+description = "Kapan dalı yeteneklerinin sersemletme süresi puan başına +%10."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"korgath_q"])
+required_stat_value = 16
+exclusive_group = &"korgath_kapan"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_69a78")])
+
+[sub_resource type="Resource" id="Resource_31843"]
+script = ExtResource("3_f7eaf")
+effect = 1
+value = -0.03
+
+[sub_resource type="Resource" id="Resource_c4aa4"]
+script = ExtResource("1_ccd2c")
+id = &"kapan_ustaligi"
+display_name = "Kapan Ustalığı"
+description = "Kapan dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+type = 2
+required_level = 12
+required_nodes = Array[StringName]([&"korgath_q"])
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_31843")])
+
+[sub_resource type="Resource" id="Resource_80e5c"]
+script = ExtResource("4_8a33d")
+display_name = "Kapan"
+nodes = Array[ExtResource("1_ccd2c")]([SubResource("Resource_c9014"), SubResource("Resource_eb9af"), SubResource("Resource_38425"), SubResource("Resource_f69ce"), SubResource("Resource_c4aa4")])
+
+[sub_resource type="Resource" id="Resource_0608a"]
+script = ExtResource("3_f7eaf")
+effect = 10
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_56ba5"]
+script = ExtResource("2_05b9c")
+display_name = "Kalın Kül"
+description = "Kalkan +%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_0608a")])
+
+[sub_resource type="Resource" id="Resource_7266a"]
+script = ExtResource("3_f7eaf")
+effect = 5
+value = 0.5
+
+[sub_resource type="Resource" id="Resource_503cb"]
+script = ExtResource("2_05b9c")
+display_name = "Uzun Nara"
+description = "Kalkan süresi +%50"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_7266a")])
+
+[sub_resource type="Resource" id="Resource_659f5"]
+script = ExtResource("3_f7eaf")
+effect = 3
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_6d240"]
+script = ExtResource("2_05b9c")
+display_name = "Geniş Nara"
+description = "Alan +%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_659f5")])
+
+[sub_resource type="Resource" id="Resource_fea91"]
+script = ExtResource("3_f7eaf")
+effect = 2
+value = -0.3
+
+[sub_resource type="Resource" id="Resource_ff48c"]
+script = ExtResource("2_05b9c")
+display_name = "Rahat Nefes"
+description = "Mana bedeli −%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_fea91")])
+
+[sub_resource type="Resource" id="Resource_2f957"]
+script = ExtResource("3_f7eaf")
+effect = 1
+value = -0.2
+
+[sub_resource type="Resource" id="Resource_1cab8"]
+script = ExtResource("2_05b9c")
+display_name = "Sık Nara"
+description = "Bekleme −%20"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_2f957")])
+
+[sub_resource type="Resource" id="Resource_d983c"]
+script = ExtResource("3_f7eaf")
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_0ace5"]
+script = ExtResource("2_05b9c")
+display_name = "Yakan Nara"
+description = "Hasar ve kalkan +%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_d983c")])
+
+[sub_resource type="Resource" id="Resource_a7d2d"]
+script = ExtResource("1_ccd2c")
+id = &"korgath_w"
+display_name = "Kül Narası"
+type = 0
+max_rank = 10
+skill_id = "korgath_w"
+default_key = 2
+bronze = Array[ExtResource("2_05b9c")]([SubResource("Resource_56ba5"), SubResource("Resource_503cb")])
+silver = Array[ExtResource("2_05b9c")]([SubResource("Resource_6d240"), SubResource("Resource_ff48c")])
+gold = Array[ExtResource("2_05b9c")]([SubResource("Resource_1cab8"), SubResource("Resource_0ace5")])
+
+[sub_resource type="Resource" id="Resource_a7f15"]
+script = ExtResource("3_f7eaf")
+effect = 7
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_79bdc"]
+script = ExtResource("2_05b9c")
+display_name = "Yer Yaran"
+description = "Sersemletme süresi +%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_a7f15")])
+
+[sub_resource type="Resource" id="Resource_19e33"]
+script = ExtResource("3_f7eaf")
+effect = 5
+value = 0.4
+
+[sub_resource type="Resource" id="Resource_2fb9c"]
+script = ExtResource("2_05b9c")
+display_name = "Derin Çatlak"
+description = "Çatlak zeminin süresi +%40"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_19e33")])
+
+[sub_resource type="Resource" id="Resource_774cd"]
+script = ExtResource("3_f7eaf")
+effect = 3
+value = 0.25
+
+[sub_resource type="Resource" id="Resource_7aafa"]
+script = ExtResource("2_05b9c")
+display_name = "Büyük Çatlak"
+description = "Alan +%25"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_774cd")])
+
+[sub_resource type="Resource" id="Resource_75704"]
+script = ExtResource("3_f7eaf")
+effect = 4
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_10e3d"]
+script = ExtResource("2_05b9c")
+display_name = "Uzaktan Çakış"
+description = "Menzil +%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_75704")])
+
+[sub_resource type="Resource" id="Resource_dfe22"]
+script = ExtResource("3_f7eaf")
+value = 0.3
+
+[sub_resource type="Resource" id="Resource_25fcd"]
+script = ExtResource("2_05b9c")
+display_name = "Yıkım"
+description = "Hasar +%30"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_dfe22")])
+
+[sub_resource type="Resource" id="Resource_22813"]
+script = ExtResource("3_f7eaf")
+effect = 1
+value = -0.2
+
+[sub_resource type="Resource" id="Resource_201de"]
+script = ExtResource("2_05b9c")
+display_name = "Dinmeyen Öfke"
+description = "Bekleme −%20"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_22813")])
+
+[sub_resource type="Resource" id="Resource_064b7"]
+script = ExtResource("1_ccd2c")
+id = &"korgath_r"
+display_name = "Kül Kıran Çakışı"
+type = 0
+max_rank = 10
+required_level = 6
+required_nodes = Array[StringName]([&"korgath_w"])
+skill_id = "korgath_r"
+default_key = 4
+bronze = Array[ExtResource("2_05b9c")]([SubResource("Resource_79bdc"), SubResource("Resource_2fb9c")])
+silver = Array[ExtResource("2_05b9c")]([SubResource("Resource_7aafa"), SubResource("Resource_10e3d")])
+gold = Array[ExtResource("2_05b9c")]([SubResource("Resource_25fcd"), SubResource("Resource_201de")])
+
+[sub_resource type="Resource" id="Resource_2f82c"]
+script = ExtResource("3_f7eaf")
+effect = 22
+value = 50.0
+
+[sub_resource type="Resource" id="Resource_fd76f"]
+script = ExtResource("1_ccd2c")
+id = &"kizgin_kan"
+display_name = "Kızgın Kan"
+description = "Can puan başına +50."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"korgath_w"])
+exclusive_group = &"korgath_ofke"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_2f82c")])
+
+[sub_resource type="Resource" id="Resource_3a242"]
+script = ExtResource("3_f7eaf")
+value = 0.05
+
+[sub_resource type="Resource" id="Resource_3bbd1"]
+script = ExtResource("1_ccd2c")
+id = &"kul_ofkesi"
+display_name = "Kül Öfkesi"
+description = "Öfke dalı yeteneklerinin gücü puan başına +%5."
+max_rank = 3
+required_level = 6
+required_nodes = Array[StringName]([&"korgath_w"])
+required_stat_value = 16
+exclusive_group = &"korgath_ofke"
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_3a242")])
+
+[sub_resource type="Resource" id="Resource_96dbe"]
+script = ExtResource("3_f7eaf")
+effect = 1
+value = -0.03
+
+[sub_resource type="Resource" id="Resource_d1d7b"]
+script = ExtResource("1_ccd2c")
+id = &"ofke_ustaligi"
+display_name = "Öfke Ustalığı"
+description = "Öfke dalı yeteneklerinin bekleme süresi puan başına %3 kısalır."
+type = 2
+required_level = 12
+required_nodes = Array[StringName]([&"korgath_w"])
+modifiers = Array[ExtResource("3_f7eaf")]([SubResource("Resource_96dbe")])
+
+[sub_resource type="Resource" id="Resource_6bbe9"]
+script = ExtResource("4_8a33d")
+display_name = "Öfke"
+nodes = Array[ExtResource("1_ccd2c")]([SubResource("Resource_a7d2d"), SubResource("Resource_064b7"), SubResource("Resource_fd76f"), SubResource("Resource_3bbd1"), SubResource("Resource_d1d7b")])
+
+[resource]
+script = ExtResource("5_1fa79")
+class_root = ExtResource("6_7414e")
+branches = Array[ExtResource("4_8a33d")]([SubResource("Resource_80e5c"), SubResource("Resource_6bbe9")])
+starting_node = &"korgath_q"
