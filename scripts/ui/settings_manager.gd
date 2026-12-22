@@ -13,8 +13,11 @@ const SECTION_CAMERA: String = "camera"
 const SECTION_KEYS: String = "keys"
 const SECTION_CURSOR: String = "cursor"
 const SECTION_AUDIO: String = "audio"
+const SECTION_UI: String = "ui"
 const MIN_PAN_SPEED: float = 5.0
 const MAX_PAN_SPEED: float = 60.0
+const MIN_MINIMAP_SIZE: int = 130
+const MAX_MINIMAP_SIZE: int = 300
 
 ## İmleç boyutları: piksel -> menüde görünen ad.
 const CURSOR_SIZES: Dictionary[int, String] = {32: "Küçük (32 px)", 48: "Orta (48 px)", 64: "Büyük (64 px)"}
@@ -49,6 +52,11 @@ var cursor_size: int = 48:
 		if not value in CURSOR_SIZES:
 			return
 		cursor_size = value
+		_on_changed()
+## Mini haritanın kenarı, ekran pikseli. MobaMinimap okur.
+var minimap_size: int = 190:
+	set(value):
+		minimap_size = clampi(value, MIN_MINIMAP_SIZE, MAX_MINIMAP_SIZE)
 		_on_changed()
 ## Müzik ve efekt sesi: 0 kapalı, 1 tam. AudioManager okur.
 var music_volume: float = 0.8:
@@ -89,6 +97,9 @@ func load_settings() -> void:
 	var size: Variant = file.get_value(SECTION_CURSOR, "size", cursor_size)
 	if size is int:
 		cursor_size = size
+	var map_size: Variant = file.get_value(SECTION_UI, "minimap_size", minimap_size)
+	if map_size is int or map_size is float:
+		minimap_size = int(map_size)
 	var music: Variant = file.get_value(SECTION_AUDIO, "music_volume", music_volume)
 	if music is float or music is int:
 		music_volume = music
@@ -109,6 +120,7 @@ func save_settings() -> void:
 	file.set_value(SECTION_CAMERA, "edge_pan_enabled", edge_pan_enabled)
 	file.set_value(SECTION_CAMERA, "edge_pan_speed", edge_pan_speed)
 	file.set_value(SECTION_CURSOR, "size", cursor_size)
+	file.set_value(SECTION_UI, "minimap_size", minimap_size)
 	file.set_value(SECTION_AUDIO, "music_volume", music_volume)
 	file.set_value(SECTION_AUDIO, "sfx_volume", sfx_volume)
 	for action: StringName in REBINDABLE:

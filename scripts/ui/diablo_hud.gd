@@ -101,7 +101,7 @@ var _banner_sub: Label
 var _banner_tween: Tween
 
 # Mini-Harita, Envanter & Demirci/Tüccar Panelleri
-var _minimap: DiabloMinimap
+var _minimap: MobaMinimap
 var _inventory_panel: PanelContainer
 var _inv_stats_label: Label
 var _inv_equipped_labels: Dictionary = {}
@@ -144,7 +144,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		toggle_shop()
 		return
-	if event.is_action_pressed("toggle_minimap"):
+	if event.is_action_pressed("toggle_minimap") and not _minimap.is_menu_open():
 		get_viewport().set_input_as_handled()
 		toggle_minimap()
 		return
@@ -453,7 +453,7 @@ func _build_quick_hero_bar() -> void:
 	help_btn.add_theme_font_size_override("font_size", 11)
 	help_btn.add_theme_stylebox_override("normal", _make_panel_style(COLOR_BG, COLOR_BORDER, 1, 3, 4.0, 2.0))
 	help_btn.add_theme_color_override("font_color", COLOR_GOLD)
-	help_btn.tooltip_text = "Kontroller:\n• Sol/Sağ Tık: Yürü, Saldır, Etkileş, Varil Kır (Sol Basılı: Akıcı Yürü)\n• Shift: Kaçınma Taklası (i-frame + Varil Kırar!)  |  F: Can İksiri\n• Q / W / E / R: Yetenekler (2x tuş: hızlı kullan)\n• I: Envanter & Yetenek Puanı  |  B: Demirci  |  M: Mini Harita\n• S: Dur  |  A + Sol Tık: Attack-Move  |  1-5: Kahraman Değiştir"
+	help_btn.tooltip_text = "Kontroller:\n• Sol/Sağ Tık: Yürü, Saldır, Etkileş, Varil Kır (Sol Basılı: Akıcı Yürü)\n• Shift: Kaçınma Taklası (i-frame + Varil Kırar!)  |  F: Can İksiri\n• Q / W / E / R: Yetenekler (2x tuş: hızlı kullan)\n• I: Envanter & Yetenek Puanı  |  B: Demirci  |  M: Mini Harita\n• Alt + Sol Tık: Ping (haritada da)  |  Alt basılı: Haritada kahraman portreleri\n• S: Dur  |  A + Sol Tık: Attack-Move  |  1-5: Kahraman Değiştir"
 	hbox.add_child(help_btn)
 
 
@@ -738,14 +738,9 @@ func _build_status_pills() -> void:
 
 
 func _build_minimap() -> void:
-	_minimap = DiabloMinimap.new()
+	# Yerini ve boyutunu kendisi ayarlar (Ayarlar > Mini harita boyutu).
+	_minimap = MobaMinimap.new()
 	_minimap.name = "Minimap"
-	_minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_minimap.offset_left = -142.0
-	_minimap.offset_top = -142.0
-	_minimap.offset_right = -10.0
-	_minimap.offset_bottom = -10.0
-	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_minimap)
 
 
