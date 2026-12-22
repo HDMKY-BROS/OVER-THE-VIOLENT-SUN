@@ -50,6 +50,8 @@ static func _ensure() -> AudioManager:
 func _ready() -> void:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.bus = &"Master"
+	# Oyun durunca efektler susar, müzik sürer.
+	_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music_player)
 
 	for i: int in 12:

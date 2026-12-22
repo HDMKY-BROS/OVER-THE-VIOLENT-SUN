@@ -88,7 +88,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Yerelde çalışır: yazıları günceller, bekleyen açılışı yapar.
 func _process(delta: float) -> void:
 	_dropped_timer -= delta
-	if _open_pending:
+	# Oyun durmuşken durdurma menüsünün üstüne kendiliğinden açılmasın.
+	if _open_pending and not get_tree().paused:
 		_calm_timer -= delta
 		if _calm_timer <= 0.0:
 			_calm_timer = CALM_CHECK_INTERVAL
