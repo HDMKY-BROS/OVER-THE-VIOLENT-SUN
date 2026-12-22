@@ -157,9 +157,12 @@ func _build_quick_hero_bar() -> void:
 	vbox.add_theme_constant_override("separation", 6)
 	_root.add_child(vbox)
 
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 6)
-	vbox.add_child(hbox)
+	# İki sütun: tek sıra, ortadaki dalga çubuğunun üstüne biniyordu.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(grid)
 
 	var heroes: Array[ArpgHeroData] = HeroCatalog.get_all_heroes()
 	for i: int in heroes.size():
@@ -173,7 +176,7 @@ func _build_quick_hero_bar() -> void:
 		btn.add_theme_stylebox_override("hover", _make_panel_style(COLOR_CARD_BG, h.accent_color, 2, 5))
 		btn.add_theme_color_override("font_color", COLOR_TEXT)
 		btn.pressed.connect(_on_quick_hero_pressed.bind(h.id))
-		hbox.add_child(btn)
+		grid.add_child(btn)
 		_quick_hero_buttons[h.id] = btn
 
 	var hint := _make_label("Sağ Tık: Yürü/Saldır | S: Dur | A+Sol: Attack-Move\nSpace/F1: Kamera | Q/W/E/R: Yetenek | Esc: İptal/Menü", 11, COLOR_MUTED)
