@@ -15,6 +15,9 @@ const WIZARD_SCENE: PackedScene = preload("res://assets/models/characters/Wizard
 const BAROK_MODEL_DIR: String = "res://assets/heroes/barok/model/"
 const SOLARION_MODEL_DIR: String = "res://assets/heroes/solarion/model/"
 const VEYRA_MODEL_DIR: String = "res://assets/heroes/veyra/model/"
+## Bu ikisinin modeli henüz depoda yok, gelene kadar yedek model görünür.
+const KORGATH_MODEL_DIR: String = "res://assets/heroes/korgath/model/"
+const AELIRA_MODEL_DIR: String = "res://assets/heroes/aelira/model/"
 ## Veyra'nın animasyon dosyalarının adları rol adı değil (eski Hero sistemi de kullanıyor,
 ## scenes/heroes/veyra/veyra.tscn). Rol -> anims/ altındaki dosya adı.
 ## Q/W/R için ayrı klip yok: atış klibi; E (Ayaz Sıçraması) ve kaçış için dalış klibi.
@@ -56,6 +59,23 @@ const VEYRA_TIMING: Dictionary = {
 	"skill_e": Vector3(0.0, 0.7, 0.6),
 	"skill_r": Vector3(0.0, 1.0, 0.7),
 	"evade": Vector3(0.0, 0.7, 0.45),
+}
+## Geçici değerler: Korgath ve Aelira'nın animasyonları gelince ayarlanacak.
+const KORGATH_TIMING: Dictionary = {
+	"attack": Vector3(0.05, 0.7, 0.5),
+	"skill_q": Vector3(0.0, 0.7, 0.6),
+	"skill_w": Vector3(0.0, 1.0, 0.9),
+	"skill_e": Vector3(0.1, 0.75, 0.7),
+	"skill_r": Vector3(0.2, 0.85, 1.0),
+	"evade": Vector3(0.0, 0.75, 0.4),
+}
+const AELIRA_TIMING: Dictionary = {
+	"attack": Vector3(0.15, 0.6, 0.6),
+	"skill_q": Vector3(0.15, 0.6, 0.65),
+	"skill_w": Vector3(0.1, 0.6, 0.8),
+	"skill_e": Vector3(0.1, 0.5, 0.5),
+	"skill_r": Vector3(0.05, 0.6, 1.0),
+	"evade": Vector3(0.0, 0.8, 0.45),
 }
 ## Veyra'nın yayı sol elde; dönüş ve kayma eski sistemle aynı (veyra.tscn > HeroModel).
 const VEYRA_BOW_ROTATION: Vector3 = Vector3(75.4, -97.4, 56.8)
@@ -141,6 +161,50 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 					["Spell2", "Spell1"]
 				)
 			_add_solar_halo(rig)
+		"korgath":
+			var korgath_path: String = KORGATH_MODEL_DIR + "korgath.fbx"
+			var korgath_scene: PackedScene = null
+			if ResourceLoader.exists(korgath_path):
+				korgath_scene = load(korgath_path) as PackedScene
+			if rig.bind_mixamo_model(
+				korgath_scene,
+				2.35,
+				Color(0.95, 0.95, 0.93),
+				_load_mixamo_clips(KORGATH_MODEL_DIR),
+				KORGATH_TIMING
+			) == null:
+				rig.bind_glb_model(
+					WARRIOR_SCENE,
+					2.35,
+					Color(0.72, 0.8, 0.68),
+					["Idle_Weapon", "Idle"],
+					["Run_Weapon", "Run", "Walk"],
+					["Punch", "Sword_Attack"],
+					["Sword_Attack2", "Sword_Attack"]
+				)
+		"aelira":
+			var aelira_path: String = AELIRA_MODEL_DIR + "aelira.fbx"
+			var aelira_scene: PackedScene = null
+			if ResourceLoader.exists(aelira_path):
+				aelira_scene = load(aelira_path) as PackedScene
+			if rig.bind_mixamo_model(
+				aelira_scene,
+				1.98,
+				Color(0.96, 0.98, 0.96),
+				_load_mixamo_clips(AELIRA_MODEL_DIR),
+				AELIRA_TIMING
+			) != null:
+				rig.attach_to_bone(&"mixamorig_RightHand", StaffModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+			else:
+				rig.bind_glb_model(
+					WIZARD_SCENE,
+					1.98,
+					Color(0.78, 1.0, 0.86),
+					["Idle_Weapon", "Idle"],
+					["Run_Weapon", "Run", "Walk"],
+					["Staff_Attack", "Spell1"],
+					["Spell2", "Spell1"]
+				)
 		_:
 			rig.bind_glb_model(
 				RANGER_SCENE,

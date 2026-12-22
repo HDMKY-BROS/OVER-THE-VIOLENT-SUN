@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ClassData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/class_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"support"
+display_name = "Destek"
+hit_die = 8
+bab_progression = 1
+has_class_feats = false
+good_ref = true
+good_will = true
+skill_points_per_level = 4
+class_skills = Array[int]([0, 3, 4, 8])
+main_stat = 4
+ac_armor = 2
+recommended_stats = PackedInt32Array(8, 12, 12, 10, 16, 14)

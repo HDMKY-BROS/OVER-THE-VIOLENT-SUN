@@ -28,6 +28,10 @@ var stun_on_burst: float = 0.0
 var pull_strength: float = 0.0
 var heal_per_tick: int = 0
 var heal_target: Node3D = null
+## Parti desteği: true ise heal_per_tick alandaki bütün ayaktaki kahramanlara da uygulanır.
+var heal_allies: bool = false
+## Alandaki ayaktaki kahramanlara vuruş başına verilen mana.
+var mana_per_tick_allies: int = 0
 var spawn_sun_orb: bool = false
 var spawn_pillar_on_burst: bool = false
 ## Ref kurtarmasının zorluğu (issue #81). 0: kurtarma yok, hep tam hasar.
@@ -96,6 +100,8 @@ func _apply_tick() -> void:
 				if gained > 0:
 					VfxHelper.spawn_floating_text(get_parent(), heal_target.global_position, "+%d" % gained, Color(0.35, 0.95, 0.45))
 
+	_support_allies()
+
 	if tick_damage <= 0:
 		return
 
@@ -109,6 +115,30 @@ func _apply_tick() -> void:
 		if offset.length() > radius:
 			continue
 		_hit_target(target_3d, tick_damage, false)
+
+
+## Sunucuda çalışır: alandaki müttefiklere can ve mana verir. Ölü ve yere düşmüş kahraman almaz.
+func _support_allies() -> void:
+	if not multiplayer.is_server():
+		return
+	var heals: bool = heal_allies and heal_per_tick > 0
+	if not heals and mana_per_tick_allies <= 0:
+		return
+	for node: Node in get_tree().get_nodes_in_group("players"):
+		var p := node as Player
+		if p == null or p.health.is_dead() or p.is_down():
+			continue
+		var offset: Vector3 = p.global_position - global_position
+		offset.y = 0.0
+		if offset.length() > radius:
+			continue
+		# heal_target canını _apply_tick içinde zaten aldı, ikinci kez verilmez.
+		if heals and p != heal_target:
+			var gained: int = p.health.heal(heal_per_tick)
+			if gained > 0:
+				VfxHelper.spawn_floating_text(get_parent(), p.global_position, "+%d" % gained, Color(0.35, 0.95, 0.45))
+		if mana_per_tick_allies > 0 and p.abilities != null:
+			p.abilities.restore_mana(float(mana_per_tick_allies))
 
 
 func _apply_burst() -> void:

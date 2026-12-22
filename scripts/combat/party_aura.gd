@@ -10,6 +10,7 @@ extends Node3D
 const NODE_NAME: String = "PartyAura"
 const CHECK_INTERVAL: float = 0.25
 const RING_COLOR := Color(1.0, 0.72, 0.2, 0.55)
+const REGEN_RING_COLOR := Color(0.3, 0.85, 0.55, 0.55)
 
 ## Şu an yaydığı auranın yarıçapı. 0: aura yok ya da yerde.
 var radius: float = 0.0
@@ -19,6 +20,8 @@ var _timer: float = 0.0
 ## Tür -> {"power": float, "owner": String}.
 var _received: Dictionary[ArpgHeroData.AuraType, Dictionary] = {}
 var _ring: MeshInstance3D
+## Can yenileme aurasından biriken, henüz 1 cana ulaşmamış miktar.
+var _regen_accum: float = 0.0
 
 
 static func find(target: Node) -> PartyAura:
@@ -56,10 +59,11 @@ func get_power() -> float:
 	return _player.arpg_hero_data.aura_power * StatRules.aura_power_multiplier(_player.stat_block.get_mod(StatRules.Stat.CHA))
 
 
-## Sunucuda çalışır: yarıçapı ve alınan auraları saniyede dört kez yeniler.
+## Sunucuda çalışır: can yenilemeyi her karede, yarıçapı ve alınan auraları saniyede dört kez işler.
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
+	_apply_regen(delta)
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -75,6 +79,20 @@ func _physics_process(delta: float) -> void:
 		var type: ArpgHeroData.AuraType = other._player.arpg_hero_data.aura_type
 		if other.get_power() > get_received(type):
 			_received[type] = {"power": other.get_power(), "owner": other._player.arpg_hero_data.display_name}
+
+
+## Sunucuda çalışır: REGEN aurası saniyede en yüksek canın oranı kadar iyileştirir (0.02 = %2).
+## Yerdeki ve ölü kahraman iyileşmez, biriken miktar da silinir.
+func _apply_regen(delta: float) -> void:
+	var rate: float = get_received(ArpgHeroData.AuraType.REGEN)
+	if rate <= 0.0 or not _can_use_auras():
+		_regen_accum = 0.0
+		return
+	_regen_accum += rate * float(_player.health.max_health) * delta
+	var whole: int = floori(_regen_accum)
+	if whole > 0:
+		_regen_accum -= float(whole)
+		_player.health.heal(whole)
 
 
 func _can_use_auras() -> bool:
@@ -95,6 +113,11 @@ func _reaches(ally: Player) -> bool:
 	return own_radius > 0.0 and offset.length() <= own_radius
 
 
+func _get_ring_color() -> Color:
+	var hero: ArpgHeroData = _player.arpg_hero_data
+	return REGEN_RING_COLOR if hero != null and hero.aura_type == ArpgHeroData.AuraType.REGEN else RING_COLOR
+
+
 ## Her bilgisayarda: yerdeki halkayı günceller (istemcide Player.net_aura çağırır).
 func set_radius(new_radius: float) -> void:
 	if is_equal_approx(new_radius, radius):
@@ -108,9 +131,9 @@ func set_radius(new_radius: float) -> void:
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color = RING_COLOR
 		_ring.material_override = material
 		add_child(_ring)
+	(_ring.material_override as StandardMaterial3D).albedo_color = _get_ring_color()
 	_ring.visible = radius > 0.0
 	if radius > 0.0:
 		var torus := _ring.mesh as TorusMesh
