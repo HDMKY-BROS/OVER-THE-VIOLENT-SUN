@@ -79,6 +79,9 @@ func _cast_w(target_point: Vector3, mult: float) -> void:
 	zone.frozen_bonus_mult = ctrl.tree_mult(Effect.FROZEN_DAMAGE)
 	zone.color = Color(0.32, 0.76, 1.0)
 	zone.is_skill = true
+	# Göğe giden okun izi.
+	var bow_point: Vector3 = ctrl.player.global_position + Vector3.UP * 0.9
+	VfxHelper.spawn_beam(ctrl.world_parent(), bow_point, bow_point + ctrl.flat_direction_to(clamped) * 2.0 + Vector3.UP * 7.0, 0.22, Color(0.55, 0.9, 1.0), 0.3)
 	ctrl.world_parent().add_child(zone)
 	zone.global_position = Vector3(clamped.x, 0.0, clamped.z)
 
@@ -101,9 +104,12 @@ func _cast_e(target_point: Vector3, mult: float) -> void:
 			enemy.status.apply_knockback(push_dir, n["knockback"] * ctrl.tree_mult(Effect.KNOCKBACK))
 			enemy.status.apply_freeze(n["freeze"] * ctrl.tree_mult(Effect.FREEZE_DURATION))
 
-	VfxHelper.spawn_beam(ctrl.world_parent(), start, dest, 0.65, Color(0.55, 0.95, 1.0), 0.25)
-	ctrl.teleport_player(dest)
-	VfxHelper.spawn_ring(ctrl.world_parent(), dest, 1.4, Color(0.55, 0.95, 1.0), 0.25)
+	ctrl.start_dash(dest, _land_e, Color(0.55, 0.95, 1.0, 0.5))
+
+
+## Ayaz Sıçraması'nın inişi: sadece görüntü.
+func _land_e() -> void:
+	VfxHelper.spawn_ring(ctrl.world_parent(), ctrl.player.global_position, 1.4, Color(0.55, 0.95, 1.0), 0.25)
 
 
 func _cast_r(target_point: Vector3, mult: float) -> void:

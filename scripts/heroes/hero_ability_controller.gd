@@ -17,6 +17,11 @@ const Effect = SkillModifier.Effect
 const AELIRA_MARK_BONUS: float = 0.15
 const AELIRA_MARK_SECONDS: float = 4.0
 
+## Hazırlıkta hedefe dönüş, normal dönüşün kaç katı.
+const CAST_TURN_BOOST: float = 3.0
+## Atılma izinin (ateş, buz) aralığı (sn).
+const DASH_TRAIL_INTERVAL: float = 0.05
+
 ## Takılı yetenekler ya da sayıları değişince (HUD yenilensin).
 signal skills_changed
 signal mana_changed(current_mana: float, max_mana: float)
@@ -47,6 +52,25 @@ var _stored_cooldowns: Dictionary[String, float] = {}
 var _cast_node: SkillTreeNode
 ## Şu anki ağır darbenin kalan kombo hakkı (Combo).
 var _combos_left: int = 0
+
+# Yetenek kullanımı (sunucuda): hazırlık -> büyünün çıkışı -> E'lerde atılma.
+## Kullanılan yetenek. null: kullanılmıyor.
+var _cast_skill: ArpgSkillData
+var _cast_target: Vector3 = Vector3.ZERO
+var _cast_power: float = 1.0
+var _cast_radius: float = 1.0
+## Büyünün çıkmasına kalan süre.
+var _cast_timer: float = 0.0
+var _is_dashing: bool = false
+var _dash_from: Vector3 = Vector3.ZERO
+var _dash_to: Vector3 = Vector3.ZERO
+var _dash_elapsed: float = 0.0
+var _dash_duration: float = 0.0
+## Yere inince çağrılır (varış darbesi).
+var _dash_landing: Callable
+## İzin rengi, saydamsa iz yok.
+var _dash_trail: Color = Color.TRANSPARENT
+var _dash_trail_timer: float = 0.0
 var _health_regen_accum: float = 0.0
 var _cd_emit_timer: float = 0.0
 
@@ -66,6 +90,8 @@ func setup(p_player: Player, p_hero: ArpgHeroData, level: int = 1, reset_mana: b
 	else:
 		current_mana = minf(current_mana, max_mana)
 
+	if not same_hero:
+		cancel_cast()
 	if reset_mana or not same_hero:
 		reset_cooldowns()
 		if not same_hero:
@@ -219,11 +245,22 @@ func take_mark_shot() -> bool:
 	return _kit.take_mark_shot()
 
 
-## Sunucuda çalışır: Q/W/E/R (slot 1..4) yeteneğini çalıştırır.
-func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float = 1.0) -> bool:
+## Yetenek kullanılıyor mu (hazırlık ya da atılma)? Bu sırada kahraman yürümez ve vurmaz.
+func is_casting() -> bool:
+	return _cast_skill != null
+
+
+## Kullanılan yeteneğin id'si, yoksa boş.
+func get_casting_id() -> String:
+	return _cast_skill.id if _cast_skill != null else ""
+
+
+## Sunucuda çalışır: Q/W/E/R (slot 1..4) yeteneğini başlatır; mana ve bekleme süresi hemen harcanır.
+## Büyü hazırlık bitince, advance_cast içinde çıkar. E'lerde hazırlık yoktur, atılma hemen başlar.
+func begin_cast(slot_index: int, target_point: Vector3, damage_scale: float = 1.0) -> bool:
 	if not multiplayer.is_server() or player == null or player.health.is_dead():
 		return false
-	if not can_cast(slot_index):
+	if is_casting() or not can_cast(slot_index):
 		return false
 
 	var skill: ArpgSkillData = get_skill(slot_index)
@@ -233,16 +270,88 @@ func execute_skill(slot_index: int, target_point: Vector3, damage_scale: float =
 	mana_changed.emit(current_mana, max_mana)
 	cooldowns_changed.emit(cooldowns.duplicate(), max_cooldowns.duplicate())
 
-	reset_combos()
 	var prep: Dictionary = _kit.prepare_cast(slot_index, skill)
 	var mult: float = damage_scale * float(prep["power"])
 	var tree: SkillTreeState = _get_tree_state()
 	_cast_node = tree.get_equipped(slot_index) if tree != null else null
 	if _cast_node != null:
 		mult *= tree.get_power_multiplier(_cast_node)
-	var radius_mult: float = float(prep["radius"]) * tree_mult(Effect.RADIUS)
+	_cast_skill = skill
+	_cast_target = target_point
+	_cast_power = mult
+	_cast_radius = float(prep["radius"]) * tree_mult(Effect.RADIUS)
+	_cast_timer = 0.0 if skill.target_type == ArpgSkillData.TargetType.DASH else player.get_cast_windup(skill.id)
+	return true
 
-	return _kit.cast_skill(skill.id, target_point, mult, radius_mult)
+
+## Sunucuda çalışır, Player her fizik karesinde çağırır: hazırlığı ve atılmayı ilerletir.
+## Bitince (büyü çıktı ya da kahraman yere indi) true döner.
+func advance_cast(delta: float) -> bool:
+	if _is_dashing:
+		_advance_dash(delta)
+	else:
+		_cast_timer -= delta
+		if flat_dist(_cast_target, player.global_position) > 0.1:
+			player._turn_towards(_cast_target - player.global_position, delta * CAST_TURN_BOOST)
+		if _cast_timer > 0.0:
+			return false
+		reset_combos()
+		# Atılma yetenekleri burada start_dash çağırır.
+		_kit.cast_skill(_cast_skill.id, _cast_target, _cast_power, _cast_radius)
+	if _is_dashing:
+		return false
+	_cast_skill = null
+	return true
+
+
+## Sunucuda çalışır: ölüm, yere düşme ve kahraman değişimi yeteneği bırakır. Mana geri gelmez.
+func cancel_cast() -> void:
+	if _is_dashing:
+		# Yarım kalan atılma duvarın içinde bitmesin.
+		_is_dashing = false
+		var nav_map: RID = player.get_world_3d().navigation_map
+		if NavigationServer3D.map_get_iteration_id(nav_map) != 0:
+			var safe: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, player.global_position)
+			player.global_position = Vector3(safe.x, player.global_position.y, safe.z)
+		player.sync_navigation_after_dash(player.global_position)
+	_cast_skill = null
+
+
+## Sunucuda çalışır: kahramanı dest'e atılma animasyonu süresince götürür. Yol üstünde takılmaz,
+## varışta tam dest'e oturur ve on_landing çağrılır.
+func start_dash(dest: Vector3, on_landing: Callable, trail: Color = Color.TRANSPARENT) -> void:
+	# Eski yürüme emri düşer; atılırken verilen yeni emir varışta devam eder.
+	player.sync_navigation_after_dash(dest)
+	_is_dashing = true
+	_dash_from = player.global_position
+	_dash_to = dest
+	_dash_elapsed = 0.0
+	_dash_duration = maxf(player.get_cast_windup(_cast_skill.id), 0.01)
+	_dash_landing = on_landing
+	_dash_trail = trail
+	_dash_trail_timer = 0.0
+
+
+## Sunucuda çalışır: kahraman başka bir yere taşındı (geçit, engel alanı); atılma orada biter.
+func interrupt_dash() -> void:
+	if _is_dashing:
+		_dash_to = player.global_position
+		_dash_elapsed = _dash_duration
+
+
+func _advance_dash(delta: float) -> void:
+	_dash_elapsed += delta
+	if _dash_elapsed < _dash_duration:
+		# Hızlı çıkar, varışta hafif yavaşlar.
+		player.global_position = _dash_from.lerp(_dash_to, 1.0 - pow(1.0 - _dash_elapsed / _dash_duration, 1.25))
+		_dash_trail_timer -= delta
+		if _dash_trail.a > 0.0 and _dash_trail_timer <= 0.0:
+			_dash_trail_timer = DASH_TRAIL_INTERVAL
+			VfxHelper.spawn_burst(world_parent(), player.global_position, 0.7, _dash_trail, 0.4)
+		return
+	player.global_position = _dash_to
+	_is_dashing = false
+	_dash_landing.call()
 
 
 ## Çalışan yeteneğin ağaçtan gelen çarpanı. Ağaç yoksa 1.
@@ -326,11 +435,6 @@ func resolve_dash_destination(target_point: Vector3, max_range: float) -> Vector
 			var safe: Vector3 = NavigationServer3D.map_get_closest_point(nav_map, desired)
 			return Vector3(safe.x, player.global_position.y, safe.z)
 	return desired
-
-
-func teleport_player(dest: Vector3) -> void:
-	player.global_position = dest
-	player.sync_navigation_after_dash(dest)
 
 
 func get_all_alive_enemies() -> Array[Enemy]:

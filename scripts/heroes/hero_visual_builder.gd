@@ -34,13 +34,9 @@ const VEYRA_CLIP_FILES: Dictionary = {
 const MIXAMO_ROLES: PackedStringArray = [
 	"idle", "run", "attack", "evade", "death", "skill_q", "skill_w", "skill_e", "skill_r",
 ]
-## Klibin oynayan kısmı ve süresi: Vector3(başlangıç oranı, bitiş oranı, süre sn).
+## Klibin oynayan kısmı ve süresi: Vector3(başlangıç oranı, bitiş oranı, süre sn). Yetenekler SKILL_CASTS'te.
 const BAROK_TIMING: Dictionary = {
 	"attack": Vector3(0.05, 0.7, 0.55),
-	"skill_q": Vector3(0.0, 0.7, 0.6),
-	"skill_w": Vector3(0.0, 1.0, 0.9),
-	"skill_e": Vector3(0.1, 0.75, 0.8),
-	"skill_r": Vector3(0.3, 0.85, 1.0),
 	"evade": Vector3(0.0, 0.75, 0.4),
 }
 ## Normal vuruş komboları, alanlar: StylizedRig.set_attack_combo.
@@ -65,36 +61,113 @@ const KORGATH_COMBO: Array[Dictionary] = [
 const BAROK_SWORD_ROTATION: Vector3 = Vector3(0.0, 0.0, -55.0)
 const SOLARION_TIMING: Dictionary = {
 	"attack": Vector3(0.15, 0.6, 0.6),
-	"skill_q": Vector3(0.15, 0.6, 0.65),
-	"skill_w": Vector3(0.1, 0.6, 0.8),
-	"skill_e": Vector3(0.1, 0.5, 0.5),
-	"skill_r": Vector3(0.05, 0.6, 1.0),
 	"evade": Vector3(0.0, 0.8, 0.45),
 }
 const VEYRA_TIMING: Dictionary = {
 	"attack": Vector3(0.0, 1.0, 0.5),
-	"skill_q": Vector3(0.0, 1.0, 0.5),
-	"skill_w": Vector3(0.0, 1.0, 0.8),
-	"skill_e": Vector3(0.0, 0.7, 0.6),
-	"skill_r": Vector3(0.0, 1.0, 0.7),
 	"evade": Vector3(0.0, 0.7, 0.45),
 }
 const KORGATH_TIMING: Dictionary = {
 	"attack": Vector3(0.15, 0.7, 0.45),
-	"skill_q": Vector3(0.58, 0.87, 0.6),
-	"skill_w": Vector3(0.14, 0.5, 0.9),
-	# Oyun kahramanı hedefe anında götürür; klip sıçramanın tepesinden başlar, üstüne çakılır.
-	"skill_e": Vector3(0.27, 0.64, 0.6),
-	"skill_r": Vector3(0.16, 0.5, 0.9),
 	"evade": Vector3(0.05, 0.75, 0.45),
 }
 const AELIRA_TIMING: Dictionary = {
 	"attack": Vector3(0.12, 0.6, 0.55),
-	"skill_q": Vector3(0.2, 0.65, 0.65),
-	"skill_w": Vector3(0.2, 0.68, 0.8),
-	"skill_e": Vector3(0.17, 0.55, 0.7),
-	"skill_r": Vector3(0.1, 0.88, 1.1),
 	"evade": Vector3(0.1, 0.85, 0.45),
+}
+## Yetenek animasyonları, alanlar: StylizedRig.set_skill_casts. Büyü windup sonunda (impact karesinde) çıkar;
+## E'lerde windup yolculuğun süresidir, impact yere inme karesidir. Oranlar kliplerin karelerine bakılarak seçildi.
+const SKILL_CASTS: Dictionary[String, Dictionary] = {
+	# --- Barok ---
+	# Kalkan omuz arkasından öne çarpar.
+	"barok_q": {
+		"clip": "skill_q", "start": 0.52, "impact": 0.745, "end": 0.86, "windup": 0.15, "recovery": 0.32,
+		"lunge": 0.3, "yaw": -26.0, "pitch": 8.0, "shake": 0.16,
+	},
+	# Block Idle klibi durağandır; kalkanı kapatma ve yere basma hissini koddan verilen poz yapar.
+	"barok_w": {
+		"clip": "skill_w", "start": 0.0, "impact": 0.1, "end": 0.35, "windup": 0.14, "recovery": 0.3,
+		"lunge": 0.16, "yaw": -18.0, "pitch": 11.0, "lift": 0.12, "shake": 0.14,
+	},
+	"barok_e": {
+		"clip": "skill_e", "start": 0.17, "impact": 0.55, "end": 0.8, "windup": 0.24, "recovery": 0.4, "ease": 1.0,
+		"lift": -0.35, "pitch": 6.0, "shake": 0.24,
+	},
+	"barok_r": {
+		"clip": "skill_r", "start": 0.5, "impact": 0.72, "end": 0.86, "windup": 0.22, "recovery": 0.45, "ease": 1.2,
+		"lift": 0.2, "lunge": 0.14, "shake": 0.34,
+	},
+	# --- Veyra: önce yay germe klibi, sonra bırakma klibi ---
+	"veyra_q": {
+		"clip": "skill_q", "start": 0.0, "impact": 0.2, "end": 0.7, "windup": 0.14, "recovery": 0.34,
+		"draw_clip": "skill_w", "draw_start": 0.76, "draw_end": 1.0, "lunge": -0.14, "shake": 0.08,
+	},
+	# Oku göğe atar.
+	"veyra_w": {
+		"clip": "skill_r", "start": 0.0, "impact": 0.2, "end": 0.7, "windup": 0.18, "recovery": 0.34,
+		"draw_clip": "skill_w", "draw_start": 0.66, "draw_end": 1.0, "lunge": -0.08, "pitch": -20.0,
+	},
+	"veyra_e": {
+		"clip": "skill_e", "start": 0.12, "impact": 0.6, "end": 0.88, "windup": 0.24, "recovery": 0.3, "ease": 1.0,
+		"lift": 0.4,
+	},
+	"veyra_r": {
+		"clip": "skill_r", "start": 0.0, "impact": 0.2, "end": 0.85, "windup": 0.2, "recovery": 0.45,
+		"draw_clip": "skill_w", "draw_start": 0.66, "draw_end": 1.0, "lunge": -0.26, "pitch": -9.0, "shake": 0.22,
+	},
+	# --- Solarion ---
+	"solarion_q": {
+		"clip": "skill_q", "start": 0.26, "impact": 0.46, "end": 0.66, "windup": 0.15, "recovery": 0.36,
+		"wrist": 20.0, "lunge": -0.08, "shake": 0.08,
+	},
+	"solarion_w": {
+		"clip": "skill_w", "start": 0.17, "impact": 0.31, "end": 0.4, "windup": 0.16, "recovery": 0.34,
+		"wrist": 40.0,
+	},
+	"solarion_e": {
+		"clip": "skill_e", "start": 0.08, "impact": 0.31, "end": 0.55, "windup": 0.22, "recovery": 0.3, "ease": 1.0,
+		"wrist": 105.0, "lift": 0.18, "pitch": 14.0, "shake": 0.14,
+	},
+	"solarion_r": {
+		"clip": "skill_r", "start": 0.13, "impact": 0.31, "end": 0.55, "windup": 0.22, "recovery": 0.45,
+		"wrist": 85.0, "lift": 0.22, "lift_at": 0.6, "shake": 0.34,
+	},
+	# --- Korgath ---
+	# Uzanıp kapar, kaldırır ve yere çarpar.
+	"korgath_q": {
+		"clip": "skill_q", "start": 0.68, "impact": 0.83, "end": 0.92, "windup": 0.16, "recovery": 0.38,
+		"lunge": 0.24, "shake": 0.2,
+	},
+	"korgath_w": {
+		"clip": "skill_w", "start": 0.3, "impact": 0.47, "end": 0.62, "windup": 0.14, "recovery": 0.4,
+		"pitch": -7.0, "shake": 0.18,
+	},
+	"korgath_e": {
+		"clip": "skill_e", "start": 0.135, "impact": 0.435, "end": 0.62, "windup": 0.26, "recovery": 0.4, "ease": 1.0,
+		"lift": -1.05, "lift_at": 0.45, "shake": 0.3,
+	},
+	# İki yumrukla sıçrayıp yeri yarar.
+	"korgath_r": {
+		"clip": "skill_r", "start": 0.19, "impact": 0.36, "end": 0.5, "windup": 0.22, "recovery": 0.45, "ease": 1.3,
+		"lift": 0.35, "lift_at": 0.6, "lunge": 0.32, "pitch": 12.0, "shake": 0.45,
+	},
+	# --- Aelira ---
+	"aelira_q": {
+		"clip": "skill_q", "start": 0.29, "impact": 0.46, "end": 0.66, "windup": 0.14, "recovery": 0.36,
+		"wrist": 80.0,
+	},
+	"aelira_w": {
+		"clip": "skill_w", "start": 0.29, "impact": 0.46, "end": 0.66, "windup": 0.15, "recovery": 0.34,
+		"wrist": 35.0,
+	},
+	"aelira_e": {
+		"clip": "skill_e", "start": 0.2, "impact": 0.385, "end": 0.55, "windup": 0.14, "recovery": 0.36,
+		"wrist": 45.0,
+	},
+	"aelira_r": {
+		"clip": "skill_r", "start": 0.46, "impact": 0.66, "end": 0.92, "windup": 0.22, "recovery": 0.5,
+		"wrist": 140.0, "lift": 0.18, "lift_at": 1.0, "shake": 0.2,
+	},
 }
 ## Asasının taşı zümrüt yeşili, Solarion'un ateş küresinden ayrılsın diye.
 const AELIRA_ORB_COLOR: Color = Color(0.05, 0.7, 0.3)
@@ -103,6 +176,8 @@ const AELIRA_STAFF_ROTATION: Vector3 = Vector3(0.0, 0.0, -110.0)
 ## Veyra'nın yayı sol elde; dönüş ve kayma eski sistemle aynı (veyra.tscn > HeroModel).
 const VEYRA_BOW_ROTATION: Vector3 = Vector3(75.4, -97.4, 56.8)
 const VEYRA_BOW_OFFSET: Vector3 = Vector3(0.0, 0.08, 0.0)
+## Kirişi çeken parmakların sağ el kemiğine göre yeri (veyra.tscn > draw_hand_offset ile aynı).
+const VEYRA_DRAW_POINT: Vector3 = Vector3(0.0, 0.08, 0.0)
 ## Silahın el kemiğine göre yeri: avucun ortası (metre).
 const HAND_GRIP_OFFSET: Vector3 = Vector3(0.0, 0.085, 0.025)
 
@@ -154,7 +229,11 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				_load_named_clips(VEYRA_MODEL_DIR, VEYRA_CLIP_FILES),
 				VEYRA_TIMING
 			) != null:
-				rig.attach_to_bone(&"mixamorig_LeftHand", BowModel.new(), VEYRA_BOW_ROTATION, VEYRA_BOW_OFFSET)
+				var bow := BowModel.new()
+				rig.attach_to_bone(&"mixamorig_LeftHand", bow, VEYRA_BOW_ROTATION, VEYRA_BOW_OFFSET)
+				var draw_point: Node3D = rig.attach_to_bone(&"mixamorig_RightHand", Node3D.new(), Vector3.ZERO, VEYRA_DRAW_POINT)
+				rig.set_bow(bow, draw_point, ArrowModel.new())
+				rig.set_glow_item(bow)
 			else:
 				rig.bind_glb_model(
 					RANGER_SCENE,
@@ -173,7 +252,9 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				_load_mixamo_clips(SOLARION_MODEL_DIR),
 				SOLARION_TIMING
 			) != null:
-				rig.attach_to_bone(&"mixamorig_RightHand", StaffModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+				var solarion_staff: Node3D = rig.attach_to_bone(&"mixamorig_RightHand", StaffModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+				rig.set_wrist_item(solarion_staff)
+				rig.set_glow_item(solarion_staff)
 			else:
 				rig.bind_glb_model(
 					WIZARD_SCENE,
@@ -224,6 +305,8 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				aelira_staff.orb_color = AELIRA_ORB_COLOR
 				aelira_staff.orb_glow = 1.2
 				rig.attach_to_bone(&"mixamorig_RightHand", aelira_staff, AELIRA_STAFF_ROTATION, HAND_GRIP_OFFSET)
+				rig.set_wrist_item(aelira_staff)
+				rig.set_glow_item(aelira_staff)
 			else:
 				rig.bind_glb_model(
 					WIZARD_SCENE,
@@ -245,8 +328,18 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				["Bow_Draw"]
 			)
 
+	rig.set_skill_casts(_get_hero_casts(hero.id))
 	_add_shield_dome(rig)
 	return rig
+
+
+## SKILL_CASTS'in bu kahramana ait kısmı, Q W E R sırasında.
+static func _get_hero_casts(hero_id: String) -> Dictionary[String, Dictionary]:
+	var casts: Dictionary[String, Dictionary] = {}
+	for skill_id: String in SKILL_CASTS:
+		if skill_id.begins_with(hero_id + "_"):
+			casts[skill_id] = SKILL_CASTS[skill_id]
+	return casts
 
 
 ## Klasördeki anims/<rol>.fbx dosyalarını yükler (rol -> PackedScene). Olmayan dosya atlanır.

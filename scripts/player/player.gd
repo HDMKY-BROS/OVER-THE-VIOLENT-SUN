@@ -200,6 +200,8 @@ var _has_swing_arc: bool = false
 var _is_swing_mobile: bool = false
 var _combo_step: int = 0
 var _combo_timer: float = 0.0
+## Yetenek hazırlanırken gelen yeni yetenek ya da takla emri, büyü çıkınca çalışır (sunucuda).
+var _buffered_order: Callable
 var _hold_move_timer: float = 0.0
 ## Sol tuşa dünyada mı basıldı? Menüde ya da açılır listede başlayan basış yürütmez.
 var _hold_move_armed: bool = false
@@ -482,7 +484,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 
 ## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
 func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
-	if not multiplayer.is_server() or controls_locked or health.is_dead() or is_down():
+	if not multiplayer.is_server() or controls_locked or health.is_dead() or is_down() or abilities.is_casting():
 		return false
 	if evade_charges <= 0:
 		return false
@@ -726,6 +728,7 @@ func trigger_skill_slot(slot_index: int) -> void:
 func sync_navigation_after_dash(new_pos: Vector3) -> void:
 	_nav_agent.target_position = new_pos
 	velocity = Vector3.ZERO
+	abilities.interrupt_dash()
 
 
 ## Girdi her bilgisayarda yerelde okunur. Sadece yetkili oyuncu sunucuya emir gönderir.
@@ -993,6 +996,7 @@ func _request_stop() -> void:
 	_attack_target = null
 	_has_attack_target = false
 	_attack_move_active = false
+	_buffered_order = Callable()
 	_nav_agent.target_position = global_position
 	velocity = Vector3.ZERO
 
@@ -1019,6 +1023,9 @@ func _request_use_potion() -> void:
 @rpc("any_peer", "call_local", "reliable")
 func _request_evade(target_point: Vector3) -> void:
 	if not _is_valid_order_sender():
+		return
+	if abilities.is_casting():
+		_buffered_order = trigger_evade.bind(target_point)
 		return
 	trigger_evade(target_point)
 
@@ -1095,30 +1102,78 @@ func get_skill_scale() -> float:
 func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	if not _is_valid_order_sender() or is_lying():
 		return
+	if abilities.is_casting():
+		_buffered_order = _begin_cast.bind(slot_index, target_point)
+		return
+	_begin_cast(slot_index, target_point)
+
+
+# --- Yetenek kullanımı ---
+
+## Sunucuda çalışır: yeteneği ve animasyonunu başlatır. Büyü _update_cast'te çıkar.
+func _begin_cast(slot_index: int, target_point: Vector3) -> void:
+	if is_lying():
+		return
 	var previous: Node = CombatLog.swap_source(self)
-	var did_cast: bool = abilities.execute_skill(slot_index, target_point, get_skill_scale())
+	var did_begin: bool = abilities.begin_cast(slot_index, target_point, get_skill_scale())
 	CombatLog.swap_source(previous)
-	if did_cast:
-		_cancel_swing()
-		_play_cast_sfx(slot_index)
-		if _hero_rig != null:
-			_hero_rig.trigger_cast_anim(slot_index)
-		if downed != null:
-			downed.on_strenuous_action()
+	if not did_begin:
+		return
+	_cancel_swing()
+	_buffered_order = Callable()
+	if _hero_rig != null:
+		_hero_rig.trigger_cast_anim(slot_index, abilities.get_skill(slot_index).id)
 
 
-## Yetenek sesi: Korgath tok, Aelira yumuşak ve tiz, diğerleri ortak ses.
-func _play_cast_sfx(slot_index: int) -> void:
+## Sunucuda çalışır: hazırlık ve atılma boyunca kahraman yürümez; bu sırada verilen yürüme ve
+## saldırı emirleri yeteneği kesmez, bitince devreye girer.
+func _update_cast(delta: float) -> void:
+	velocity = Vector3.ZERO
+	var skill_id: String = abilities.get_casting_id()
+	var previous: Node = CombatLog.swap_source(self)
+	var is_done: bool = abilities.advance_cast(delta)
+	CombatLog.swap_source(previous)
+	if not is_done:
+		return
+	_play_cast_feedback(skill_id)
+	if _hero_rig != null:
+		_relay_rig_action(&"cast_impact", _hero_rig.get_cast_number(skill_id))
+	if downed != null:
+		downed.on_strenuous_action()
+	var order: Callable = _buffered_order
+	_buffered_order = Callable()
+	if order.is_valid():
+		order.call()
+
+
+## Sunucuda çalışır: ölen, düşen ya da değişen kahramanın yarım kalan yeteneği bırakılır.
+func _cancel_cast() -> void:
+	_buffered_order = Callable()
+	if abilities != null and abilities.is_casting():
+		abilities.cancel_cast()
+
+
+## Yetenek tuşuna basıldıktan kaç saniye sonra büyü çıkar? Atılmada yolculuğun süresi.
+func get_cast_windup(skill_id: String) -> float:
+	return _hero_rig.get_cast_windup(skill_id) if _hero_rig != null else StylizedRig.DEFAULT_CAST_WINDUP
+
+
+## Her bilgisayarda, büyü çıktığı anda çalışır: ses, kahramanın sahibinde ayrıca kamera sarsıntısı.
+## Korgath tok, Aelira yumuşak ve tiz, diğerleri ortak ses.
+func _play_cast_feedback(skill_id: String) -> void:
 	match arpg_hero_data.id:
 		"korgath":
-			if slot_index == 2:
+			if skill_id == "korgath_w":
 				AudioManager.play_sfx("stagger_shatter", -5.0, 0.72)
 			else:
 				AudioManager.play_sfx("slam", -5.0, 0.78)
 		"aelira":
 			AudioManager.play_sfx("swing", -9.0, 1.32)
 		_:
-			AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
+			AudioManager.play_sfx("slam" if skill_id.ends_with("_r") else "swing", -5.0)
+	var shake: float = _hero_rig.get_cast_shake(skill_id) if _hero_rig != null else 0.0
+	if shake > 0.0 and is_locally_controlled():
+		TopDownCamera.shake_active(shake)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1221,6 +1276,10 @@ func _physics_process(delta: float) -> void:
 			massacre_streak = 0
 			massacre_timer = 0.0
 		massacre_changed.emit(massacre_streak, massacre_timer, MASSACRE_WINDOW)
+
+	if abilities.is_casting():
+		_update_cast(delta)
+		return
 
 	# Bekleyen kırılabilir varil/sandık hedefi
 	if _pending_breakable != null:
@@ -1595,6 +1654,7 @@ func halt() -> void:
 func set_lying(lying: bool) -> void:
 	if lying:
 		_cancel_swing()
+		_cancel_cast()
 		_cancel_all_targeting()
 	if _hero_rig != null:
 		_hero_rig.set_lying(lying)
@@ -1655,6 +1715,7 @@ func start_new_character(hero: ArpgHeroData, new_level: int) -> void:
 func _on_died() -> void:
 	_cancel_all_targeting()
 	_cancel_swing()
+	_cancel_cast()
 	_attack_target = null
 	_has_attack_target = false
 	_attack_move_active = false
@@ -1731,6 +1792,9 @@ func _show_rig_action(kind: StringName, slot_index: int) -> void:
 		return
 	if kind == &"impact":
 		_play_impact_feedback(slot_index)
+		return
+	if kind == &"cast_impact":
+		_play_cast_feedback(_hero_rig.get_cast_id(slot_index))
 		return
 	if kind == &"attack":
 		_hero_rig.attack_speed = _attack.attack_speed

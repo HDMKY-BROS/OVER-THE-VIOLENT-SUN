@@ -104,16 +104,23 @@ func _cast_e(target_point: Vector3, mult: float, radius_mult: float) -> void:
 	var blast_radius: float = n["radius"] * radius_mult
 	var dmg: int = scale_amount(n["damage"], mult)
 
-	for blast_pos: Vector3 in [start, dest]:
-		VfxHelper.spawn_burst(ctrl.world_parent(), blast_pos, blast_radius, Color(1.0, 0.38, 0.18), 0.32)
-		VfxHelper.spawn_ring(ctrl.world_parent(), blast_pos, blast_radius, Color(1.0, 0.6, 0.2), 0.4)
-		for enemy: Enemy in ctrl.get_enemies_in_radius(blast_pos, blast_radius):
-			enemy.health.take_damage(dmg, true, false)
-			if enemy.status != null:
-				enemy.status.apply_burn(n["burn"] * ctrl.tree_mult(Effect.BURN_DAMAGE), n["burn_seconds"])
+	_blast_e(start, blast_radius, dmg)
+	ctrl.start_dash(dest, _land_e.bind(blast_radius, dmg), Color(1.0, 0.45, 0.14))
 
-	VfxHelper.spawn_beam(ctrl.world_parent(), start, dest, 0.7, Color(1.0, 0.55, 0.18), 0.28)
-	ctrl.teleport_player(dest)
+
+## Kor Sıçraması'nın varış patlaması.
+func _land_e(blast_radius: float, dmg: int) -> void:
+	_blast_e(ctrl.player.global_position, blast_radius, dmg)
+
+
+func _blast_e(blast_pos: Vector3, blast_radius: float, dmg: int) -> void:
+	var n: Dictionary = NUMBERS["solarion_e"]
+	VfxHelper.spawn_burst(ctrl.world_parent(), blast_pos, blast_radius, Color(1.0, 0.38, 0.18), 0.32)
+	VfxHelper.spawn_ring(ctrl.world_parent(), blast_pos, blast_radius, Color(1.0, 0.6, 0.2), 0.4)
+	for enemy: Enemy in ctrl.get_enemies_in_radius(blast_pos, blast_radius):
+		enemy.health.take_damage(dmg, true, false)
+		if enemy.status != null:
+			enemy.status.apply_burn(n["burn"] * ctrl.tree_mult(Effect.BURN_DAMAGE), n["burn_seconds"])
 
 
 func _cast_r(target_point: Vector3, mult: float, radius_mult: float) -> void:

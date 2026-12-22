@@ -7,12 +7,10 @@ extends Node3D
 const UNIT_SHADER: Shader = preload("res://scenes/shaders/stylized_unit.gdshader")
 ## Mixamo modellerinde sürekli dönen animasyon rolleri.
 const MIXAMO_LOOPING_ROLES: PackedStringArray = ["idle", "run"]
-## Mixamo modellerinde yetenek sırası -> animasyon rolü (0 pasif, 1 Q, 2 W, 3 E, 4 R).
-const MIXAMO_SKILL_ROLES: PackedStringArray = ["", "skill_q", "skill_w", "skill_e", "skill_r"]
 ## Mixamo iskeletinin kök kemiği. İleri kayması silinir, karakteri oyun yürütür.
 const MIXAMO_ROOT_BONE: StringName = &"mixamorig_Hips"
 ## Gövdesi yatayda sabit kalan roller. Mixamo'daki öne adım modeli kapsülden çıkarıp geri ışınlıyordu;
-## öne atılma hissini artık _update_swing_pose verir.
+## öne atılma hissini artık _update_pose verir.
 const MIXAMO_PINNED_ROLES: PackedStringArray = ["attack", "evade", "skill_q", "skill_w", "skill_e", "skill_r"]
 
 ## Vuruşun hazırlık süresi (sn), saniyede 1 vuruşta. Saldırı hızı arttıkça kısalır.
@@ -24,6 +22,15 @@ const MAX_RECOVERY: float = 0.45
 const RUN_CANCEL_BLEND: float = 0.12
 const IDLE_BLEND: float = 0.2
 const RUN_SPEED_THRESHOLD: float = 0.35
+## Yetenek adımında süre yazmıyorsa hazırlık ve toparlanma (sn).
+const DEFAULT_CAST_WINDUP: float = 0.15
+const DEFAULT_CAST_RECOVERY: float = 0.35
+## Geri tepme (eksi lunge) isabetten sonra bu kadar sürede en geriye varır (sn).
+const RECOIL_TIME: float = 0.06
+## Büyü anında silahın parlaklığına eklenen miktar; güneş halesinin normal hızı ve hızlanması (rad/sn).
+const CAST_GLOW_BOOST: float = 8.0
+const ORBIT_SPEED: float = 1.6
+const CAST_ORBIT_BOOST: float = 16.0
 ## Aynı klip üst üste oynarken ikinci adıyla başlar, böylece kendisinden kendisine de yumuşak geçer.
 const REPLAY_SUFFIX: String = "_tekrar"
 
@@ -50,8 +57,6 @@ var _has_last_pos: bool = false
 
 # Mixamo modelleri (bind_mixamo_model) için:
 var _skeleton: Skeleton3D
-## Yetenek sırası -> klip adı.
-var _skill_anims: Dictionary = {}
 var _death_anim: StringName = &""
 ## Klip adı -> Vector3(başlangıç oranı, bitiş oranı, oynama süresi sn). Klibin sadece
 ## bu aralığı bu sürede oynar; Mixamo kliplerinin sondaki dinlenmeye dönüş kısmı atlanır.
@@ -60,7 +65,7 @@ var _clip_timing: Dictionary = {}
 var _run_reference_speed: float = 0.0
 var _is_dead: bool = false
 
-# Normal vuruş: hazırlık (korunur) -> isabet -> toparlanma (yürüyünce kesilir).
+# Normal vuruş ve yetenek: hazırlık (korunur) -> isabet -> toparlanma (yürüyünce kesilir).
 ## Sahibinin saldırı hızı (vuruş/sn), animasyon süresini belirler. Player günceller.
 var attack_speed: float = 1.0
 ## Kombo adımları, bkz. set_attack_combo.
@@ -70,13 +75,28 @@ var _swing_step: Dictionary = {}
 var _swing_elapsed: float = 0.0
 var _swing_windup: float = 0.0
 var _swing_recovery: float = 0.0
-## 0: normal duruş, 1: isabet anı. Eksi: hazırlıkta hafif geri çekilme.
-var _swing_pose: float = 0.0
+## Yetenek id -> adım, bkz. set_skill_casts.
+var _skill_casts: Dictionary[String, Dictionary] = {}
+## Şu anki savurma bir yetenek mi? Vuruş iptali yeteneği kesmesin.
+var _is_casting: bool = false
+## Koddan verilen pozun şu anki değeri: x öne kayma (m), y gövde dönüşü, z öne eğilme, w bilek (derece).
+var _pose: Vector4 = Vector4.ZERO
+var _pose_lift: float = 0.0
+## Büyü parıltısı: 0 yok, 1 büyünün çıktığı an.
+var _cast_glow: float = 0.0
 var _model_holder: Node3D
 var _model_yaw: float = 0.0
-## Vuruşta bileği kırılan silah (kılıç) ve normal açısı.
+## Vuruşta bileği kırılan silah (kılıç, asa) ve normal açısı.
 var _wrist_item: Node3D
 var _wrist_base: Basis = Basis.IDENTITY
+## Büyü anında parlayan silah, ışıklı materyalleri ve normal parlaklıkları.
+var _glow_item: Node3D
+var _glow_materials: Array[StandardMaterial3D] = []
+var _glow_energies: Array[float] = []
+## Yay, kirişi çeken parmaklar ve yaydaki ok (Veyra). Diğer kahramanlarda null.
+var _bow: BowModel
+var _draw_point: Node3D
+var _nocked_arrow: ArrowModel
 
 
 ## Yüklenen .glb/.gltf karakter sahnesini ölçekler, yönünü -Z'ye hizalar ve animasyonlarını bağlar.
@@ -192,10 +212,6 @@ func bind_mixamo_model(
 	_attack_anim = _role_clip(library, "attack")
 	_roll_anim = _role_clip(library, "evade")
 	_death_anim = _role_clip(library, "death")
-	for slot: int in MIXAMO_SKILL_ROLES.size():
-		var clip: StringName = _role_clip(library, MIXAMO_SKILL_ROLES[slot])
-		if not clip.is_empty():
-			_skill_anims[slot] = clip
 	for role: String in timing:
 		_clip_timing[StringName(role)] = timing[role]
 	_model_holder = holder
@@ -256,6 +272,55 @@ func set_wrist_item(item: Node3D) -> void:
 		_wrist_base = item.basis
 
 
+## Büyü anında silahın ışıklı parçaları (asa küresi, yayın buzu) parlasın.
+func set_glow_item(item: Node3D) -> void:
+	_glow_item = item
+
+
+## Yetenekte kirişi gerilen yay. draw_point: çeken parmakların yeri; arrow: yaya takılan ok.
+func set_bow(bow: BowModel, draw_point: Node3D, arrow: ArrowModel) -> void:
+	_bow = bow
+	_draw_point = draw_point
+	_nocked_arrow = arrow
+	arrow.top_level = true
+	arrow.visible = false
+	add_child(arrow)
+
+
+## Yetenek animasyonlarını tanımlar: yetenek id -> adım. Sıra önemlidir, istemciye sıra numarası gider.
+## Adım, set_attack_combo'daki alanlara ek olarak (hepsi isteğe bağlı):
+## windup, recovery: hazırlık ve toparlanma süresi (sn); ease: hazırlığın hızlanması (1: sabit hız);
+## pitch: isabette öne eğilme (derece, eksi: geriye); lunge eksi ise büyü çıkınca geri tepme;
+## lift: yükselme (m); lift_at: yükselmenin tepesi, hazırlığın oranı (1: tam büyü anında);
+## draw_clip, draw_start, draw_end: hazırlıkta oynayan ayrı klip aralığı (yay germe);
+## shake: büyü anındaki kamera sarsıntısı.
+func set_skill_casts(casts: Dictionary[String, Dictionary]) -> void:
+	_skill_casts = casts
+
+
+## Yeteneğin tuşa basmadan büyünün çıkmasına (atılmada yere inmesine) kadar geçen süresi (sn).
+func get_cast_windup(skill_id: String) -> float:
+	return float(_get_cast(skill_id).get("windup", DEFAULT_CAST_WINDUP))
+
+
+func get_cast_shake(skill_id: String) -> float:
+	return float(_get_cast(skill_id).get("shake", 0.0))
+
+
+## Yeteneğin istemciye giden numarası (1'den). Hangi tuşa takılı olduğundan bağımsızdır. 0: tanımsız.
+func get_cast_number(skill_id: String) -> int:
+	return _skill_casts.keys().find(skill_id) + 1
+
+
+## get_cast_number'ın tersi. Tanımsızsa boş.
+func get_cast_id(number: int) -> String:
+	return _skill_casts.keys()[number - 1] if number > 0 and number <= _skill_casts.size() else ""
+
+
+func _get_cast(skill_id: String) -> Dictionary:
+	return _skill_casts.get(skill_id, {})
+
+
 func get_combo_size() -> int:
 	return maxi(_attack_combo.size(), 1)
 
@@ -266,7 +331,7 @@ func get_windup_time() -> float:
 
 
 ## Saldırı / yetenek / kaçış / vurulma tetiklendi (kind: attack, attack_cancel, cast, roll, hit).
-## attack için slot_index kombo adımıdır (0, 1, 2); -1: ilk adım.
+## attack için slot_index kombo adımıdır (0, 1, 2); -1: ilk adım. cast için yeteneğin numarasıdır (get_cast_number).
 ## Sunucuda Player ve Enemy bunu dinleyip istemcilere iletir (co-op, karar kaydı 0005 adım 5).
 signal action_triggered(kind: StringName, slot_index: int)
 
@@ -313,7 +378,11 @@ func trigger_attack_anim(combo_step: int = -1) -> void:
 	if _anim_player == null or _attack_anim.is_empty() or _is_dead:
 		return
 	if not _attack_combo.is_empty():
-		_start_swing(_attack_combo[maxi(combo_step, 0) % _attack_combo.size()])
+		var windup: float = get_windup_time()
+		# Sıradaki vuruştan önce bitsin.
+		var recovery: float = clampf(1.0 / maxf(attack_speed, 0.1) - windup, 0.05, MAX_RECOVERY)
+		_is_casting = false
+		_start_swing(_attack_combo[maxi(combo_step, 0) % _attack_combo.size()], windup, recovery)
 		return
 	var anim: Animation = _anim_player.get_animation(_attack_anim)
 	var dur: float = minf(anim.length, 0.52) if anim != null else 0.35
@@ -326,35 +395,45 @@ func trigger_attack_anim(combo_step: int = -1) -> void:
 
 ## Vuruşu isabetten önce bırakır (yürüme, takla, yetenek). Model normal animasyona yumuşak döner.
 func cancel_attack_anim() -> void:
-	if not _is_swinging:
+	if not _is_swinging or _is_casting:
 		return
 	action_triggered.emit(&"attack_cancel", -1)
 	_is_swinging = false
 	_current_anim = &""
 
 
-func _start_swing(step: Dictionary) -> void:
-	var clip: String = step["clip"]
-	if _current_anim == StringName(clip):
-		clip += REPLAY_SUFFIX
+func _start_swing(step: Dictionary, windup: float, recovery: float) -> void:
 	_swing_step = step
 	_swing_elapsed = 0.0
-	_swing_windup = get_windup_time()
-	# Sıradaki vuruştan önce bitsin.
-	_swing_recovery = clampf(1.0 / maxf(attack_speed, 0.1) - _swing_windup, 0.05, MAX_RECOVERY)
+	_swing_windup = maxf(windup, 0.01)
+	_swing_recovery = maxf(recovery, 0.01)
 	_is_swinging = true
 	_action_lock_timer = 0.0
+	if step.has("draw_clip"):
+		_play_swing_clip(step["draw_clip"], step["draw_start"], 0.07)
+	else:
+		_play_swing_clip(step["clip"], step["start"], 0.07)
+
+
+## Klibi verilen orandan (0-1) başlatır, sonrasını _advance_swing yürütür.
+func _play_swing_clip(clip: String, ratio: float, blend: float) -> void:
+	if _current_anim == StringName(clip):
+		clip += REPLAY_SUFFIX
 	_current_anim = StringName(clip)
 	_anim_player.speed_scale = 1.0
-	_anim_player.play(_current_anim, 0.07)
-	_anim_player.seek(float(step["start"]) * _anim_player.current_animation_length, true)
+	_anim_player.play(_current_anim, blend)
+	_anim_player.seek(ratio * _anim_player.current_animation_length, true)
 
 
 ## Vuruşun klipteki yeri (sn): hazırlık hızlanarak iner, isabette kısa durur, yumuşak toparlanır.
 func _get_swing_clip_time(elapsed: float) -> float:
 	var ratio: float
 	if elapsed < _swing_windup:
-		ratio = lerpf(_swing_step["start"], _swing_step["impact"], pow(elapsed / _swing_windup, 1.6))
+		var progress: float = pow(elapsed / _swing_windup, float(_swing_step.get("ease", 1.6)))
+		if _swing_step.has("draw_clip"):
+			ratio = lerpf(_swing_step["draw_start"], _swing_step["draw_end"], progress)
+		else:
+			ratio = lerpf(_swing_step["start"], _swing_step["impact"], progress)
 	else:
 		var recovery: float = clampf((elapsed - _swing_windup) / _swing_recovery, 0.0, 1.0)
 		ratio = lerpf(_swing_step["impact"], _swing_step["end"], smoothstep(0.0, 1.0, recovery))
@@ -368,45 +447,123 @@ func _advance_swing(delta: float, speed: float) -> bool:
 		_is_swinging = false
 		return false
 	_swing_elapsed += delta
+	if is_protected and _swing_elapsed >= _swing_windup and _swing_step.has("draw_clip"):
+		# Yay gerildi, bırakma klibi başlar.
+		_play_swing_clip(_swing_step["clip"], _swing_step["impact"], 0.04)
 	# AnimationPlayer aynı karede bizden sonra işler, hızı ayarlayınca tam bu yere gelir.
 	var step_time: float = _get_swing_clip_time(_swing_elapsed) - _anim_player.current_animation_position
 	_anim_player.speed_scale = maxf(step_time / maxf(delta, 0.0001), 0.0)
 	return true
 
 
-## Vuruşun koddan verilen kısmı: kısa öne atılma, gövde dönüşü ve bilek. Hep yumuşak değişir, ışınlanmaz.
-func _update_swing_pose(delta: float) -> void:
-	if _model_holder == null or (not _is_swinging and is_zero_approx(_swing_pose)):
+## Vuruşun ve yeteneğin koddan verilen kısmı: öne kayma, gövde dönüşü, eğilme, bilek, yükselme ve parıltı.
+## Değerler hedefe doğru süzülür, yeni bir vuruş başlasa da ışınlanmaz.
+func _update_pose(delta: float) -> void:
+	if _model_holder == null:
 		return
-	var target: float = 0.0
+	var is_resting: bool = _pose.is_zero_approx() and is_zero_approx(_pose_lift) and is_zero_approx(_cast_glow)
+	if not _is_swinging and is_resting:
+		return
+	var weight: float = 0.0
+	var recoil: float = 0.0
+	var lift: float = 0.0
+	var glow: float = 0.0
+	# İsabete yetişsin diye hazırlıkta hızlı, dönüşte yavaş.
+	var rate: float = 14.0
 	if _is_swinging:
 		var progress: float = _swing_elapsed / _swing_windup
+		var after: float = _swing_elapsed - _swing_windup
 		if progress < 0.45:
-			target = -0.25
+			weight = -0.25
 		elif progress < 1.0:
-			target = 1.0
+			weight = 1.0
+			rate = 4.0 / _swing_windup
 		else:
-			target = 1.0 - smoothstep(0.15, 0.8, (_swing_elapsed - _swing_windup) / _swing_recovery)
-	# İsabete yetişsin diye hazırlıkta hızlı, dönüşte yavaş.
-	var rate: float = 4.0 / _swing_windup if _is_swinging and target > 0.99 else 14.0
-	_swing_pose = lerpf(_swing_pose, target, 1.0 - exp(-rate * delta))
-	if not _is_swinging and absf(_swing_pose) < 0.002:
-		_swing_pose = 0.0
-	_model_holder.position.z = -float(_swing_step.get("lunge", 0.0)) * _swing_pose
-	_model_holder.rotation.y = _model_yaw + deg_to_rad(float(_swing_step.get("yaw", 0.0))) * _swing_pose
+			weight = 1.0 - smoothstep(0.15, 0.8, after / _swing_recovery)
+			recoil = 1.0 if after < RECOIL_TIME else 1.0 - smoothstep(0.1, 0.8, after / _swing_recovery)
+			rate = 45.0 if after < RECOIL_TIME else rate
+		lift = _get_lift_curve(progress, after / _swing_recovery)
+		glow = clampf(progress, 0.0, 1.0) * weight if _is_casting else 0.0
+	var lunge: float = float(_swing_step.get("lunge", 0.0))
+	var target := Vector4(
+		lunge * (weight if lunge >= 0.0 else recoil),
+		float(_swing_step.get("yaw", 0.0)) * weight,
+		float(_swing_step.get("pitch", 0.0)) * weight,
+		float(_swing_step.get("wrist", 0.0)) * maxf(weight, 0.0)
+	)
+	_pose = _pose.lerp(target, 1.0 - exp(-rate * delta))
+	_pose_lift = lerpf(_pose_lift, float(_swing_step.get("lift", 0.0)) * lift, 1.0 - exp(-45.0 * delta))
+	_set_cast_glow(lerpf(_cast_glow, maxf(glow, 0.0), 1.0 - exp(-maxf(rate, 20.0) * delta)))
+	if not _is_swinging and _pose.length() < 0.002 and absf(_pose_lift) < 0.002 and _cast_glow < 0.01:
+		_pose = Vector4.ZERO
+		_pose_lift = 0.0
+		_set_cast_glow(0.0)
+	_model_holder.position = Vector3(0.0, _pose_lift, -_pose.x)
+	_model_holder.basis = Basis(Vector3.RIGHT, -deg_to_rad(_pose.z)) * Basis(Vector3.UP, _model_yaw + deg_to_rad(_pose.y))
 	if _wrist_item != null:
-		var wrist: float = deg_to_rad(float(_swing_step.get("wrist", 0.0))) * maxf(_swing_pose, 0.0)
-		_wrist_item.basis = Basis(Vector3.BACK, wrist) * _wrist_base
+		_wrist_item.basis = Basis(Vector3.BACK, deg_to_rad(_pose.w)) * _wrist_base
 
 
-## slot_index: yeteneğin sırası (1 Q, 2 W, 3 E, 4 R). Kahramanın o yeteneğe özel
-## animasyonu varsa o oynar, yoksa genel büyü animasyonu.
-func trigger_cast_anim(slot_index: int = -1) -> void:
+## Yükselme eğrisi (0-1): lift_at'te tepede. lift_at 1'den küçükse tam isabette yere iner,
+## 1 ise toparlanmada süzülerek iner.
+func _get_lift_curve(progress: float, recovery: float) -> float:
+	var peak: float = float(_swing_step.get("lift_at", 0.5))
+	if progress < peak:
+		return sin(progress / peak * PI * 0.5)
+	if progress < 1.0:
+		return cos((progress - peak) / (1.0 - peak) * PI * 0.5)
+	return 1.0 - smoothstep(0.0, 0.7, recovery) if peak >= 1.0 else 0.0
+
+
+func _set_cast_glow(value: float) -> void:
+	if is_equal_approx(value, _cast_glow):
+		return
+	_cast_glow = value
+	if _glow_materials.is_empty() and _glow_item != null:
+		# Silah modelleri parçalarını _ready'de kurar, bu yüzden ilk büyüde toplanır.
+		for node: Node in _glow_item.find_children("*", "MeshInstance3D", true, false):
+			var material := (node as MeshInstance3D).material_override as StandardMaterial3D
+			if material != null and material.emission_enabled and not _glow_materials.has(material):
+				_glow_materials.append(material)
+				_glow_energies.append(material.emission_energy_multiplier)
+	for i: int in _glow_materials.size():
+		_glow_materials[i].emission_energy_multiplier = _glow_energies[i] + CAST_GLOW_BOOST * _cast_glow
+
+
+## Yetenekte kiriş çeken elle geri gelir, ok yaya oturur; büyü çıkınca kiriş titreyerek döner.
+func _update_bow() -> void:
+	if _bow == null:
+		return
+	var is_drawing: bool = _is_swinging and not _is_dead and _swing_step.has("draw_clip") and _swing_elapsed < _swing_windup
+	_nocked_arrow.visible = is_drawing
+	if not is_drawing:
+		_bow.release_string()
+		return
+	# Kiriş önce parmaklara gelir, sonra elle birlikte çekilir.
+	var grab: float = clampf(_swing_elapsed / _swing_windup * 3.0, 0.0, 1.0)
+	_bow.pull_string_to(_bow.get_rest_nock_global().lerp(_draw_point.global_position, grab))
+	var nock: Vector3 = _bow.get_nock_global()
+	var direction: Vector3 = _bow.get_arrow_rest_global() - nock
+	if direction.length_squared() < 0.0001:
+		return
+	direction = direction.normalized()
+	var up: Vector3 = Vector3.UP if absf(direction.y) < 0.98 else Vector3.FORWARD
+	_nocked_arrow.global_transform = Transform3D(Basis.looking_at(direction, up), nock + direction * _nocked_arrow.length)
+
+
+## Yetenek animasyonu. skill_id verilirse numarası ondan bulunur, çünkü ağaçta yetenek başka tuşa
+## takılabilir; istemci sadece numarayla (slot_index) çağırır. Tanımı yoksa genel büyü animasyonu
+## oynar (düşmanlar parametresiz çağırır).
+func trigger_cast_anim(slot_index: int = -1, skill_id: String = "") -> void:
+	if _skill_casts.has(skill_id):
+		slot_index = get_cast_number(skill_id)
 	action_triggered.emit(&"cast", slot_index)
 	if _is_dead:
 		return
-	var skill_clip: StringName = _skill_anims.get(slot_index, &"")
-	if not skill_clip.is_empty() and _play_timed(skill_clip):
+	var step: Dictionary = _get_cast(get_cast_id(slot_index))
+	if _can_play_step(step):
+		_is_casting = true
+		_start_swing(step, float(step.get("windup", DEFAULT_CAST_WINDUP)), float(step.get("recovery", DEFAULT_CAST_RECOVERY)))
 		return
 	var clip: StringName = _cast_anim if not _cast_anim.is_empty() else _attack_anim
 	if _anim_player == null or clip.is_empty():
@@ -416,6 +573,12 @@ func trigger_cast_anim(slot_index: int = -1) -> void:
 	_action_lock_timer = dur
 	_current_anim = clip
 	_anim_player.play(clip, 0.08, 1.25)
+
+
+func _can_play_step(step: Dictionary) -> bool:
+	if _anim_player == null or not _anim_player.has_animation(step.get("clip", "")):
+		return false
+	return not step.has("draw_clip") or _anim_player.has_animation(step["draw_clip"])
 
 
 func trigger_roll_anim() -> void:
@@ -468,13 +631,14 @@ static func make_unit_material(
 
 func _process(delta: float) -> void:
 	if orbit_pivot != null:
-		orbit_pivot.rotate_y(delta * 1.6)
+		orbit_pivot.rotate_y(delta * (ORBIT_SPEED + CAST_ORBIT_BOOST * _cast_glow))
 
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(_hit_flash - delta * 8.5, 0.0)
 		_refresh_material_effects()
 
-	_update_swing_pose(delta)
+	_update_pose(delta)
+	_update_bow()
 
 	if _anim_player == null or _is_dead:
 		return
