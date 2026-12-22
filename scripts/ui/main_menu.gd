@@ -16,7 +16,8 @@ extends Node
 ##
 ## "Tek Oyunculu" seçilince harita seçimi (MapSelectPanel) açılır. Seçilen harita World
 ## düğümünün altına yüklenir ve menü gizlenir.
-## Oyun içinde Esc'e basılınca harita kaldırılır ve menü geri gelir.
+## Oyun içinde Esc'e basılınca harita kaldırılır ve menü geri gelir. Haritada durdurma menüsü
+## (PauseMenu, şimdilik sadece combat_test_01) varsa Esc'i o yakalar.
 ## Menü sahnesi oyun boyunca kapanmadığı için Esc'i burada dinliyoruz. Böylece
 ## harita sahnelerine (ör. test_map.tscn) menü kodu eklemek gerekmiyor.
 ##
@@ -158,7 +159,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_return_to_menu()
+		return_to_menu()
 
 
 ## Fare parallax'ı: kahraman görseli fareye ters yönde birkaç piksel kayar.
@@ -412,7 +413,7 @@ func _on_server_disconnected() -> void:
 
 func _after_server_disconnected() -> void:
 	if _current_game != null:
-		_return_to_menu()
+		return_to_menu()
 	else:
 		_close_network()
 	if _join_panel != null:
@@ -441,8 +442,8 @@ func _client_load_map(scene_path: String) -> void:
 
 # --- Menü göster / gizle ---
 
-## Açık haritayı kaldırır ve menüyü geri getirir.
-func _return_to_menu() -> void:
+## Açık haritayı kaldırır ve menüyü geri getirir. PauseMenu da çağırır.
+func return_to_menu() -> void:
 	AudioManager.stop_music()
 	if _current_game != null:
 		_current_game.queue_free()

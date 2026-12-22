@@ -30,6 +30,8 @@ static func open(tree: SceneTree) -> void:
 
 func _ready() -> void:
 	layer = 50
+	# Durdurma menüsünden (PauseMenu) açılınca da çalışsın.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group(GROUP)
 	# Bu gruptaki bir ekran açıkken kamera kaymaz (TopDownCamera._is_menu_open).
 	add_to_group("menus")
