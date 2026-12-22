@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RaceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/race_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"ork"
+display_name = "Kara Ork"
+trait_text = "+2 STR, +2 CON, -2 INT, -2 CHA. Gece görüşü (henüz etkisiz)."
+str_bonus = 2
+con_bonus = 2
+int_bonus = -2
+cha_bonus = -2
+night_vision = true

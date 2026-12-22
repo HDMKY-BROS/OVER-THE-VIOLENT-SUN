@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ClassData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/class_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"fighter"
+display_name = "Dövüşçü"
+hit_die = 10
+bab_progression = 0
+has_class_feats = true
+good_fort = true
+skill_points_per_level = 2
+class_skills = Array[int]([5, 6, 4])
+main_stat = 0
+ac_armor = 6
+recommended_stats = PackedInt32Array(16, 12, 15, 8, 10, 9)

@@ -54,6 +54,9 @@ static func get_default_behavior(hero: ArpgHeroData) -> Behavior:
 		return Behavior.TANK
 	if hero.main_role == ArpgHeroData.Role.SUPPORT or hero.side_role == ArpgHeroData.Role.SUPPORT:
 		return Behavior.SUPPORT
+	# Yakın dövüşçü okçu gibi uzakta durmasın.
+	if not hero.is_ranged or hero.side_role == ArpgHeroData.Role.FRONTLINE:
+		return Behavior.TANK
 	return Behavior.ARCHER
 
 

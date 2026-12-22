@@ -6,6 +6,8 @@ enum HeroClass {
 	TANK,
 	WARRIOR,
 	MAGE,
+	FIGHTER,
+	SUPPORT,
 }
 
 ## Partideki rol (issue #87).
@@ -13,8 +15,8 @@ enum Role { NONE, FRONTLINE, DAMAGE, CONTROL, SUPPORT }
 const ROLE_NAMES: PackedStringArray = ["", "Ön cephe", "Hasar", "Kontrol", "Destek"]
 
 ## Aynı türden sadece en güçlü aura çalışır (PartyAura).
-enum AuraType { NONE, DAMAGE }
-const AURA_NAMES: PackedStringArray = ["", "hasar"]
+enum AuraType { NONE, DAMAGE, REGEN }
+const AURA_NAMES: PackedStringArray = ["", "hasar", "can yenileme"]
 
 @export var id: String = ""
 @export var display_name: String = ""
@@ -77,4 +79,8 @@ func get_class_label() -> String:
 			return "SAVAŞÇI"
 		HeroClass.MAGE:
 			return "BÜYÜCÜ"
+		HeroClass.FIGHTER:
+			return "DÖVÜŞÇÜ"
+		HeroClass.SUPPORT:
+			return "DESTEK"
 	return "KAHRAMAN"
