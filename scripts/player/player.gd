@@ -975,11 +975,25 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	var did_cast: bool = abilities.execute_skill(slot_index, target_point, get_skill_scale())
 	CombatLog.swap_source(previous)
 	if did_cast:
-		AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
+		_play_cast_sfx(slot_index)
 		if _hero_rig != null:
 			_hero_rig.trigger_cast_anim(slot_index)
 		if downed != null:
 			downed.on_strenuous_action()
+
+
+## Yetenek sesi: Korgath tok, Aelira yumuşak ve tiz, diğerleri ortak ses.
+func _play_cast_sfx(slot_index: int) -> void:
+	match arpg_hero_data.id:
+		"korgath":
+			if slot_index == 2:
+				AudioManager.play_sfx("stagger_shatter", -5.0, 0.72)
+			else:
+				AudioManager.play_sfx("slam", -5.0, 0.78)
+		"aelira":
+			AudioManager.play_sfx("swing", -9.0, 1.32)
+		_:
+			AudioManager.play_sfx("slam" if slot_index == 4 else "swing", -5.0)
 
 
 @rpc("any_peer", "call_local", "reliable")

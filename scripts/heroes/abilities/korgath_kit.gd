@@ -65,6 +65,12 @@ func _pull_enemy_to(enemy: Enemy, point: Vector3, part: float) -> void:
 	enemy.status.apply_knockback(way, way.length() * KNOCKBACK_DECAY * minf(part * ctrl.tree_mult(Effect.PULL), 1.0))
 
 
+## Ağır vuruşta kısa kamera sarsıntısı: sadece bu bilgisayardaki oyuncunun ekranı (botlar hariç).
+func _shake_camera(amount: float) -> void:
+	if ctrl.player.is_locally_controlled():
+		TopDownCamera.shake_active(amount)
+
+
 func _cast_q(target_point: Vector3, mult: float) -> void:
 	var dir: Vector3 = ctrl.flat_direction_to(target_point)
 	ctrl.face_player(dir)
@@ -73,6 +79,7 @@ func _cast_q(target_point: Vector3, mult: float) -> void:
 	var front: Vector3 = origin + dir * 1.6
 	VfxHelper.spawn_beam(ctrl.world_parent(), origin + dir * reach, front, 1.8, COLOR, 0.3)
 	VfxHelper.spawn_burst(ctrl.world_parent(), front, 2.0, COLOR, 0.35)
+	_shake_camera(0.14)
 
 	var dmg: int = roundi(85.0 * mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(origin, reach):
@@ -109,6 +116,7 @@ func _cast_e(target_point: Vector3, mult: float) -> void:
 	var radius: float = 3.4 * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_burst(ctrl.world_parent(), dest, radius, COLOR, 0.4)
 	VfxHelper.spawn_ring(ctrl.world_parent(), dest, radius, COLOR, 0.45)
+	_shake_camera(0.22)
 	var dmg: int = roundi(75.0 * mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(dest, radius):
 		_pull_enemy_to(enemy, dest, 0.4)
@@ -124,6 +132,7 @@ func _cast_r(target_point: Vector3, mult: float) -> void:
 	var radius: float = 5.5 * ctrl.tree_mult(Effect.RADIUS)
 	VfxHelper.spawn_pillar(ctrl.world_parent(), center, radius, COLOR, 0.6)
 	VfxHelper.spawn_ring(ctrl.world_parent(), center, radius, COLOR, 0.6)
+	_shake_camera(0.34)
 	var dmg: int = roundi(175.0 * mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, radius):
 		ctrl.heavy_blow(enemy)
