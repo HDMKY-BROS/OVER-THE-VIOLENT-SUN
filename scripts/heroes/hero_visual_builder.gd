@@ -60,7 +60,7 @@ const VEYRA_TIMING: Dictionary = {
 	"skill_r": Vector3(0.0, 1.0, 0.7),
 	"evade": Vector3(0.0, 0.7, 0.45),
 }
-## Geçici değerler: Korgath ve Aelira'nın animasyonları gelince ayarlanacak.
+## Geçici değerler: Korgath'ın animasyonları gelince ayarlanacak.
 const KORGATH_TIMING: Dictionary = {
 	"attack": Vector3(0.05, 0.7, 0.5),
 	"skill_q": Vector3(0.0, 0.7, 0.6),
@@ -70,13 +70,17 @@ const KORGATH_TIMING: Dictionary = {
 	"evade": Vector3(0.0, 0.75, 0.4),
 }
 const AELIRA_TIMING: Dictionary = {
-	"attack": Vector3(0.15, 0.6, 0.6),
-	"skill_q": Vector3(0.15, 0.6, 0.65),
-	"skill_w": Vector3(0.1, 0.6, 0.8),
-	"skill_e": Vector3(0.1, 0.5, 0.5),
-	"skill_r": Vector3(0.05, 0.6, 1.0),
-	"evade": Vector3(0.0, 0.8, 0.45),
+	"attack": Vector3(0.12, 0.6, 0.55),
+	"skill_q": Vector3(0.2, 0.65, 0.65),
+	"skill_w": Vector3(0.2, 0.68, 0.8),
+	"skill_e": Vector3(0.17, 0.55, 0.7),
+	"skill_r": Vector3(0.1, 0.88, 1.1),
+	"evade": Vector3(0.1, 0.85, 0.45),
 }
+## Asasının taşı zümrüt yeşili, Solarion'un ateş küresinden ayrılsın diye.
+const AELIRA_ORB_COLOR: Color = Color(0.05, 0.7, 0.3)
+## Kol aşağıdayken asanın tepesi öne ve yukarı baksın (yere paralel durmasın).
+const AELIRA_STAFF_ROTATION: Vector3 = Vector3(0.0, 0.0, -110.0)
 ## Veyra'nın yayı sol elde; dönüş ve kayma eski sistemle aynı (veyra.tscn > HeroModel).
 const VEYRA_BOW_ROTATION: Vector3 = Vector3(75.4, -97.4, 56.8)
 const VEYRA_BOW_OFFSET: Vector3 = Vector3(0.0, 0.08, 0.0)
@@ -194,7 +198,10 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				_load_mixamo_clips(AELIRA_MODEL_DIR),
 				AELIRA_TIMING
 			) != null:
-				rig.attach_to_bone(&"mixamorig_RightHand", StaffModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+				var aelira_staff := StaffModel.new()
+				aelira_staff.orb_color = AELIRA_ORB_COLOR
+				aelira_staff.orb_glow = 1.2
+				rig.attach_to_bone(&"mixamorig_RightHand", aelira_staff, AELIRA_STAFF_ROTATION, HAND_GRIP_OFFSET)
 			else:
 				rig.bind_glb_model(
 					WIZARD_SCENE,
