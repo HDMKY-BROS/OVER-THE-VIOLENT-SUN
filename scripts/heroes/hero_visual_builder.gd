@@ -43,6 +43,26 @@ const BAROK_TIMING: Dictionary = {
 	"skill_r": Vector3(0.3, 0.85, 1.0),
 	"evade": Vector3(0.0, 0.75, 0.4),
 }
+## Normal vuruş komboları, alanlar: StylizedRig.set_attack_combo.
+## Oranlar kliplerde silah ucunun en hızlı ve hedefe en yakın olduğu kareden ölçüldü.
+const BAROK_COMBO: Array[Dictionary] = [
+	# Sağ üstten sola inen kesik.
+	{"clip": "attack", "start": 0.29, "impact": 0.49, "end": 0.74, "yaw": 6.0, "lunge": 0.16, "wrist": 45.0},
+	# Soldan sağa yatay savuruş.
+	{"clip": "skill_q", "start": 0.38, "impact": 0.48, "end": 0.64, "yaw": -8.0, "lunge": 0.2},
+	# Yukarıdan aşağı ağır indirme.
+	{"clip": "skill_r", "start": 0.63, "impact": 0.712, "end": 0.84, "yaw": 4.0, "lunge": 0.26},
+]
+const KORGATH_COMBO: Array[Dictionary] = [
+	# Sağ kroşe.
+	{"clip": "attack", "start": 0.15, "impact": 0.25, "end": 0.6, "yaw": 8.0, "lunge": 0.2},
+	# Soldan sağa iki kollu savuruş.
+	{"clip": "skill_q", "start": 0.53, "impact": 0.605, "end": 0.66, "yaw": -8.0, "lunge": 0.22},
+	# İki yumrukla yukarıdan ezme.
+	{"clip": "skill_r", "start": 0.245, "impact": 0.318, "end": 0.48, "lunge": 0.3},
+]
+## Kılıç ele tam dik durmaz, namlu parmaklara doğru yatar; dik olunca isabette ucu geriye bakıyordu.
+const BAROK_SWORD_ROTATION: Vector3 = Vector3(0.0, 0.0, -55.0)
 const SOLARION_TIMING: Dictionary = {
 	"attack": Vector3(0.15, 0.6, 0.6),
 	"skill_q": Vector3(0.15, 0.6, 0.65),
@@ -113,7 +133,8 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				_load_mixamo_clips(BAROK_MODEL_DIR),
 				BAROK_TIMING
 			) != null:
-				rig.attach_to_bone(&"mixamorig_RightHand", SwordModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
+				rig.set_wrist_item(rig.attach_to_bone(&"mixamorig_RightHand", SwordModel.new(), BAROK_SWORD_ROTATION, HAND_GRIP_OFFSET))
+				rig.set_attack_combo(BAROK_COMBO)
 				rig.attach_to_bone(&"mixamorig_LeftForeArm", ShieldModel.new(), Vector3(0.0, 180.0, -90.0), Vector3(0.0, 0.14, 0.0))
 			else:
 				rig.bind_glb_model(
@@ -174,10 +195,10 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				2.35,
 				Color(0.95, 0.95, 0.93),
 				_load_mixamo_clips(KORGATH_MODEL_DIR),
-				KORGATH_TIMING,
-				180.0,
-				["skill_e", "evade"]
-			) == null:
+				KORGATH_TIMING
+			) != null:
+				rig.set_attack_combo(KORGATH_COMBO)
+			else:
 				rig.bind_glb_model(
 					WARRIOR_SCENE,
 					2.35,

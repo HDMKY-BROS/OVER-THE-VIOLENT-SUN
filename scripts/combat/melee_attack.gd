@@ -33,11 +33,16 @@ func _physics_process(delta: float) -> void:
 		_cooldown -= delta
 
 
-## Hedef menzilde mi? Yükseklik farkı sayılmaz.
-func is_in_range(attacker: Node3D, target: Node3D) -> bool:
+## Hedef menzilde mi? Yükseklik farkı sayılmaz. tolerance: menzile eklenen pay (m).
+func is_in_range(attacker: Node3D, target: Node3D, tolerance: float = 0.0) -> bool:
 	var offset: Vector3 = target.global_position - attacker.global_position
 	offset.y = 0.0
-	return offset.length() <= attack_range
+	return offset.length() <= attack_range + tolerance
+
+
+## Sunucuda anlamlıdır: sıradaki vuruşa kalan süre (sn). Player silahı bu bitmeden savurmaya başlar.
+func get_cooldown() -> float:
+	return maxf(_cooldown, 0.0)
 
 
 ## Sunucuda çalışır: bekleme bitmişse hedefe hasar verir.

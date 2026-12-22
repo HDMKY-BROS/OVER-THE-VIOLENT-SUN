@@ -11,6 +11,21 @@ const MIXAMO_LOOPING_ROLES: PackedStringArray = ["idle", "run"]
 const MIXAMO_SKILL_ROLES: PackedStringArray = ["", "skill_q", "skill_w", "skill_e", "skill_r"]
 ## Mixamo iskeletinin kök kemiği. İleri kayması silinir, karakteri oyun yürütür.
 const MIXAMO_ROOT_BONE: StringName = &"mixamorig_Hips"
+## Gövdesi yatayda sabit kalan roller. Mixamo'daki öne adım modeli kapsülden çıkarıp geri ışınlıyordu;
+## öne atılma hissini artık _update_swing_pose verir.
+const MIXAMO_PINNED_ROLES: PackedStringArray = ["attack", "evade", "skill_q", "skill_w", "skill_e", "skill_r"]
+
+## Vuruşun hazırlık süresi (sn), saniyede 1 vuruşta. Saldırı hızı arttıkça kısalır.
+const BASE_WINDUP: float = 0.2
+const WINDUP_LIMITS: Vector2 = Vector2(0.06, 0.18)
+## Vuruştan sonraki toparlanma en fazla bu kadar sürer (sn).
+const MAX_RECOVERY: float = 0.45
+## Toparlanma sırasında yürümeye ve beklemeye geçiş süreleri (sn).
+const RUN_CANCEL_BLEND: float = 0.12
+const IDLE_BLEND: float = 0.2
+const RUN_SPEED_THRESHOLD: float = 0.35
+## Aynı klip üst üste oynarken ikinci adıyla başlar, böylece kendisinden kendisine de yumuşak geçer.
+const REPLAY_SUFFIX: String = "_tekrar"
 
 var shield_dome: MeshInstance3D
 var orbit_pivot: Node3D
@@ -44,6 +59,24 @@ var _clip_timing: Dictionary = {}
 ## Koşu klibinin normal hızda karşılık geldiği hareket hızı (m/sn). 0: hız ayarı yok.
 var _run_reference_speed: float = 0.0
 var _is_dead: bool = false
+
+# Normal vuruş: hazırlık (korunur) -> isabet -> toparlanma (yürüyünce kesilir).
+## Sahibinin saldırı hızı (vuruş/sn), animasyon süresini belirler. Player günceller.
+var attack_speed: float = 1.0
+## Kombo adımları, bkz. set_attack_combo.
+var _attack_combo: Array[Dictionary] = []
+var _is_swinging: bool = false
+var _swing_step: Dictionary = {}
+var _swing_elapsed: float = 0.0
+var _swing_windup: float = 0.0
+var _swing_recovery: float = 0.0
+## 0: normal duruş, 1: isabet anı. Eksi: hazırlıkta hafif geri çekilme.
+var _swing_pose: float = 0.0
+var _model_holder: Node3D
+var _model_yaw: float = 0.0
+## Vuruşta bileği kırılan silah (kılıç) ve normal açısı.
+var _wrist_item: Node3D
+var _wrist_base: Basis = Basis.IDENTITY
 
 
 ## Yüklenen .glb/.gltf karakter sahnesini ölçekler, yönünü -Z'ye hizalar ve animasyonlarını bağlar.
@@ -105,7 +138,6 @@ func bind_glb_model(
 ## clips: rol -> PackedScene. Roller: idle, run, attack, evade, death,
 ## skill_q, skill_w, skill_e, skill_r. Olmayan rol oynatılmaz.
 ## timing: rol -> Vector3(başlangıç oranı, bitiş oranı, süre sn), bkz. _clip_timing.
-## pinned_roles: gövdesi yatayda hiç kaymayacak roller (ör. sıçrama), bkz. _pin_root.
 ## Mixamo iskeletinde zemin Y=0'dadır; model sadece boyuna göre ölçeklenir.
 func bind_mixamo_model(
 	model_scene: PackedScene,
@@ -113,8 +145,7 @@ func bind_mixamo_model(
 	tint_multiply: Color,
 	clips: Dictionary,
 	timing: Dictionary = {},
-	yaw_offset_deg: float = 180.0,
-	pinned_roles: Array[String] = []
+	yaw_offset_deg: float = 180.0
 ) -> Node3D:
 	if model_scene == null:
 		return null
@@ -144,11 +175,13 @@ func bind_mixamo_model(
 			continue
 		anim.loop_mode = Animation.LOOP_LINEAR if role in MIXAMO_LOOPING_ROLES else Animation.LOOP_NONE
 		var drift: float = _remove_root_drift(anim)
-		if role in pinned_roles:
+		if role in MIXAMO_PINNED_ROLES:
 			_pin_root(anim)
 		if role == "run" and anim.length > 0.0:
 			_run_reference_speed = drift * s / anim.length
 		library.add_animation(StringName(role), anim)
+		if role in MIXAMO_PINNED_ROLES:
+			library.add_animation(StringName(role + REPLAY_SUFFIX), anim)
 	_anim_player = AnimationPlayer.new()
 	_anim_player.name = "MixamoAnimations"
 	inst.add_child(_anim_player)
@@ -165,6 +198,17 @@ func bind_mixamo_model(
 			_skill_anims[slot] = clip
 	for role: String in timing:
 		_clip_timing[StringName(role)] = timing[role]
+	_model_holder = holder
+	_model_yaw = holder.rotation.y
+	if not _attack_anim.is_empty() and _clip_timing.has(_attack_anim):
+		# Komboyu olmayan kahraman: tek vuruş, süresi saldırı hızına uyar.
+		var range_ratio: Vector3 = _clip_timing[_attack_anim]
+		_attack_combo = [{
+			"clip": String(_attack_anim),
+			"start": range_ratio.x,
+			"impact": lerpf(range_ratio.x, range_ratio.y, 0.4),
+			"end": range_ratio.y,
+		}]
 
 	if not _idle_anim.is_empty():
 		_anim_player.play(_idle_anim)
@@ -192,7 +236,37 @@ func attach_to_bone(bone_name: StringName, item: Node3D, rotation_deg: Vector3, 
 	return item
 
 
-## Saldırı / yetenek / kaçış / vurulma tetiklendi (kind: attack, cast, roll, hit).
+## Normal vuruşun kombo adımlarını tanımlar. Her adım bir klip aralığıdır:
+## clip: rol adı; start, impact, end: klibin 0-1 oranları (impact isabet karesi);
+## yaw: gövdenin ek dönüşü (derece); lunge: isabette öne atılma (m);
+## wrist: isabette silahın öne kırılması (derece, set_wrist_item gerekir).
+func set_attack_combo(steps: Array[Dictionary]) -> void:
+	var usable: Array[Dictionary] = []
+	for step: Dictionary in steps:
+		if _anim_player != null and _anim_player.has_animation(step["clip"]):
+			usable.append(step)
+	if not usable.is_empty():
+		_attack_combo = usable
+
+
+## attach_to_bone ile takılan silah vuruşta bilekten öne kırılsın.
+func set_wrist_item(item: Node3D) -> void:
+	_wrist_item = item
+	if item != null:
+		_wrist_base = item.basis
+
+
+func get_combo_size() -> int:
+	return maxi(_attack_combo.size(), 1)
+
+
+## Vuruş emrinden isabete kadar geçen süre (sn). Player hasarı bu anda verir.
+func get_windup_time() -> float:
+	return clampf(BASE_WINDUP / maxf(attack_speed, 0.1), WINDUP_LIMITS.x, WINDUP_LIMITS.y)
+
+
+## Saldırı / yetenek / kaçış / vurulma tetiklendi (kind: attack, attack_cancel, cast, roll, hit).
+## attack için slot_index kombo adımıdır (0, 1, 2); -1: ilk adım.
 ## Sunucuda Player ve Enemy bunu dinleyip istemcilere iletir (co-op, karar kaydı 0005 adım 5).
 signal action_triggered(kind: StringName, slot_index: int)
 
@@ -201,7 +275,9 @@ signal action_triggered(kind: StringName, slot_index: int)
 func play_action(kind: StringName, slot_index: int) -> void:
 	match kind:
 		&"attack":
-			trigger_attack_anim()
+			trigger_attack_anim(slot_index)
+		&"attack_cancel":
+			cancel_attack_anim()
 		&"cast":
 			trigger_cast_anim(slot_index)
 		&"roll":
@@ -224,23 +300,103 @@ func trigger_death_anim() -> void:
 	if _anim_player == null or _death_anim.is_empty() or _is_dead:
 		return
 	_is_dead = true
+	_is_swinging = false
 	_action_lock_timer = 0.0
 	_current_anim = _death_anim
 	_anim_player.speed_scale = 1.0
 	_anim_player.play(_death_anim, 0.12)
 
 
-func trigger_attack_anim() -> void:
-	action_triggered.emit(&"attack", -1)
+## combo_step: kombonun kaçıncı vuruşu (0'dan). Düşmanlar parametresiz çağırır.
+func trigger_attack_anim(combo_step: int = -1) -> void:
+	action_triggered.emit(&"attack", combo_step)
 	if _anim_player == null or _attack_anim.is_empty() or _is_dead:
 		return
-	if _play_timed(_attack_anim):
+	if not _attack_combo.is_empty():
+		_start_swing(_attack_combo[maxi(combo_step, 0) % _attack_combo.size()])
 		return
 	var anim: Animation = _anim_player.get_animation(_attack_anim)
 	var dur: float = minf(anim.length, 0.52) if anim != null else 0.35
 	_action_lock_timer = dur
+	if _current_anim == _attack_anim and _anim_player.is_playing():
+		_anim_player.seek(0.0)
 	_current_anim = _attack_anim
 	_anim_player.play(_attack_anim, 0.08, 1.35)
+
+
+## Vuruşu isabetten önce bırakır (yürüme, takla, yetenek). Model normal animasyona yumuşak döner.
+func cancel_attack_anim() -> void:
+	if not _is_swinging:
+		return
+	action_triggered.emit(&"attack_cancel", -1)
+	_is_swinging = false
+	_current_anim = &""
+
+
+func _start_swing(step: Dictionary) -> void:
+	var clip: String = step["clip"]
+	if _current_anim == StringName(clip):
+		clip += REPLAY_SUFFIX
+	_swing_step = step
+	_swing_elapsed = 0.0
+	_swing_windup = get_windup_time()
+	# Sıradaki vuruştan önce bitsin.
+	_swing_recovery = clampf(1.0 / maxf(attack_speed, 0.1) - _swing_windup, 0.05, MAX_RECOVERY)
+	_is_swinging = true
+	_action_lock_timer = 0.0
+	_current_anim = StringName(clip)
+	_anim_player.speed_scale = 1.0
+	_anim_player.play(_current_anim, 0.07)
+	_anim_player.seek(float(step["start"]) * _anim_player.current_animation_length, true)
+
+
+## Vuruşun klipteki yeri (sn): hazırlık hızlanarak iner, isabette kısa durur, yumuşak toparlanır.
+func _get_swing_clip_time(elapsed: float) -> float:
+	var ratio: float
+	if elapsed < _swing_windup:
+		ratio = lerpf(_swing_step["start"], _swing_step["impact"], pow(elapsed / _swing_windup, 1.6))
+	else:
+		var recovery: float = clampf((elapsed - _swing_windup) / _swing_recovery, 0.0, 1.0)
+		ratio = lerpf(_swing_step["impact"], _swing_step["end"], smoothstep(0.0, 1.0, recovery))
+	return ratio * _anim_player.current_animation_length
+
+
+## Vuruşu ilerletir. Vuruş sürüyorsa true; false: yürüme ya da bekleme animasyonuna geçilebilir.
+func _advance_swing(delta: float, speed: float) -> bool:
+	var is_protected: bool = _swing_elapsed < _swing_windup
+	if not is_protected and (speed > RUN_SPEED_THRESHOLD or _swing_elapsed >= _swing_windup + _swing_recovery):
+		_is_swinging = false
+		return false
+	_swing_elapsed += delta
+	# AnimationPlayer aynı karede bizden sonra işler, hızı ayarlayınca tam bu yere gelir.
+	var step_time: float = _get_swing_clip_time(_swing_elapsed) - _anim_player.current_animation_position
+	_anim_player.speed_scale = maxf(step_time / maxf(delta, 0.0001), 0.0)
+	return true
+
+
+## Vuruşun koddan verilen kısmı: kısa öne atılma, gövde dönüşü ve bilek. Hep yumuşak değişir, ışınlanmaz.
+func _update_swing_pose(delta: float) -> void:
+	if _model_holder == null or (not _is_swinging and is_zero_approx(_swing_pose)):
+		return
+	var target: float = 0.0
+	if _is_swinging:
+		var progress: float = _swing_elapsed / _swing_windup
+		if progress < 0.45:
+			target = -0.25
+		elif progress < 1.0:
+			target = 1.0
+		else:
+			target = 1.0 - smoothstep(0.15, 0.8, (_swing_elapsed - _swing_windup) / _swing_recovery)
+	# İsabete yetişsin diye hazırlıkta hızlı, dönüşte yavaş.
+	var rate: float = 4.0 / _swing_windup if _is_swinging and target > 0.99 else 14.0
+	_swing_pose = lerpf(_swing_pose, target, 1.0 - exp(-rate * delta))
+	if not _is_swinging and absf(_swing_pose) < 0.002:
+		_swing_pose = 0.0
+	_model_holder.position.z = -float(_swing_step.get("lunge", 0.0)) * _swing_pose
+	_model_holder.rotation.y = _model_yaw + deg_to_rad(float(_swing_step.get("yaw", 0.0))) * _swing_pose
+	if _wrist_item != null:
+		var wrist: float = deg_to_rad(float(_swing_step.get("wrist", 0.0))) * maxf(_swing_pose, 0.0)
+		_wrist_item.basis = Basis(Vector3.BACK, wrist) * _wrist_base
 
 
 ## slot_index: yeteneğin sırası (1 Q, 2 W, 3 E, 4 R). Kahramanın o yeteneğe özel
@@ -318,6 +474,8 @@ func _process(delta: float) -> void:
 		_hit_flash = maxf(_hit_flash - delta * 8.5, 0.0)
 		_refresh_material_effects()
 
+	_update_swing_pose(delta)
+
 	if _anim_player == null or _is_dead:
 		return
 
@@ -325,6 +483,27 @@ func _process(delta: float) -> void:
 		_action_lock_timer -= delta
 		return
 
+	var speed: float = _get_move_speed(delta)
+	var was_swinging: bool = _is_swinging
+	if _is_swinging and _advance_swing(delta, speed):
+		return
+
+	var is_running: bool = speed > RUN_SPEED_THRESHOLD and not _run_anim.is_empty()
+	var desired: StringName = _run_anim if is_running else _idle_anim
+	if not desired.is_empty() and desired != _current_anim:
+		var blend: float = 0.16
+		if was_swinging or _current_anim.is_empty():
+			blend = RUN_CANCEL_BLEND if is_running else IDLE_BLEND
+		_current_anim = desired
+		_anim_player.speed_scale = 1.0
+		_anim_player.play(desired, blend, 1.0)
+	# Mixamo: koşu adımları hareket hızına uysun, ayaklar kaymasın.
+	if _run_reference_speed > 0.0:
+		_anim_player.speed_scale = clampf(speed / _run_reference_speed, 0.6, 1.8) if desired == _run_anim else 1.0
+
+
+## Sahibinin yatay hızı (m/sn).
+func _get_move_speed(delta: float) -> float:
 	var speed: float = 0.0
 	var parent_3d := get_parent() as Node3D
 	if parent_3d != null:
@@ -336,14 +515,7 @@ func _process(delta: float) -> void:
 			speed = Vector2(d.x, d.z).length() / delta
 		_last_parent_pos = parent_3d.global_position
 		_has_last_pos = true
-
-	var desired: StringName = _run_anim if (speed > 0.35 and not _run_anim.is_empty()) else _idle_anim
-	if not desired.is_empty() and desired != _current_anim:
-		_current_anim = desired
-		_anim_player.play(desired, 0.16, 1.0)
-	# Mixamo: koşu adımları hareket hızına uysun, ayaklar kaymasın.
-	if _run_reference_speed > 0.0:
-		_anim_player.speed_scale = clampf(speed / _run_reference_speed, 0.6, 1.8) if desired == _run_anim else 1.0
+	return speed
 
 
 ## Klibi _clip_timing'deki aralık ve süreyle oynatır. Ayarı yoksa false döner.
@@ -353,7 +525,11 @@ func _play_timed(clip: StringName) -> bool:
 	var timing: Vector3 = _clip_timing[clip]
 	var length: float = _anim_player.get_animation(clip).length
 	var duration: float = maxf(timing.z, 0.05)
+	_is_swinging = false
 	_action_lock_timer = duration
+	# Kombo da aynı klibi kullanabilir (Barok Q): kendisinden kendisine yumuşak geçsin.
+	if _current_anim == clip and _anim_player.has_animation(clip + REPLAY_SUFFIX):
+		clip = StringName(clip + REPLAY_SUFFIX)
 	_current_anim = clip
 	_anim_player.speed_scale = 1.0
 	_anim_player.play(clip, 0.08, maxf((timing.y - timing.x) * length / duration, 0.05))
