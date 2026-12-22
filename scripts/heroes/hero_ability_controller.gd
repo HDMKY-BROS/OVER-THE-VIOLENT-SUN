@@ -8,8 +8,8 @@ extends Node
 ##
 ## Yetenek ağacı (issue #84): Q/W/E/R'de ağaçta takılı yetenekler durur, sayıları ağaç değiştirir.
 ## Stat sistemi kapalı haritalarda (kampanya, bridge_01) ağaç yoktur, bütün çarpanlar 1 kalır.
-## Ağaç sadece sunucuda durur. Co-op istemcisi HUD'da kahramanın asıl listesini görür:
-## ağaç co-op haritalarda açılınca takılı yetenekler de eşitlenmeli (ayrı iş).
+## Ağacın doğrusu sunucudadır. Co-op'ta kahramanın sahibine gösterim kopyası gider
+## (Player.net_build, StatSync): HUD takılı yetenekleri gösterir. Diğer oyunculara gitmez.
 
 const Effect = SkillModifier.Effect
 

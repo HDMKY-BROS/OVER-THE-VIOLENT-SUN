@@ -108,7 +108,7 @@ var _stat_blocks: Dictionary = {}
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
 	".:net_mana", ".:net_progress", ".:net_cooldowns", ".:net_downed",
-	".:net_aura",
+	".:net_aura", ".:net_passive", ".:net_evade",
 	# En sonda: ekranlar yenilenirken can ve seviye de gelmiş olsun.
 	".:net_build",
 ]
@@ -146,6 +146,16 @@ var net_aura: float = 0.0:
 	set(value):
 		net_aura = value
 		_apply_net_aura()
+## Pasif yetenek yükü (HeroAbilityController.passive_counter).
+var net_passive: int = -1:
+	set(value):
+		net_passive = value
+		_apply_net_passive()
+## (kaçınma yükü, sıradaki yükün kalan bekleme oranı 0-1; evade_changed ile aynı anlamda)
+var net_evade: Vector2 = Vector2(-1.0, 0.0):
+	set(value):
+		net_evade = value
+		_apply_net_evade()
 ## StatSync.pack: stat, feat ve yetenek ağacı (issue #94). Boş: stat sistemi kapalı.
 var net_build: PackedByteArray = PackedByteArray():
 	set(value):
@@ -211,6 +221,8 @@ func _ready() -> void:
 		_apply_net_cooldowns()
 		_apply_net_downed()
 		_apply_net_aura()
+		_apply_net_passive()
+		_apply_net_evade()
 		_apply_net_build()
 
 
@@ -1436,6 +1448,10 @@ func _update_net_state() -> void:
 	if abilities != null:
 		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
 		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
+		net_passive = abilities.passive_counter
+	# Oran 0.05 adımla gider: her karede ağ trafiği olmasın.
+	var evade_ratio: float = evade_recharge_timer / maxf(get_evade_cooldown(), 0.01) if evade_charges < MAX_EVADE_CHARGES else 0.0
+	net_evade = Vector2(float(evade_charges), snappedf(evade_ratio, 0.05))
 	net_progress = PackedInt32Array([level, xp, xp_to_next, gold, potions])
 	if _is_build_dirty and arpg_hero_data != null:
 		_is_build_dirty = false
@@ -1470,6 +1486,10 @@ func _apply_net_hero() -> void:
 	if arpg_hero_data != null and arpg_hero_data.get_net_id() == net_hero_id:
 		return
 	apply_hero(HeroCatalog.get_by_net_id(net_hero_id), false)
+	# Aura paketi kahramandan önce geldiyse halka eski kahramanın renginde kalmasın.
+	var aura: PartyAura = PartyAura.find(self)
+	if aura != null:
+		aura.refresh_color()
 	# Paket kahramandan önce geldiyse şimdi uygulanır.
 	_apply_net_build()
 
@@ -1505,6 +1525,22 @@ func _apply_net_downed() -> void:
 func _apply_net_aura() -> void:
 	if _is_net_client() and (net_aura > 0.0 or PartyAura.find(self) != null):
 		PartyAura.get_or_create(self).set_radius(net_aura)
+
+
+## İstemcide çalışır: pasif yetenek yükü.
+func _apply_net_passive() -> void:
+	if not _is_net_client() or net_passive < 0 or abilities == null:
+		return
+	abilities.passive_counter = net_passive
+	abilities.emit_passive_stacks()
+
+
+## İstemcide çalışır: kaçınma taklası yükleri (HUD).
+func _apply_net_evade() -> void:
+	if not _is_net_client() or net_evade.x < 0.0:
+		return
+	evade_charges = int(net_evade.x)
+	evade_changed.emit(evade_charges, MAX_EVADE_CHARGES, net_evade.y)
 
 
 ## İstemcide, sadece kahramanın sahibinde çalışır: stat, feat ve ağacın kopyasını kurar.

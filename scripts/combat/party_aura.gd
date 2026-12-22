@@ -118,8 +118,16 @@ func _get_ring_color() -> Color:
 	return REGEN_RING_COLOR if hero != null and hero.aura_type == ArpgHeroData.AuraType.REGEN else RING_COLOR
 
 
+## Her bilgisayarda: halkayı aktif kahramanın aura rengine boyar. İstemcide yarıçap kahramandan
+## önce gelebilir ya da iki kahramanda aynı olabilir; renk o zaman da doğru kalsın (issue #124).
+func refresh_color() -> void:
+	if _ring != null:
+		(_ring.material_override as StandardMaterial3D).albedo_color = _get_ring_color()
+
+
 ## Her bilgisayarda: yerdeki halkayı günceller (istemcide Player.net_aura çağırır).
 func set_radius(new_radius: float) -> void:
+	refresh_color()
 	if is_equal_approx(new_radius, radius):
 		return
 	radius = new_radius
@@ -133,7 +141,7 @@ func set_radius(new_radius: float) -> void:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_ring.material_override = material
 		add_child(_ring)
-	(_ring.material_override as StandardMaterial3D).albedo_color = _get_ring_color()
+		refresh_color()
 	_ring.visible = radius > 0.0
 	if radius > 0.0:
 		var torus := _ring.mesh as TorusMesh
