@@ -44,6 +44,8 @@ static func play_relayed(parent: Node, method: StringName, args: Array) -> void:
 			spawn_pillar.callv([parent] + args)
 		&"spawn_beam":
 			spawn_beam.callv([parent] + args)
+		&"spawn_slash_arc":
+			spawn_slash_arc.callv([parent] + args)
 		&"spawn_floating_text":
 			spawn_floating_text.callv([parent] + args)
 
@@ -190,6 +192,75 @@ static func spawn_beam(parent: Node, from_pos: Vector3, to_pos: Vector3, width: 
 	tween.tween_property(mesh_instance, "scale:x", 0.1, duration)
 	tween.tween_property(mat, "albedo_color:a", 0.0, duration)
 	tween.chain().tween_callback(mesh_instance.queue_free)
+
+
+## Yakın dövüş izi: hedefe doğru süpüren, beyaz çekirdekli hilal. pos ayak noktasıdır.
+## combo_step: 0 sağdan sola eğik, 1 soldan sağa yatay, 2 yukarıdan aşağı ağır.
+static func spawn_slash_arc(parent: Node, pos: Vector3, direction: Vector3, combo_step: int, color: Color, radius: float = 1.9, duration: float = 0.18) -> void:
+	direction.y = 0.0
+	if parent == null or not is_instance_valid(parent) or direction.length_squared() < 0.0001:
+		return
+	_relay(parent, &"spawn_slash_arc", [pos, direction, combo_step, color, radius, duration])
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = pos + Vector3.UP * 1.15
+	root.look_at(root.global_position + direction, Vector3.UP)
+	# Eğim: +Z çevresinde dönünce sağ taraf yükselir.
+	root.rotate_object_local(Vector3.BACK, deg_to_rad([14.0, -10.0, 78.0][clampi(combo_step, 0, 2)]))
+
+	var arc := MeshInstance3D.new()
+	arc.mesh = _make_crescent_mesh(radius, color, 0.62 if combo_step == 2 else 0.46)
+	var glow := _make_additive_material(Color.WHITE, 0.55)
+	glow.vertex_color_use_as_albedo = true
+	# Altta renkli katman: sadece ışık ekleyen iz açık zeminde (kum) beyaza karışıp kaybolur.
+	var body := _make_additive_material(color, 1.0)
+	body.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	body.vertex_color_use_as_albedo = true
+	body.next_pass = glow
+	arc.material_override = body
+	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(arc)
+	# Hilal sağdan sola çizilir, ikinci adımda aynalanır.
+	var side: float = -1.0 if combo_step == 1 else 1.0
+	arc.scale = Vector3(side, 1.0, 1.0) * 0.82
+	arc.rotation.y = -side * deg_to_rad(70.0)
+
+	var tween: Tween = root.create_tween().set_parallel(true)
+	tween.tween_property(arc, "rotation:y", side * deg_to_rad(20.0), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(arc, "scale", Vector3(side, 1.0, 1.0) * 1.05, duration).set_ease(Tween.EASE_OUT)
+	for mat: StandardMaterial3D in [body, glow]:
+		tween.tween_property(mat, "albedo_color:a", 0.0, duration * 0.55).set_delay(duration * 0.45)
+	tween.chain().tween_callback(root.queue_free)
+
+
+## Yatay düzlemde -Z'ye bakan hilal: uçları ince, önü (+açı) parlak, kuyruğu saydam.
+## İç kenarı biraz yukarıdadır, kamera yandan bakınca çizgiye dönüşmesin.
+static func _make_crescent_mesh(radius: float, color: Color, thickness: float) -> ArrayMesh:
+	const SEGMENTS: int = 20
+	const ARC: float = deg_to_rad(125.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var core: Color = color.lerp(Color.WHITE, 0.8)
+	# Şerit sınırları (0 iç, 1 dış) ve renkleri: içte sönük, dış kenara yakın beyaz çekirdek.
+	var bands: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(0.72, 1.0), Vector2(1.0, 0.35)]
+	for i: int in SEGMENTS:
+		for band: int in 2:
+			var corners: Array[Array] = []
+			for offset: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+				var t: float = float(i + offset.x) / float(SEGMENTS)
+				var edge: Vector2 = bands[band + offset.y]
+				var width: float = thickness * sin(PI * pow(t, 0.7))
+				var angle: float = (t - 0.5) * ARC
+				var distance: float = radius - width * (1.0 - edge.x)
+				var tint: Color = color.lerp(core, edge.y)
+				tint.a = edge.y * smoothstep(0.0, 0.6, t)
+				var point: Vector3 = Vector3(-sin(angle), 0.0, -cos(angle)) * distance
+				point.y = width * (1.0 - edge.x) * 0.6
+				corners.append([point, tint])
+			for index: int in [0, 1, 2, 0, 2, 3]:
+				st.set_color(corners[index][1])
+				st.add_vertex(corners[index][0])
+	return st.commit()
 
 
 static func spawn_floating_text(parent: Node, pos: Vector3, text: String, color: Color, big: bool = false) -> void:

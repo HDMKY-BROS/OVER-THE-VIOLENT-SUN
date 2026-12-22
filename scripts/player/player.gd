@@ -181,6 +181,25 @@ var _attack_move_destination: Vector3 = Vector3.ZERO
 var _pending_interactable: InteractableProp = null
 var _pending_breakable: BreakableProp = null
 var _ranged_cooldown: float = 0.0
+
+# Yakın dövüş vuruşu (sunucuda): savurma başlar, hasar _swing_timer bitince verilir.
+## Savurma sürerken hedef bu kadar uzaklaşsa da vuruş sayılır (m).
+const SWING_RANGE_TOLERANCE: float = 0.65
+## Bu süre vurmayınca kombo başa döner (sn).
+const COMBO_RESET_TIME: float = 1.5
+## Kılıç izi isabetten bu kadar önce başlar (sn).
+const SLASH_ARC_LEAD: float = 0.05
+## Başkasının (bot, müttefik) savurması bu mesafeden uzaksa duyulmaz (m).
+const SWING_HEARING_DISTANCE: float = 14.0
+const SLASH_COLORS: Dictionary = {"barok": Color(1.0, 0.66, 0.2), "korgath": Color(0.95, 0.2, 0.1)}
+var _swing_target: Enemy
+var _is_swinging: bool = false
+var _swing_timer: float = 0.0
+var _has_swing_arc: bool = false
+## Yürürken vurma (Vur-Kaç feat'i): yürüme emri bu savurmayı iptal etmez.
+var _is_swing_mobile: bool = false
+var _combo_step: int = 0
+var _combo_timer: float = 0.0
 var _hold_move_timer: float = 0.0
 ## Sol tuşa dünyada mı basıldı? Menüde ya da açılır listede başlayan basış yürütmez.
 var _hold_move_armed: bool = false
@@ -242,6 +261,8 @@ func _exit_tree() -> void:
 func apply_hero(new_hero: ArpgHeroData, reset_vitals: bool = true) -> void:
 	if new_hero == null:
 		return
+	_cancel_swing()
+	_combo_step = 0
 	arpg_hero_data = new_hero
 	_select_stat_block()
 	_cancel_all_targeting()
@@ -486,6 +507,7 @@ func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
 		var safe: Vector3 = NavigationServer3D.map_get_closest_point(w3d.navigation_map, dest)
 		dest = Vector3(safe.x, 0.0, safe.z)
 
+	_cancel_swing()
 	var start_pos: Vector3 = global_position
 	health.set_invulnerable(0.38)
 	AudioManager.play_sfx("swing", -4.0)
@@ -1077,6 +1099,7 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 	var did_cast: bool = abilities.execute_skill(slot_index, target_point, get_skill_scale())
 	CombatLog.swap_source(previous)
 	if did_cast:
+		_cancel_swing()
 		_play_cast_sfx(slot_index)
 		if _hero_rig != null:
 			_hero_rig.trigger_cast_anim(slot_index)
@@ -1156,6 +1179,10 @@ func _physics_process(delta: float) -> void:
 
 	if _ranged_cooldown > 0.0:
 		_ranged_cooldown -= delta
+	if _combo_timer > 0.0:
+		_combo_timer -= delta
+		if _combo_timer <= 0.0:
+			_combo_step = 0
 
 	# Kaçınma Taklası (Evade) yük yenilemesi
 	if evade_charges < MAX_EVADE_CHARGES:
@@ -1209,8 +1236,8 @@ func _physics_process(delta: float) -> void:
 				_nav_agent.target_position = global_position
 				velocity = Vector3.ZERO
 				_turn_towards(b_off, delta)
-				if _hero_rig != null:
-					_hero_rig.trigger_attack_anim()
+				_play_attack_anim(0)
+				_play_swing_sfx(0)
 				b_target.shatter(self)
 				return
 
@@ -1238,6 +1265,13 @@ func _physics_process(delta: float) -> void:
 			_nav_agent.target_position = _attack_move_destination
 		else:
 			_nav_agent.target_position = global_position
+
+	if _is_swinging:
+		_update_swing(delta)
+		if _is_swinging and not _is_swing_mobile:
+			velocity = Vector3.ZERO
+			_turn_towards(_swing_target.global_position - global_position, delta)
+			return
 
 	# Attack-move aktifse menzile giren en yakın düşmanı hedef al.
 	if _attack_move_active:
@@ -1291,40 +1325,137 @@ func _attack_while_moving() -> void:
 		return
 	var enemy: Enemy = _find_nearest_enemy(_attack.attack_range)
 	if enemy != null:
-		_perform_auto_attack(enemy)
+		_perform_auto_attack(enemy, true)
 
 
-## Sunucuda çalışır: kahraman menzilliyse ok/ateş topu fırlatır, yakınsa MeleeAttack kullanır.
-func _perform_auto_attack(target_enemy: Enemy) -> void:
+## Sunucuda çalışır: kahraman menzilliyse ok/ateş topu fırlatır, yakınsa savurmaya başlar.
+func _perform_auto_attack(target_enemy: Enemy, is_mobile: bool = false) -> void:
+	if arpg_hero_data == null or not arpg_hero_data.is_ranged:
+		_start_swing(target_enemy, is_mobile)
+		return
 	var previous: Node = CombatLog.swap_source(self)
-	if arpg_hero_data != null and arpg_hero_data.is_ranged:
-		if _ranged_cooldown > 0.0 or target_enemy.health.is_dead():
-			CombatLog.swap_source(previous)
-			return
-		_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
-		if _hero_rig != null:
-			_hero_rig.trigger_attack_anim()
-		_fire_auto_attack_projectile(target_enemy)
-		if _feat_effects != null:
-			# Çoklu Ok: ek oklar yana açılarak çıkar ki ayrı ayrı görünsün (issue #83).
-			var side: float = 1.0
-			for extra_target: Enemy in _feat_effects.get_extra_shot_targets(target_enemy):
-				_fire_auto_attack_projectile(extra_target, _feat_effects.get_extra_shot_multiplier(), side * 0.6)
-				side = -side if side > 0.0 else 1.0 - side
+	if _ranged_cooldown > 0.0 or target_enemy.health.is_dead():
+		CombatLog.swap_source(previous)
+		return
+	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
+	_play_attack_anim(0)
+	_fire_auto_attack_projectile(target_enemy)
+	if _feat_effects != null:
+		# Çoklu Ok: ek oklar yana açılarak çıkar ki ayrı ayrı görünsün (issue #83).
+		var side: float = 1.0
+		for extra_target: Enemy in _feat_effects.get_extra_shot_targets(target_enemy):
+			_fire_auto_attack_projectile(extra_target, _feat_effects.get_extra_shot_multiplier(), side * 0.6)
+			side = -side if side > 0.0 else 1.0 - side
+	if downed != null:
+		downed.on_strenuous_action()
+	CombatLog.swap_source(previous)
+
+
+# --- Yakın dövüş vuruşu ---
+
+## Vuruş animasyonunu bu anki saldırı hızıyla oynatır (rig istemcilere de iletir).
+func _play_attack_anim(combo_step: int) -> void:
+	if _hero_rig != null:
+		_hero_rig.attack_speed = _attack.attack_speed
+		_hero_rig.trigger_attack_anim(combo_step)
+
+
+## Sunucuda çalışır: savurmayı başlatır. Hasar burada değil, _finish_swing'de verilir.
+## Bekleme süresi hazırlık kadar kalınca başlar, yoksa hazırlık saldırı hızını düşürürdü.
+func _start_swing(target_enemy: Enemy, is_mobile: bool) -> void:
+	if _is_swinging or _hero_rig == null or target_enemy.health.is_dead():
+		return
+	_hero_rig.attack_speed = _attack.attack_speed
+	var windup: float = _hero_rig.get_windup_time()
+	var cooldown: float = _attack.get_cooldown()
+	if cooldown > windup:
+		return
+	_is_swinging = true
+	_is_swing_mobile = is_mobile
+	_has_swing_arc = false
+	_swing_target = target_enemy
+	# Sayaç ilk kez sonraki karede azalır; o kare düşülmezse her vuruşta bir kare gecikirdi.
+	_swing_timer = maxf(cooldown, windup - get_physics_process_delta_time())
+	_play_attack_anim(_combo_step)
+	_play_swing_sfx(_combo_step)
+
+
+## Sunucuda çalışır: savurmayı ilerletir. Emir değişirse (yürü, dur, başka hedef) hasar vermeden bırakır.
+func _update_swing(delta: float) -> void:
+	var is_target_alive: bool = is_instance_valid(_swing_target) and not _swing_target.health.is_dead()
+	if not is_target_alive or (not _is_swing_mobile and _attack_target != _swing_target):
+		_cancel_swing()
+		return
+	_swing_timer -= delta
+	if _swing_timer <= SLASH_ARC_LEAD and not _has_swing_arc:
+		_has_swing_arc = true
+		var color: Color = SLASH_COLORS.get(arpg_hero_data.id, arpg_hero_data.accent_color)
+		VfxHelper.spawn_slash_arc(get_parent(), global_position, _swing_target.global_position - global_position, _combo_step, color)
+	if _swing_timer <= 0.0 and _attack.get_cooldown() <= 0.0:
+		_finish_swing()
+
+
+## Sunucuda çalışır: isabet anı. Hedef kaçtıysa savurma boşa gider.
+func _finish_swing() -> void:
+	var target_enemy: Enemy = _swing_target
+	var step: int = _combo_step
+	_is_swinging = false
+	_swing_target = null
+	if not _attack.is_in_range(self, target_enemy, SWING_RANGE_TOLERANCE):
+		return
+	var hit_position: Vector3 = target_enemy.global_position
+	var previous: Node = CombatLog.swap_source(self)
+	if _attack.try_attack(target_enemy.health):
+		_combo_step = (step + 1) % _hero_rig.get_combo_size()
+		# Yavaş saldırıda kombo iki vuruş arasında sıfırlanmasın.
+		_combo_timer = maxf(COMBO_RESET_TIME, 1.0 / maxf(_attack.attack_speed, 0.1) + 0.5)
+		if _attack.last_attack_hit:
+			# Düşmanın parlaması ve ortak vuruş sesi Enemy._on_damaged'da.
+			VfxHelper.spawn_sparks(get_parent(), hit_position + Vector3.UP * 0.4, arpg_hero_data.accent_color, 5, 1.3)
+			_play_impact_feedback(step)
+			_relay_rig_action(&"impact", step)
+			abilities.on_auto_attack_hit(target_enemy)
+		if target_enemy.health.is_dead() and _feat_effects != null:
+			_feat_effects.on_melee_kill(target_enemy)
 		if downed != null:
 			downed.on_strenuous_action()
-	else:
-		if _attack.try_attack(target_enemy.health):
-			var was_killed: bool = target_enemy.health.is_dead()
-			if _hero_rig != null:
-				_hero_rig.trigger_attack_anim()
-			if _attack.last_attack_hit:
-				abilities.on_auto_attack_hit(target_enemy)
-			if was_killed and _feat_effects != null:
-				_feat_effects.on_melee_kill(target_enemy)
-			if downed != null:
-				downed.on_strenuous_action()
 	CombatLog.swap_source(previous)
+
+
+## Sunucuda çalışır: isabetten önceki savurmayı bırakır. Bekleme süresi harcanmaz.
+func _cancel_swing() -> void:
+	if not _is_swinging:
+		return
+	_is_swinging = false
+	_swing_target = null
+	if _hero_rig != null:
+		_hero_rig.cancel_attack_anim()
+
+
+## Her bilgisayarda çalışır: savurma sesi. Korgath tok, son kombo vuruşu ağır.
+## Başkasının savurması kısık duyulur, uzaktaysa hiç duyulmaz.
+func _play_swing_sfx(combo_step: int) -> void:
+	var volume: float = -9.0
+	if not is_locally_controlled():
+		volume = -20.0
+		var camera: TopDownCamera = TopDownCamera.active_camera
+		if not is_instance_valid(camera):
+			return
+		var view_center: Vector2 = camera.get_ground_view_rect().get_center()
+		if view_center.distance_to(Vector2(global_position.x, global_position.z)) > SWING_HEARING_DISTANCE:
+			return
+	var pitch: float = 0.78 if arpg_hero_data.id == "korgath" else 1.08
+	AudioManager.play_sfx("swing", volume, pitch * [1.0, 1.1, 0.86][clampi(combo_step, 0, 2)])
+
+
+## Kahramanın sahibinin bilgisayarında çalışır: isabetin tok sesi ve çok hafif kamera darbesi.
+func _play_impact_feedback(combo_step: int) -> void:
+	if not is_locally_controlled() or arpg_hero_data == null:
+		return
+	var is_finisher: bool = combo_step == 2
+	var pitch: float = 0.68 if arpg_hero_data.id == "korgath" else 0.95
+	AudioManager.play_sfx("melee_hit", -7.0 if is_finisher else -10.0, pitch * (0.88 if is_finisher else 1.0))
+	TopDownCamera.shake_active(0.2 if is_finisher else 0.12)
 
 
 ## Sunucuda çalışır: normal saldırının tek mermisi. damage_mult ve side_offset Çoklu Ok içindir.
@@ -1463,6 +1594,7 @@ func halt() -> void:
 ## DownedState çağırır (sunucuda ve istemcide): modeli yatırır ya da kaldırır.
 func set_lying(lying: bool) -> void:
 	if lying:
+		_cancel_swing()
 		_cancel_all_targeting()
 	if _hero_rig != null:
 		_hero_rig.set_lying(lying)
@@ -1522,6 +1654,7 @@ func start_new_character(hero: ArpgHeroData, new_level: int) -> void:
 ## Sunucuda çalışır: can bitince karakter durur, girdi ve hareket kapanır.
 func _on_died() -> void:
 	_cancel_all_targeting()
+	_cancel_swing()
 	_attack_target = null
 	_has_attack_target = false
 	_attack_move_active = false
@@ -1596,6 +1729,13 @@ func _relay_rig_action(kind: StringName, slot_index: int) -> void:
 func _show_rig_action(kind: StringName, slot_index: int) -> void:
 	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1 or _hero_rig == null:
 		return
+	if kind == &"impact":
+		_play_impact_feedback(slot_index)
+		return
+	if kind == &"attack":
+		_hero_rig.attack_speed = _attack.attack_speed
+		if arpg_hero_data != null and not arpg_hero_data.is_ranged:
+			_play_swing_sfx(slot_index)
 	_hero_rig.play_action(kind, slot_index)
 
 
