@@ -60,14 +60,14 @@ const VEYRA_TIMING: Dictionary = {
 	"skill_r": Vector3(0.0, 1.0, 0.7),
 	"evade": Vector3(0.0, 0.7, 0.45),
 }
-## Geçici değerler: Korgath'ın animasyonları gelince ayarlanacak.
 const KORGATH_TIMING: Dictionary = {
-	"attack": Vector3(0.05, 0.7, 0.5),
-	"skill_q": Vector3(0.0, 0.7, 0.6),
-	"skill_w": Vector3(0.0, 1.0, 0.9),
-	"skill_e": Vector3(0.1, 0.75, 0.7),
-	"skill_r": Vector3(0.2, 0.85, 1.0),
-	"evade": Vector3(0.0, 0.75, 0.4),
+	"attack": Vector3(0.15, 0.7, 0.45),
+	"skill_q": Vector3(0.58, 0.87, 0.6),
+	"skill_w": Vector3(0.14, 0.5, 0.9),
+	# Oyun kahramanı hedefe anında götürür; klip sıçramanın tepesinden başlar, üstüne çakılır.
+	"skill_e": Vector3(0.27, 0.64, 0.6),
+	"skill_r": Vector3(0.16, 0.5, 0.9),
+	"evade": Vector3(0.05, 0.75, 0.45),
 }
 const AELIRA_TIMING: Dictionary = {
 	"attack": Vector3(0.12, 0.6, 0.55),
@@ -175,7 +175,9 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				2.35,
 				Color(0.95, 0.95, 0.93),
 				_load_mixamo_clips(KORGATH_MODEL_DIR),
-				KORGATH_TIMING
+				KORGATH_TIMING,
+				180.0,
+				["skill_e", "evade"]
 			) == null:
 				rig.bind_glb_model(
 					WARRIOR_SCENE,
