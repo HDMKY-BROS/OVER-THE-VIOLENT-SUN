@@ -12,6 +12,7 @@ signal changed
 const SECTION_CAMERA: String = "camera"
 const SECTION_KEYS: String = "keys"
 const SECTION_CURSOR: String = "cursor"
+const SECTION_AUDIO: String = "audio"
 const MIN_PAN_SPEED: float = 5.0
 const MAX_PAN_SPEED: float = 60.0
 
@@ -49,6 +50,15 @@ var cursor_size: int = 48:
 			return
 		cursor_size = value
 		_on_changed()
+## Müzik ve efekt sesi: 0 kapalı, 1 tam. AudioManager okur.
+var music_volume: float = 0.8:
+	set(value):
+		music_volume = clampf(value, 0.0, 1.0)
+		_on_changed()
+var sfx_volume: float = 0.85:
+	set(value):
+		sfx_volume = clampf(value, 0.0, 1.0)
+		_on_changed()
 
 var _is_loading: bool = false
 
@@ -79,6 +89,12 @@ func load_settings() -> void:
 	var size: Variant = file.get_value(SECTION_CURSOR, "size", cursor_size)
 	if size is int:
 		cursor_size = size
+	var music: Variant = file.get_value(SECTION_AUDIO, "music_volume", music_volume)
+	if music is float or music is int:
+		music_volume = music
+	var sfx: Variant = file.get_value(SECTION_AUDIO, "sfx_volume", sfx_volume)
+	if sfx is float or sfx is int:
+		sfx_volume = sfx
 	for action: StringName in REBINDABLE:
 		var key: Variant = file.get_value(SECTION_KEYS, action, 0)
 		if key is int and key > 0 and not key in RESERVED_KEYS:
@@ -93,6 +109,8 @@ func save_settings() -> void:
 	file.set_value(SECTION_CAMERA, "edge_pan_enabled", edge_pan_enabled)
 	file.set_value(SECTION_CAMERA, "edge_pan_speed", edge_pan_speed)
 	file.set_value(SECTION_CURSOR, "size", cursor_size)
+	file.set_value(SECTION_AUDIO, "music_volume", music_volume)
+	file.set_value(SECTION_AUDIO, "sfx_volume", sfx_volume)
 	for action: StringName in REBINDABLE:
 		file.set_value(SECTION_KEYS, action, int(get_key(action)))
 	var error: Error = file.save(file_path)

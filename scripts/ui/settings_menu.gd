@@ -1,6 +1,6 @@
 class_name SettingsMenu
 extends CanvasLayer
-## Ayarlar menüsü: kamera tuşları, kenar kaydırma ve hızı, imleç boyutu. Ana menüdeki dişli düğmesinden ve
+## Ayarlar menüsü: kamera tuşları, kenar kaydırma ve hızı, imleç boyutu, ses. Ana menüdeki dişli düğmesinden ve
 ## oyun içinde kamera göstergesinin yanındaki düğmeden açılır. Oyunu durdurmaz.
 ## Değerleri SettingsManager tutar ve kaydeder; değişiklik anında geçerlidir.
 ##
@@ -123,7 +123,7 @@ func _build_ui() -> void:
 	panel.add_child(box)
 
 	var title := Label.new()
-	title.text = "Ayarlar: Kamera ve Kontroller"
+	title.text = "Ayarlar"
 	title.add_theme_font_size_override(&"font_size", 20)
 	title.add_theme_color_override(&"font_color", COLOR_ACCENT)
 	box.add_child(title)
@@ -165,6 +165,13 @@ func _build_ui() -> void:
 	size_option.item_selected.connect(func(index: int) -> void: SettingsManager.cursor_size = size_option.get_item_id(index))
 	_add_row(box, "İmleç boyutu", size_option)
 
+	var audio_title := Label.new()
+	audio_title.text = "Ses"
+	audio_title.add_theme_color_override(&"font_color", COLOR_ACCENT)
+	box.add_child(audio_title)
+	_add_volume_row(box, "Müzik Sesi", SettingsManager.music_volume, func(value: float) -> void: SettingsManager.music_volume = value)
+	_add_volume_row(box, "Efekt Sesi (SFX)", SettingsManager.sfx_volume, func(value: float) -> void: SettingsManager.sfx_volume = value)
+
 	_status_label = Label.new()
 	box.add_child(_status_label)
 	_show_status("")
@@ -173,6 +180,26 @@ func _build_ui() -> void:
 	close_button.text = "Kapat (Esc)"
 	close_button.pressed.connect(close)
 	box.add_child(close_button)
+
+
+## %0..%100 kaydırıcısı. on_changed 0..1 arası değeri alır.
+func _add_volume_row(parent: Control, text: String, volume: float, on_changed: Callable) -> void:
+	var volume_box := HBoxContainer.new()
+	var slider := HSlider.new()
+	slider.max_value = 100.0
+	slider.value = roundf(volume * 100.0)
+	slider.custom_minimum_size.x = 150.0
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	volume_box.add_child(slider)
+	var percent_label := Label.new()
+	percent_label.text = "%%%d" % int(slider.value)
+	percent_label.custom_minimum_size.x = 70.0
+	percent_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	volume_box.add_child(percent_label)
+	slider.value_changed.connect(func(value: float) -> void:
+		percent_label.text = "%%%d" % int(value)
+		on_changed.call(value / 100.0))
+	_add_row(parent, text, volume_box)
 
 
 func _add_row(parent: Control, text: String, control: Control) -> void:
