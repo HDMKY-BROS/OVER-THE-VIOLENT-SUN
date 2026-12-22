@@ -1,8 +1,8 @@
 class_name DiabloHud
 extends CanvasLayer
 ## Kompakt ve ferah Diablo II / IV tarzı karanlık gotik arayüz:
-## - Küçük animasyonlu cam Kan (Can) ve Safir (Mana) küreleri (84x84)
-## - İnce alt yetenek çubuğu (F iksir + P/Q/W/E/R + tek satır stat/ekipman rozetleri + ince XP barı)
+## - Altta dövülmüş savaş kalkanı paneli (WarHudStyle, Arena ile aynı): kafesli can ve mana barları,
+##   ortada portre ve pasif mührü, yanlarda F / Q / W / E / R / Shift, stat ve ekipman rozetleri, XP
 ## - Sağ üstte dar görev takipçisi ve keşfedilen hikâye kitabe sayacı
 ## - Üstte ince Ara Boss / Bölüm Bossu can barı
 ## - Alt-ortada kompakt hikâye & NPC diyalog penceresi
@@ -12,8 +12,6 @@ signal chapter_hero_confirmed(act_number: int, hero_id: String)
 signal next_act_requested()
 signal story_intro_finished(accepted_quest: bool)
 signal dialogue_choice_selected(choice_id: String)
-
-const ORB_SHADER: Shader = preload("res://scenes/shaders/diablo_orb.gdshader")
 
 const COLOR_BG := Color(0.050, 0.045, 0.062, 0.88)
 const COLOR_CARD := Color(0.082, 0.075, 0.098, 0.95)
@@ -52,21 +50,16 @@ var _hero_select_sub: Label
 var current_act: int = 1
 var _selected_chapter: int = 1
 
-# Kompakt Kan ve Mana Küreleri
-var _hp_orb_mat: ShaderMaterial
-var _hp_orb_label: Label
-var _mana_orb_mat: ShaderMaterial
-var _mana_orb_label: Label
-
-# Kompakt Orta Gotik Çubuk
-var _portrait_rect: TextureRect
+# Alt panel: dövülmüş savaş kalkanı
+var _hp_bar: WarHudStyle.CagedWarBar
+var _mana_bar: WarHudStyle.CagedWarBar
+var _portrait: WarHudStyle.ShieldBossPortrait
+var _passive_crest: WarHudStyle.PassiveCrest
 var _level_label: Label
 var _stats_label: Label
 var _xp_bar: ProgressBar
-var _potion_button: Button
-var _potion_count_label: Label
-var _evade_button: Button
-var _evade_count_label: Label
+var _potion_button: WarHudStyle.PouchButton
+var _evade_button: WarHudStyle.PouchButton
 var _inv_top_btn: Button
 var _buff_pill_panel: PanelContainer
 var _buff_pill_label: Label
@@ -75,16 +68,10 @@ var _massacre_label: Label
 var _talent_points_label: Label
 var _talent_buttons: Dictionary = {}
 var _gear_labels: Dictionary = {}
+## 0: pasif mührü, 1..4: Q / W / E / R levhaları (SkillPlate).
 var _skill_buttons: Array[Button] = []
-var _skill_accent_bars: Array[ColorRect] = []
-var _skill_cd_overlays: Array[ColorRect] = []
-var _skill_cd_labels: Array[Label] = []
-var _skill_mana_labels: Array[Label] = []
-var _skill_name_labels: Array[Label] = []
-## P yuvasındaki pasif yükü, ör. "3/5". Yükü olmayan kahramanda boş.
-var _passive_label: Label
-## Pasif tam dolu: P yuvası parlar.
-var _passive_ready: bool = false
+var _passive_stacks: int = 0
+var _passive_max: int = 0
 var _quick_hero_buttons: Dictionary = {}
 
 # Kompakt Görev Takipçisi, Boss Barı, Diyalog ve Banner
@@ -199,6 +186,7 @@ func bind(player: Player, quest_manager: QuestManager) -> void:
 			_player.abilities.cooldowns_changed.connect(_on_cooldowns_changed)
 			_player.abilities.passive_stacks_changed.connect(_on_passive_stacks_changed)
 			_player.abilities.emit_passive_stacks()
+			_on_mana_changed(_player.abilities.current_mana, _player.abilities.max_mana)
 
 		if _player.arpg_hero_data != null:
 			_on_hero_changed(_player.arpg_hero_data)
@@ -298,7 +286,7 @@ func show_choice_dialogue(
 	_dialogue_choice_b_btn.text = choice_b_label
 	_dialogue_choices_row.visible = true
 	_dialogue_close_btn.visible = false
-	_dialogue_panel.offset_top = -248.0
+	_dialogue_panel.offset_top = -288.0
 	_dialogue_panel.visible = true
 
 
@@ -306,7 +294,7 @@ func _on_dialogue_choice_pressed(is_first: bool) -> void:
 	var picked: String = _choice_a_id if is_first else _choice_b_id
 	_dialogue_choices_row.visible = false
 	_dialogue_close_btn.visible = true
-	_dialogue_panel.offset_top = -205.0
+	_dialogue_panel.offset_top = -245.0
 	_dialogue_panel.visible = false
 	AudioManager.play_sfx("victory_sting", -5.0)
 	if not picked.is_empty():
@@ -389,7 +377,8 @@ func _build_ui() -> void:
 	_build_quest_tracker()
 	_build_banner()
 	_build_dialogue_box()
-	_build_diablo_bottom_bar()
+	_build_bottom_war_panel()
+	_build_status_pills()
 	_build_minimap()
 	_build_inventory_panel()
 	_build_shop_panel()
@@ -557,9 +546,9 @@ func _build_dialogue_box() -> void:
 	_dialogue_panel.add_to_group(TopDownCamera.EDGE_PAN_BLOCKERS)
 	_dialogue_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_dialogue_panel.offset_left = -280.0
-	_dialogue_panel.offset_top = -205.0
+	_dialogue_panel.offset_top = -245.0
 	_dialogue_panel.offset_right = 280.0
-	_dialogue_panel.offset_bottom = -104.0
+	_dialogue_panel.offset_bottom = -144.0
 	_dialogue_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.055, 0.046, 0.070, 0.95), COLOR_GOLD, 1, 6, 10.0, 6.0))
 	_root.add_child(_dialogue_panel)
 
@@ -616,246 +605,116 @@ func _build_dialogue_box() -> void:
 	_dialogue_choices_row.add_child(_dialogue_choice_b_btn)
 
 
-func _build_diablo_bottom_bar() -> void:
-	# Kompakt alt düzen (~610x86px — ekranın %90+'ı tamamen oyun dünyasına kalır!)
-	var dock := HBoxContainer.new()
+func _build_bottom_war_panel() -> void:
+	var dock := PanelContainer.new()
 	dock.name = "BottomDock"
 	dock.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	dock.offset_left = -315.0
-	dock.offset_top = -94.0
-	dock.offset_right = 315.0
-	dock.offset_bottom = -6.0
-	dock.alignment = BoxContainer.ALIGNMENT_CENTER
-	dock.add_theme_constant_override("separation", 6)
-	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Arena paneliyle aynı genişlik: solda kamera düğmelerine, sağda mini haritaya binmez.
+	dock.offset_left = -360.0
+	dock.offset_top = -138.0
+	dock.offset_right = 360.0
+	dock.offset_bottom = -8.0
+	var panel_style: StyleBoxFlat = WarHudStyle.make_forged_panel_style(Color(WarHudStyle.COLOR_IRON, 0.96), WarHudStyle.COLOR_BRONZE, 2, 12)
+	panel_style.content_margin_top = 4.0
+	dock.add_theme_stylebox_override("panel", panel_style)
 	_root.add_child(dock)
 
-	# --- 1. KOMPAKT KAN KÜRESİ (84x84) ---
-	var hp_orb_wrap := Control.new()
-	hp_orb_wrap.custom_minimum_size = Vector2(84.0, 84.0)
-	dock.add_child(hp_orb_wrap)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 1)
+	dock.add_child(rows)
+	_build_bar_row(rows)
+	_build_battle_row(rows)
+	_xp_bar = _make_bar(COLOR_GOLD, WarHudStyle.COLOR_IRON_LIGHT, 4.0)
+	rows.add_child(_xp_bar)
+	WarHudStyle.add_rivet_overlay(dock, 9.0, 3.5)
 
-	var hp_orb := ColorRect.new()
-	hp_orb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hp_orb_mat = ShaderMaterial.new()
-	_hp_orb_mat.shader = ORB_SHADER
-	_hp_orb_mat.set_shader_parameter("liquid_dark", Color(0.28, 0.015, 0.03))
-	_hp_orb_mat.set_shader_parameter("liquid_bright", Color(0.92, 0.12, 0.10))
-	_hp_orb_mat.set_shader_parameter("foam_color", Color(1.0, 0.52, 0.36))
-	_hp_orb_mat.set_shader_parameter("fill_ratio", 1.0)
-	hp_orb.material = _hp_orb_mat
-	hp_orb_wrap.add_child(hp_orb)
 
-	_hp_orb_label = _make_label("500\n/500", 10, Color.WHITE)
-	_hp_orb_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hp_orb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hp_orb_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_orb_label.add_theme_color_override("font_outline_color", Color(0.02, 0.01, 0.02, 0.95))
-	_hp_orb_label.add_theme_constant_override("outline_size", 4)
-	hp_orb_wrap.add_child(_hp_orb_label)
+## Üst satır: can ve kalkan | seviye, ad, ekipman rozetleri ve statlar | mana.
+func _build_bar_row(parent: Control) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
 
-	# --- 2. KOMPAKT ORTA YETENEK & EKİPMAN ÇUBUĞU (442x80) ---
-	var center_panel := PanelContainer.new()
-	center_panel.custom_minimum_size = Vector2(442.0, 80.0)
-	center_panel.size_flags_vertical = Control.SIZE_SHRINK_END
-	center_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG, COLOR_BORDER, 1, 6, 7.0, 4.0))
-	dock.add_child(center_panel)
+	_hp_bar = WarHudStyle.CagedWarBar.new(WarHudStyle.COLOR_HEALTH)
+	_mana_bar = WarHudStyle.CagedWarBar.new(WarHudStyle.COLOR_MANA)
+	for bar: Control in [_hp_bar, _mana_bar]:
+		bar.custom_minimum_size = Vector2(0.0, 20.0)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 4)
-	center_panel.add_child(cv)
-
-	# Tek kompakt üst bilgi satırı: Küçük portre + Seviye/Stat + [S] [Z] [T] Ekipman rozetleri
+	var info := VBoxContainer.new()
+	info.custom_minimum_size = Vector2(210.0, 0.0)
+	info.add_theme_constant_override("separation", -3)
 	var meta_row := HBoxContainer.new()
-	meta_row.add_theme_constant_override("separation", 6)
-	cv.add_child(meta_row)
-
-	var p_frame := PanelContainer.new()
-	p_frame.custom_minimum_size = Vector2(22.0, 22.0)
-	var ps := _make_panel_style(Color(0.04, 0.04, 0.06), COLOR_GOLD, 1, 3, 1.0, 1.0)
-	p_frame.add_theme_stylebox_override("panel", ps)
-	meta_row.add_child(p_frame)
-
-	_portrait_rect = TextureRect.new()
-	_portrait_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	p_frame.add_child(_portrait_rect)
-
-	_level_label = _make_label("Sv.1 Veyra", 11, COLOR_GOLD)
+	meta_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	meta_row.add_theme_constant_override("separation", 5)
+	info.add_child(meta_row)
+	_level_label = _make_label("", 12, WarHudStyle.COLOR_PARCHMENT)
 	meta_row.add_child(_level_label)
-
-	_stats_label = _make_label("Hsr:36 Zrh:10 Altın:0", 10, COLOR_MUTED)
-	_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	meta_row.add_child(_stats_label)
-
 	for slot_enum: int in [LootItem.SlotType.WEAPON, LootItem.SlotType.ARMOR, LootItem.SlotType.RELIC]:
-		var code: String = "[S]" if slot_enum == LootItem.SlotType.WEAPON else ("[Z]" if slot_enum == LootItem.SlotType.ARMOR else "[T]")
-		var gl := _make_label(code, 10, COLOR_MUTED)
-		gl.mouse_filter = Control.MOUSE_FILTER_STOP
-		meta_row.add_child(gl)
-		_gear_labels[slot_enum] = gl
+		var gear_label := _make_label("", 11, COLOR_MUTED)
+		gear_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		meta_row.add_child(gear_label)
+		_gear_labels[slot_enum] = gear_label
+	_stats_label = _make_label("", 10, WarHudStyle.COLOR_DULL_METAL)
+	_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.add_child(_stats_label)
 
-	# Tek kompakt yetenek satırı: [F İksir 42x42] + [Shift Kaçınma 42x42] + 5x [P/Q/W/E/R 64x42]
-	var action_row := HBoxContainer.new()
-	action_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	action_row.add_theme_constant_override("separation", 4)
-	cv.add_child(action_row)
+	# Boşluklar barları köşe perçinlerinden uzak tutar.
+	for control: Control in [_make_spacer(6.0), _hp_bar, info, _mana_bar, _make_spacer(6.0)]:
+		row.add_child(control)
 
-	_potion_button = Button.new()
-	_potion_button.custom_minimum_size = Vector2(44.0, 42.0)
-	_potion_button.focus_mode = Control.FOCUS_NONE
+
+## Orta satır: iksir | Q W | portre ve pasif mührü | E R | kaçınma.
+func _build_battle_row(parent: Control) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+
+	_potion_button = WarHudStyle.PouchButton.new("[F]", "İksir")
 	_potion_button.tooltip_text = "Kan İksiri (F): %45 can yeniler."
-	_potion_button.add_theme_stylebox_override("normal", _make_panel_style(Color(0.24, 0.05, 0.06, 0.96), COLOR_CRIMSON, 1, 4, 2.0, 2.0))
-	_potion_button.add_theme_stylebox_override("hover", _make_panel_style(Color(0.35, 0.08, 0.09, 0.98), Color(1.0, 0.45, 0.4), 1, 4, 2.0, 2.0))
 	_potion_button.pressed.connect(_on_potion_pressed)
-	action_row.add_child(_potion_button)
 
-	var pot_key := _make_label("F", 9, Color(1.0, 0.55, 0.50))
-	pot_key.position = Vector2(3.0, 2.0)
-	pot_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_potion_button.add_child(pot_key)
+	_portrait = WarHudStyle.ShieldBossPortrait.new()
+	_passive_crest = WarHudStyle.PassiveCrest.new()
+	_passive_crest.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_passive_crest.offset_left = -17.0
+	_passive_crest.offset_top = 0.0
+	_passive_crest.offset_right = 17.0
+	_passive_crest.offset_bottom = 26.0
+	_portrait.add_child(_passive_crest)
+	_skill_buttons.append(_passive_crest)
 
-	_potion_count_label = _make_label("3/5", 10, Color.WHITE)
-	_potion_count_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_potion_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_potion_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_potion_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_potion_button.add_child(_potion_count_label)
+	for key: String in ["[Q]", "[W]", "[E]", "[R]"]:
+		var plate := WarHudStyle.SkillPlate.new(key)
+		plate.pressed.connect(_on_skill_button_pressed.bind(_skill_buttons.size()))
+		_skill_buttons.append(plate)
 
-	_evade_button = Button.new()
-	_evade_button.custom_minimum_size = Vector2(44.0, 42.0)
-	_evade_button.focus_mode = Control.FOCUS_NONE
+	_evade_button = WarHudStyle.PouchButton.new("[Shf]", "Kaçınma")
 	_evade_button.tooltip_text = "Kaçınma Taklası (Shift): İmleç yönüne dokunulmaz takla atar ve varilleri parçalar."
-	_evade_button.add_theme_stylebox_override("normal", _make_panel_style(Color(0.08, 0.16, 0.24, 0.96), Color(0.45, 0.85, 1.0), 1, 4, 2.0, 2.0))
-	_evade_button.add_theme_stylebox_override("hover", _make_panel_style(Color(0.14, 0.26, 0.36, 0.98), Color.WHITE, 1, 4, 2.0, 2.0))
 	_evade_button.pressed.connect(_on_evade_pressed)
-	action_row.add_child(_evade_button)
 
-	var ev_key := _make_label("Shft", 8, Color(0.55, 0.92, 1.0))
-	ev_key.position = Vector2(3.0, 2.0)
-	ev_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_evade_button.add_child(ev_key)
+	for control: Control in [
+		_potion_button, _skill_buttons[1], _skill_buttons[2], _portrait, _skill_buttons[3], _skill_buttons[4], _evade_button,
+	]:
+		row.add_child(control)
 
-	_evade_count_label = _make_label("2/2", 10, Color.WHITE)
-	_evade_count_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_evade_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_evade_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_evade_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_evade_button.add_child(_evade_count_label)
 
-	var keys: Array[String] = ["P", "Q", "W", "E", "R"]
-	for i: int in 5:
-		var slot := Button.new()
-		slot.custom_minimum_size = Vector2(64.0, 42.0)
-		slot.focus_mode = Control.FOCUS_NONE
-		slot.add_theme_stylebox_override("normal", _make_panel_style(COLOR_CARD, COLOR_BORDER, 1, 4, 2.0, 2.0))
-		slot.add_theme_stylebox_override("hover", _make_panel_style(Color(0.18, 0.12, 0.09, 0.98), COLOR_GOLD, 1, 4, 2.0, 2.0))
-		if i > 0:
-			slot.pressed.connect(_on_skill_button_pressed.bind(i))
-		action_row.add_child(slot)
-		_skill_buttons.append(slot)
+func _make_spacer(width: float) -> Control:
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(width, 0.0)
+	return spacer
 
-		var strip := ColorRect.new()
-		strip.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		strip.offset_left = 2.0
-		strip.offset_top = 1.0
-		strip.offset_right = -2.0
-		strip.offset_bottom = 3.0
-		strip.color = COLOR_GOLD
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(strip)
-		_skill_accent_bars.append(strip)
 
-		var key_lbl := _make_label(keys[i], 10, COLOR_GOLD)
-		key_lbl.position = Vector2(4.0, 3.0)
-		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(key_lbl)
-
-		var mana_lbl := _make_label("", 9, Color(0.55, 0.85, 1.0))
-		mana_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		mana_lbl.offset_left = -28.0
-		mana_lbl.offset_top = 3.0
-		mana_lbl.offset_right = -4.0
-		mana_lbl.offset_bottom = 15.0
-		mana_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		mana_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(mana_lbl)
-		_skill_mana_labels.append(mana_lbl)
-
-		var name_lbl := _make_label("", 9, COLOR_TEXT)
-		name_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		name_lbl.offset_left = 2.0
-		name_lbl.offset_top = -23.0
-		name_lbl.offset_right = -2.0
-		name_lbl.offset_bottom = -2.0
-		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name_lbl.clip_text = true
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(name_lbl)
-		_skill_name_labels.append(name_lbl)
-
-		var cd_ov := ColorRect.new()
-		cd_ov.set_anchors_preset(Control.PRESET_FULL_RECT)
-		cd_ov.color = Color(0.02, 0.02, 0.04, 0.74)
-		cd_ov.visible = false
-		cd_ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(cd_ov)
-		_skill_cd_overlays.append(cd_ov)
-
-		var cd_lbl := _make_label("", 15, Color.WHITE)
-		cd_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		cd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cd_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		cd_lbl.visible = false
-		cd_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(cd_lbl)
-		_skill_cd_labels.append(cd_lbl)
-
-	_passive_label = _make_label("", 10, COLOR_MUTED)
-	_passive_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_passive_label.offset_top = 3.0
-	_passive_label.offset_right = -4.0
-	_passive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_passive_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_skill_buttons[0].add_child(_passive_label)
-
-	# İnce altın XP çubuğu (4px)
-	_xp_bar = _make_bar(COLOR_GOLD, Color(0.10, 0.09, 0.12), 4.0)
-	cv.add_child(_xp_bar)
-
-	# --- 3. KOMPAKT SAFİR MANA KÜRESİ (84x84) ---
-	var mana_orb_wrap := Control.new()
-	mana_orb_wrap.custom_minimum_size = Vector2(84.0, 84.0)
-	dock.add_child(mana_orb_wrap)
-
-	var mana_orb := ColorRect.new()
-	mana_orb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mana_orb_mat = ShaderMaterial.new()
-	_mana_orb_mat.shader = ORB_SHADER
-	_mana_orb_mat.set_shader_parameter("liquid_dark", Color(0.02, 0.08, 0.30))
-	_mana_orb_mat.set_shader_parameter("liquid_bright", Color(0.14, 0.48, 0.96))
-	_mana_orb_mat.set_shader_parameter("foam_color", Color(0.55, 0.86, 1.0))
-	_mana_orb_mat.set_shader_parameter("fill_ratio", 1.0)
-	mana_orb.material = _mana_orb_mat
-	mana_orb_wrap.add_child(mana_orb)
-
-	_mana_orb_label = _make_label("300\n/300", 10, Color.WHITE)
-	_mana_orb_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_mana_orb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mana_orb_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_mana_orb_label.add_theme_color_override("font_outline_color", Color(0.02, 0.01, 0.03, 0.95))
-	_mana_orb_label.add_theme_constant_override("outline_size", 4)
-	mana_orb_wrap.add_child(_mana_orb_label)
-
+func _build_status_pills() -> void:
 	# Alt barın hemen üstünde kompakt Güçlendirme Sunağı & Katliam (Massacre) rozetleri
 	var status_bar := HBoxContainer.new()
 	status_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	status_bar.offset_left = -220.0
-	status_bar.offset_top = -124.0
+	status_bar.offset_top = -168.0
 	status_bar.offset_right = 220.0
-	status_bar.offset_bottom = -98.0
+	status_bar.offset_bottom = -142.0
 	status_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	status_bar.add_theme_constant_override("separation", 8)
 	status_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1511,10 +1370,7 @@ func _on_talent_pressed(talent_id: String) -> void:
 
 
 func _on_evade_changed(charges: int, max_c: int, _ratio: float) -> void:
-	if _evade_count_label != null:
-		_evade_count_label.text = "%d/%d" % [charges, max_c]
-	if _evade_button != null:
-		_evade_button.modulate.a = 1.0 if charges > 0 else 0.48
+	_evade_button.set_count(charges, max_c)
 
 
 func _on_shrine_buff_changed(buff_label: String, remaining: float, accent: Color) -> void:
@@ -1567,18 +1423,14 @@ func _on_replay_pressed() -> void:
 
 
 func _on_hero_changed(hero: ArpgHeroData) -> void:
-	if _portrait_rect != null:
-		_portrait_rect.texture = _load_portrait(hero.portrait_path)
 	_refresh_meta()
+	_refresh_passive_crest()
 
-	for i: int in mini(hero.skills.size(), 5):
+	for i: int in range(1, mini(hero.skills.size(), _skill_buttons.size())):
 		var s: ArpgSkillData = hero.skills[i]
-		_skill_name_labels[i].text = s.display_name
-		_skill_mana_labels[i].text = "" if s.mana_cost <= 0.0 else "%d" % int(s.mana_cost)
-		if i < _skill_accent_bars.size():
-			_skill_accent_bars[i].color = s.accent_color
 		var cd_txt: String = "Pasif" if s.cooldown <= 0.0 else "Bekleme: %.1f sn | Mana: %d" % [s.cooldown, int(s.mana_cost)]
-		_skill_buttons[i].tooltip_text = "%s (%s)\n%s\n%s" % [s.display_name, s.key_label, cd_txt, s.description]
+		var tooltip: String = "%s (%s)\n%s\n%s" % [s.display_name, s.key_label, cd_txt, s.description]
+		(_skill_buttons[i] as WarHudStyle.SkillPlate).set_skill(s.display_name, s.mana_cost, s.accent_color, tooltip)
 
 	for hid: String in _quick_hero_buttons:
 		var btn: Button = _quick_hero_buttons[hid]
@@ -1586,72 +1438,55 @@ func _on_hero_changed(hero: ArpgHeroData) -> void:
 		btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.22, 0.13, 0.08, 0.96) if sel else COLOR_BG, hero.accent_color if sel else COLOR_BORDER, 1, 3, 5.0, 2.0))
 
 
-## P yuvasındaki sayaç: 0 soluk, arada altın, tam dolu kahramanın vurgu rengi. Yükü olmayan kahramanda boş.
 func _on_passive_stacks_changed(stacks: int, max_stacks: int) -> void:
-	_passive_ready = max_stacks > 0 and stacks >= max_stacks
-	_passive_label.text = "%d/%d" % [stacks, max_stacks] if max_stacks > 0 else ""
-	var color: Color = COLOR_MUTED if stacks == 0 else COLOR_GOLD
-	if _passive_ready:
-		color = _player.arpg_hero_data.accent_color
-	_passive_label.add_theme_color_override("font_color", color)
-	_refresh_passive_slot_style()
+	_passive_stacks = stacks
+	_passive_max = max_stacks
+	_refresh_passive_crest()
 
 
-## Pasif tam doluyken P yuvasını parlatır.
-func _refresh_passive_slot_style() -> void:
-	var style: StyleBoxFlat = _make_panel_style(COLOR_CARD, COLOR_BORDER, 1, 4, 2.0, 2.0)
-	if _passive_ready:
-		style = _make_panel_style(Color(0.28, 0.16, 0.08, 0.98), _player.arpg_hero_data.accent_color, 2, 4, 2.0, 2.0)
-	_skill_buttons[0].add_theme_stylebox_override("normal", style)
+## Pasif mührü: canlı yük ve ipucu. Tam dolunca kahramanın vurgu rengiyle parlar.
+func _refresh_passive_crest() -> void:
+	if _player == null or _player.arpg_hero_data == null:
+		return
+	var passive: ArpgSkillData = _player.arpg_hero_data.skills[0]
+	_passive_crest.set_state(_passive_stacks, _passive_max, _player.arpg_hero_data.accent_color, "%s (Pasif)\n%s" % [passive.display_name, passive.description])
 
 
 func _on_targeting_changed(slot_index: int) -> void:
-	_refresh_passive_slot_style()
-	# P yuvası (0) hedeflenmez, kendi vurgusunu korur.
+	# Pasif mührü (0) hedeflenmez, kendi vurgusunu korur.
 	for i: int in range(1, _skill_buttons.size()):
-		var aim: bool = (i == slot_index)
-		_skill_buttons[i].add_theme_stylebox_override("normal", _make_panel_style(Color(0.28, 0.16, 0.08, 0.98) if aim else COLOR_CARD, COLOR_GOLD if aim else COLOR_BORDER, 2 if aim else 1, 4, 2.0, 2.0))
+		(_skill_buttons[i] as WarHudStyle.SkillPlate).set_highlighted(i == slot_index, COLOR_GOLD)
 
 
-func _on_health_changed(current_hp: int, max_hp: int) -> void:
-	if _hp_orb_mat != null and max_hp > 0:
-		_hp_orb_mat.set_shader_parameter("fill_ratio", clampf(float(current_hp) / float(max_hp), 0.0, 1.0))
-	_refresh_hp_orb_text()
+func _on_health_changed(_current_hp: int, _max_hp: int) -> void:
+	_refresh_hp_bar()
 
 
 func _on_shield_changed(_current_shield: int) -> void:
-	_refresh_hp_orb_text()
+	_refresh_hp_bar()
 
 
-func _refresh_hp_orb_text() -> void:
-	if _player == null or _hp_orb_label == null:
+func _refresh_hp_bar() -> void:
+	if _player == null:
 		return
-	var s: int = _player.health.current_shield
-	if s > 0:
-		_hp_orb_label.text = "%d\n+%d" % [_player.health.current_health, s]
-	else:
-		_hp_orb_label.text = "%d\n/%d" % [_player.health.current_health, _player.health.max_health]
+	var health: Health = _player.health
+	var text: String = "%d / %d" % [health.current_health, health.max_health]
+	if health.current_shield > 0:
+		text += "  (+%d Kalkan)" % health.current_shield
+	_hp_bar.set_values(health.current_health, health.max_health, health.current_shield, text)
 
 
 func _on_mana_changed(current_mana: float, max_mana: float) -> void:
-	if _mana_orb_mat != null and max_mana > 0.0:
-		_mana_orb_mat.set_shader_parameter("fill_ratio", clampf(current_mana / max_mana, 0.0, 1.0))
-	_mana_orb_label.text = "%d\n/%d" % [int(current_mana), int(max_mana)]
+	_mana_bar.set_values(current_mana, max_mana, 0.0, "%d / %d" % [int(current_mana), int(max_mana)])
 
 
 func _on_cooldowns_changed(cooldowns: Array[float], _max_cds: Array[float]) -> void:
-	for i: int in mini(cooldowns.size(), 5):
-		var cd: float = cooldowns[i]
-		var on_cd: bool = cd > 0.05
-		_skill_cd_overlays[i].visible = on_cd
-		_skill_cd_labels[i].visible = on_cd
-		if on_cd:
-			_skill_cd_labels[i].text = "%.1f" % cd if cd < 10.0 else "%d" % ceili(cd)
+	for i: int in range(1, mini(cooldowns.size(), _skill_buttons.size())):
+		(_skill_buttons[i] as WarHudStyle.SkillPlate).set_cooldown(cooldowns[i])
 
 
 func _on_potions_changed(curr: int, max_p: int) -> void:
-	_potion_count_label.text = "%d/%d" % [curr, max_p]
-	_potion_button.modulate.a = 1.0 if curr > 0 else 0.48
+	_potion_button.set_count(curr, max_p)
 	_refresh_shop_panel()
 
 
@@ -1802,9 +1637,11 @@ func _refresh_meta() -> void:
 	if _player == null or _player.arpg_hero_data == null:
 		return
 	_level_label.text = "Sv.%d %s" % [_player.level, _player.arpg_hero_data.display_name]
-	_stats_label.text = "Hsr:%d Zrh:%.0f Altın:%d" % [
+	_stats_label.text = "Hsr: %d  |  Zrh: %.0f  |  Altın: %d" % [
 		_player._attack.damage, _player.health.armor, _player.gold
 	]
+	var hero: ArpgHeroData = _player.arpg_hero_data
+	_portrait.set_portrait(_load_portrait(hero.portrait_path), hero.display_name.left(1), hero.accent_color, _player.level)
 
 
 func _on_equipment_changed(equipped: Dictionary) -> void:
@@ -1834,7 +1671,7 @@ func _on_quest_updated(title: String, objective: String, progress_text: String, 
 func _on_dialogue_requested(speaker: String, speaker_title: String, text: String, accent: Color) -> void:
 	_dialogue_choices_row.visible = false
 	_dialogue_close_btn.visible = true
-	_dialogue_panel.offset_top = -205.0
+	_dialogue_panel.offset_top = -245.0
 	_dialogue_speaker_label.text = "%s — %s" % [speaker, speaker_title]
 	_dialogue_speaker_label.add_theme_color_override("font_color", accent)
 	_dialogue_text_label.text = text

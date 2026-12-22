@@ -227,3 +227,113 @@ class PassiveCrest extends Button:
 		draw_colored_polygon(star, _symbol_color)
 		if has_stacks:
 			WarHudStyle.draw_centered_text(self, stacks_text, Rect2(0.0, 12.0, size.x, 13.0), 11, COLOR_PARCHMENT)
+
+
+## Köşeleri perçinli dövme demir düğme.
+class ForgedButton extends Button:
+	var _bg: Color = COLOR_IRON_LIGHT
+
+	func _init(min_size: Vector2, bg: Color) -> void:
+		_bg = bg
+		custom_minimum_size = min_size
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		focus_mode = Control.FOCUS_NONE
+		add_theme_stylebox_override(&"hover", WarHudStyle.make_forged_panel_style(bg.lightened(0.08), COLOR_BRONZE_LIGHT, 2))
+		add_theme_stylebox_override(&"pressed", WarHudStyle.make_forged_panel_style(COLOR_LEATHER, COLOR_BRONZE_LIGHT, 2))
+		set_highlighted(false)
+		WarHudStyle.add_rivet_overlay(self, 6.0, 2.0)
+
+	func set_highlighted(on: bool, accent: Color = COLOR_BRONZE_LIGHT) -> void:
+		add_theme_stylebox_override(&"normal", WarHudStyle.make_forged_panel_style(COLOR_LEATHER if on else _bg, accent if on else COLOR_BRONZE, 2 if on else 1))
+
+	func _add_label(parent: Control, font_size: int, color: Color, alignment: HorizontalAlignment) -> Label:
+		var label := Label.new()
+		label.add_theme_font_size_override(&"font_size", font_size)
+		label.add_theme_color_override(&"font_color", color)
+		label.horizontal_alignment = alignment
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(label)
+		return label
+
+
+## İksir ve kaçınma düğmesi: üstte tuş, ortada sayı, altta ad.
+class PouchButton extends ForgedButton:
+	var count_label: Label
+
+	func _init(key_text: String, title: String) -> void:
+		super(Vector2(54.0, 74.0), COLOR_LEATHER)
+		var box := VBoxContainer.new()
+		box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override(&"separation", -2)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(box)
+		_add_label(box, 13, COLOR_BRONZE_LIGHT, HORIZONTAL_ALIGNMENT_CENTER).text = key_text
+		count_label = _add_label(box, 17, COLOR_PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+		_add_label(box, 11, COLOR_DULL_METAL, HORIZONTAL_ALIGNMENT_CENTER).text = title
+
+	func set_count(current: int, maximum: int) -> void:
+		count_label.text = "%d/%d" % [current, maximum]
+		modulate.a = 1.0 if current > 0 else 0.5
+
+
+## Yetenek levhası: üstte renk şeridi, tuş, mana bedeli, ad ve bekleme karartması.
+class SkillPlate extends ForgedButton:
+	var name_label: Label
+	var mana_label: Label
+	var cooldown_label: Label
+	var _strip: ColorRect
+	var _cooldown_overlay: ColorRect
+
+	func _init(key_text: String) -> void:
+		super(Vector2(115.0, 74.0), COLOR_IRON_LIGHT)
+		_strip = _add_rect(COLOR_BRONZE)
+		_strip.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		_strip.offset_left = 13.0
+		_strip.offset_top = 4.0
+		_strip.offset_right = -13.0
+		_strip.offset_bottom = 7.0
+
+		var key_label: Label = _add_label(self, 14, COLOR_BRONZE_LIGHT, HORIZONTAL_ALIGNMENT_LEFT)
+		key_label.text = key_text
+		key_label.position = Vector2(9.0, 11.0)
+
+		mana_label = _add_label(self, 12, COLOR_SHIELD, HORIZONTAL_ALIGNMENT_RIGHT)
+		mana_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		mana_label.offset_top = 12.0
+		mana_label.offset_right = -10.0
+
+		name_label = _add_label(self, 12, COLOR_PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+		name_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		name_label.offset_left = 8.0
+		name_label.offset_top = -42.0
+		name_label.offset_right = -8.0
+		name_label.offset_bottom = -6.0
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.add_theme_constant_override(&"line_spacing", -2)
+
+		_cooldown_overlay = _add_rect(Color(0.02, 0.02, 0.04, 0.72))
+		_cooldown_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cooldown_label = _add_label(self, 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		cooldown_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+		set_cooldown(0.0)
+
+	func set_skill(skill_name: String, mana_cost: float, accent: Color, tooltip: String) -> void:
+		name_label.text = skill_name
+		mana_label.text = "" if mana_cost <= 0.0 else "%d" % int(mana_cost)
+		_strip.color = accent
+		tooltip_text = tooltip
+
+	func set_cooldown(seconds: float) -> void:
+		var is_waiting: bool = seconds > 0.05
+		_cooldown_overlay.visible = is_waiting
+		cooldown_label.visible = is_waiting
+		cooldown_label.text = "%.1f" % seconds if seconds < 10.0 else "%d" % ceili(seconds)
+
+	func _add_rect(color: Color) -> ColorRect:
+		var rect := ColorRect.new()
+		rect.color = color
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(rect)
+		return rect
