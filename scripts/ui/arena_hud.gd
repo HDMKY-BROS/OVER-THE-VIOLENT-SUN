@@ -6,6 +6,7 @@ extends CanvasLayer
 ## - Sol üstte hızlı test kahraman değiştirme butonları (1-5) ve kontrol özeti
 ## - Altta dövülmüş savaş kalkanı paneli (WarHudStyle): can/kalkan ve mana barı, ortada portre ve pasif
 ##   mührü, yanlarda Q / W / E / R, iksir (F) ve kaçınma (Shift), en altta XP ve statlar
+## - Sağ altta mini harita (MobaMinimap, M ile açılıp kapanır)
 ##
 ## Ağ notu: panel yalnızca görüntüdür, hesap yapmaz; sinyallerle güncellenir.
 
@@ -32,6 +33,7 @@ var _gold_top_label: Label
 var _skip_wave_button: Button
 var _banner_label: Label
 var _banner_tween: Tween
+var _minimap: MobaMinimap
 
 var _quick_hero_buttons: Dictionary = {}
 
@@ -67,9 +69,16 @@ func _ready() -> void:
 	_build_ui()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_minimap") and not _minimap.is_menu_open():
+		get_viewport().set_input_as_handled()
+		_minimap.visible = not _minimap.visible
+
+
 func bind(player: Player, wave_manager: WaveManager) -> void:
 	_player = player
 	_wave_manager = wave_manager
+	_minimap.bind_player(player)
 
 	if _player != null:
 		_player.hero_changed.connect(_on_hero_changed)
@@ -130,6 +139,9 @@ func _build_ui() -> void:
 	_build_quick_hero_bar()
 	_build_banner()
 	_build_bottom_war_panel()
+	_minimap = MobaMinimap.new()
+	_minimap.name = "Minimap"
+	_root.add_child(_minimap)
 	_build_hero_select_overlay()
 
 
@@ -206,7 +218,7 @@ func _build_quick_hero_bar() -> void:
 		grid.add_child(btn)
 		_quick_hero_buttons[h.id] = btn
 
-	var hint := _make_label("Sağ Tık: Yürü/Saldır | S: Dur | A+Sol: Attack-Move\nSpace/F1: Kamera | Q/W/E/R: Yetenek | Esc: İptal/Menü", 11, COLOR_MUTED)
+	var hint := _make_label("Sağ Tık: Yürü/Saldır | S: Dur | A+Sol: Attack-Move\nSpace/F1: Kamera | Q/W/E/R: Yetenek | Esc: İptal/Menü\nM: Mini Harita | Alt+Sol: Ping | Alt: Haritada Portreler", 11, COLOR_MUTED)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(hint)
 

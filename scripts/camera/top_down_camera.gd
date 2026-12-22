@@ -9,6 +9,7 @@ extends Node3D
 ## - Orta tuşla sürükleme: orta tuş basılıyken harita fareyle 1:1 sürüklenir.
 ## - Kahramana odaklanma: Space veya F1 (center_on_hero) basılı tutulduğu sürece kamera
 ##   yumuşakça hedefi takip eder, bırakılınca olduğu yerde serbest kalır.
+## - Mini harita: sol tık basılıyken kamera tıklanan yere bakar (peek_at).
 ## - Zoom ve sınırlar: fare tekerleğiyle sınırlı zoom yapılır, kamera harita
 ##   sınırlarının dışına çıkmaz ve menü açıkken kaymaz.
 ##
@@ -83,6 +84,8 @@ var _current_distance: float = 0.0
 var _is_dragging: bool = false
 var _drag_last_mouse_pos: Vector2 = Vector2.ZERO
 var _returning_to_target: bool = false
+## Mini haritaya sol tık basılı: kamera kahramanı değil, tıklanan yeri gösterir.
+var _is_peeking: bool = false
 var _window_focused: bool = true
 ## Fare görülene kadar false: imleç pencere dışındayken konumu (0, 0) görünür, kamera köşeye kaymasın.
 var _mouse_inside_window: bool = false
@@ -215,15 +218,18 @@ func _process(delta: float) -> void:
 	if _is_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		_end_drag()
 
+	if _is_peeking and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_is_peeking = false
+
 	# Kilitli modda kamera, Space basılı tutulmuş gibi kahramanı sürekli takip eder.
-	var holding_focus: bool = Input.is_action_pressed(&"center_on_hero") or is_camera_locked
+	var holding_focus: bool = not _is_peeking and (Input.is_action_pressed(&"center_on_hero") or is_camera_locked)
 	if holding_focus:
 		_end_drag()
 		# Tuş bırakılınca kamera olduğu yerde serbest kalsın.
 		_returning_to_target = false
 
 	var edge_direction: Vector3 = Vector3.ZERO
-	if not holding_focus and not _is_dragging:
+	if not holding_focus and not _is_dragging and not _is_peeking:
 		edge_direction = _get_edge_scroll_direction()
 		if edge_direction != Vector3.ZERO:
 			_returning_to_target = false
@@ -266,6 +272,28 @@ func toggle_camera_lock() -> void:
 func focus_hero() -> void:
 	_end_drag()
 	_returning_to_target = true
+
+
+## Mini harita çağırır: kamerayı hemen bu noktaya götürür. Serbest kamera orada kalır. Kilitli kamerada
+## bu sadece bir bakıştır: sol tık bırakılınca kilit sürer ve kamera kahramana geri kayar.
+func peek_at(world_position: Vector3) -> void:
+	_end_drag()
+	_returning_to_target = false
+	_is_peeking = true
+	global_position = _clamp_world_to_bounds(Vector3(world_position.x, global_position.y, world_position.z))
+
+
+## Ekranda görünen zemin, X ve Z olarak (mini haritadaki çerçeve). Eğik kamera aslında yamuk bir alan
+## görür; burada ekranın orta satırının genişliği alınır. Kamera ufka bakıyorsa boş döner.
+func get_ground_view_rect() -> Rect2:
+	var view_size: Vector2 = get_viewport().get_visible_rect().size
+	var top: Variant = _screen_to_ground(Vector2(view_size.x * 0.5, 0.0))
+	var bottom: Variant = _screen_to_ground(Vector2(view_size.x * 0.5, view_size.y))
+	var left: Variant = _screen_to_ground(Vector2(0.0, view_size.y * 0.5))
+	var right: Variant = _screen_to_ground(Vector2(view_size.x, view_size.y * 0.5))
+	if top == null or bottom == null or left == null or right == null:
+		return Rect2()
+	return Rect2(left.x, top.z, right.x - left.x, bottom.z - top.z).abs()
 
 
 ## Orta tuş basılınca zemin sürükleme modunu başlatır.
@@ -344,6 +372,11 @@ func _is_panel_open() -> bool:
 		if (node as Control).is_visible_in_tree():
 			return true
 	return false
+
+
+## Tam ekran bir menü açık mı? (Mini harita kullanır.)
+func is_menu_open() -> bool:
+	return _is_menu_open()
 
 
 ## Ana menü, duraklatma ya da ölüm ekranı açıkken kameranın kaymasını engeller.
