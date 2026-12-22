@@ -3,13 +3,14 @@ extends Control
 ## Sağ alttaki Dota 2 / LoL tarzı mini harita. Bütün haritayı sabit çerçevede gösterir (kuzey yukarıda).
 ## ArenaHud ve DiabloHud ekler, bind_player ile yerel kahramana bağlar.
 ##
-## - Savaş sisi: düşman sadece canlı bir dostun (kahraman, bot, sivil) görüş alanındaysa çizilir.
-##   Siste kalan boss da görünmez.
+## - Arazi: harita yüklenince tepeden tek bir fotoğraf çekilir (_bake_terrain), sonra hep o çizilir.
+## - Savaş sisi: arazi sisin altından soluk görünür. Düşman sadece canlı bir dostun (kahraman, bot,
+##   takip eden sivil) görüş alanındaysa çizilir. Siste kalan boss da görünmez.
 ## - Alt basılıyken dost kahramanlar portre rozeti olur. Alt + sol tık ping atar.
 ## - Sol tık / sürükleme kamerayı taşır, sağ tık kahramanı yürütür.
 ## - Boyut Ayarlar'dan gelir (SettingsManager.minimap_size), harita sınırları TopDownCamera'dan.
 ##
-## Çizim iki katmandır: _ground (sis, kamera çerçevesi; harita alanından taşmaz) ve _icons.
+## Çizim üç katmandır: _terrain (arazi ve sis), _ground (kamera çerçevesi, haritadan taşmaz) ve _icons.
 ##
 ## Ağ notu: sadece görüntüdür, her bilgisayarda yerelde çalışır. Yürüme emri ve ping, Player
 ## üzerinden sunucuya gider; ping sunucudan add_ping ile geri gelir.
@@ -30,12 +31,51 @@ const BADGE_RADIUS: float = 11.0
 const PORTRAIT_PIXELS: int = 64
 
 # --- Görüş (metre) ---
-const HERO_SIGHT: float = 24.0
-const NIGHT_VISION_SIGHT: float = 30.0
+const HERO_SIGHT: float = 32.0
+const NIGHT_VISION_SIGHT: float = 40.0
 const CIVILIAN_SIGHT: float = 12.0
 
-const COLOR_FOG := Color(0.035, 0.035, 0.05)
-const COLOR_SEEN := Color(0.23, 0.23, 0.27)
+# --- Arazi fotoğrafı ---
+## Fotoğrafın uzun kenarı (piksel).
+const TERRAIN_PIXELS: int = 512
+const TERRAIN_CAMERA_HEIGHT: float = 180.0
+const TERRAIN_CAMERA_FAR: float = 450.0
+## Koddan kurulan arazi ve binalar sahnede tamamlansın diye beklenen kare sayısı.
+const TERRAIN_WAIT_FRAMES: int = 3
+## Fotoğrafın ortalama parlaklık hedefi ve en fazla kaç kat parlatılacağı.
+const TERRAIN_LUMINANCE: float = 0.55
+const TERRAIN_MAX_GAIN: float = 2.2
+## Fotoğrafta görünmeyecek hareketli birimler.
+const UNIT_GROUPS: Array[StringName] = [&"players", &"enemies", &"civilians"]
+const COLOR_TERRAIN_EMPTY := Color(0.10, 0.11, 0.13)
+
+## Sis gölgelendiricisindeki sights dizisinin boyutu. Kahramanlar listede önce gelir.
+const MAX_SIGHTS: int = 64
+const COLOR_FOG := Color(0.04, 0.06, 0.10, 0.50)
+## Arazi dokusunun üstüne sis örter, görüş alanlarını yumuşak kenarla açar.
+const FOG_SHADER_CODE: String = """
+shader_type canvas_item;
+
+// Haritanın dünyadaki yeri: xy köşe, zw boyut (metre).
+uniform vec4 bounds;
+uniform vec4 fog_color;
+// Görüş alanları: x, z, yarıçap (metre).
+uniform vec3 sights[64];
+uniform int sight_count = 0;
+
+void fragment() {
+	vec2 world = bounds.xy + UV * bounds.zw;
+	float seen = 0.0;
+	for (int i = 0; i < sight_count; i++) {
+		float radius = sights[i].z;
+		seen = max(seen, 1.0 - smoothstep(radius * 0.8, radius, distance(world, sights[i].xy)));
+	}
+	COLOR.rgb = mix(COLOR.rgb, fog_color.rgb, fog_color.a * (1.0 - seen));
+	// Görüş sınırında ince aydınlık eşik.
+	COLOR.rgb += vec3(0.10, 0.11, 0.12) * smoothstep(0.0, 0.25, seen) * (1.0 - smoothstep(0.25, 0.6, seen));
+}
+"""
+
 const COLOR_CAMERA := Color(0.95, 0.94, 0.88, 0.75)
 const COLOR_OWN := Color(1.0, 0.97, 0.86)
 const COLOR_ALLY := Color(0.3, 0.95, 0.55)
@@ -64,6 +104,7 @@ const PROP_MARKERS: Dictionary = {
 
 var _player: Player
 var _accent: Color = WarHudStyle.COLOR_BRONZE_LIGHT
+var _terrain := Control.new()
 var _ground := Control.new()
 var _icons := Control.new()
 ## Haritanın dünyadaki sınırları (X, Z) ve mini haritada kapladığı yer.
@@ -71,6 +112,17 @@ var _bounds := Rect2()
 var _map_rect := Rect2()
 var _px_per_meter: float = 0.0
 var _redraw_timer: float = 0.0
+
+var _fog_material := ShaderMaterial.new()
+## Haritanın tepeden fotoğrafı. Çekilene kadar düz renk.
+var _terrain_texture: ImageTexture
+## Fotoğrafı çekilen (ya da çekilmekte olan) harita sınırları.
+var _baked_bounds := Rect2()
+# Sadece fotoğraf karesinde değiştirilir, _restore_scene geri alır.
+var _hidden_units: Array[Node3D] = []
+## Uzakta çizilmeyen nesne -> asıl visibility_range_end değeri.
+var _range_ends: Dictionary[GeometryInstance3D, float] = {}
+
 var _is_panning: bool = false
 
 # Her çizimden önce _collect_allies ile yenilenir.
@@ -97,17 +149,32 @@ class Ping:
 func _ready() -> void:
 	add_to_group(GROUP)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	var fog_shader := Shader.new()
+	fog_shader.code = FOG_SHADER_CODE
+	_fog_material.shader = fog_shader
+	_fog_material.set_shader_parameter(&"fog_color", COLOR_FOG)
+	_terrain.material = _fog_material
+	_terrain.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var empty := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	empty.fill(COLOR_TERRAIN_EMPTY)
+	_terrain_texture = ImageTexture.create_from_image(empty)
+	_terrain.draw.connect(_draw_terrain)
 	_ground.clip_contents = true
 	_ground.draw.connect(_draw_ground)
 	_icons.draw.connect(_draw_icons)
 	# Portreler küçültülünce pürüzlü görünmesin.
 	_icons.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for layer: Control in [_ground, _icons]:
+	for layer: Control in [_terrain, _ground, _icons]:
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(layer)
 	SettingsManager.changed.connect(_update_layout)
 	get_viewport().size_changed.connect(_update_layout)
 	_update_layout()
+
+
+## Harita fotoğraf çekilirken kapanırsa sahne gizli kalmasın.
+func _exit_tree() -> void:
+	_restore_scene()
 
 
 func bind_player(player: Player, accent: Color = WarHudStyle.COLOR_BRONZE_LIGHT) -> void:
@@ -139,9 +206,14 @@ func _process(delta: float) -> void:
 		return
 	# Saniyede 30 çizim yeter. Konum ve sis aynı anda hesaplandığı için düşman siste görünüp kaybolmaz.
 	_redraw_timer = REDRAW_INTERVAL
-	_update_map_rect()
+	if _read_bounds() != _bounds:
+		_update_layout()
+	if _bounds.has_area() and _baked_bounds != _bounds:
+		_bake_terrain()
 	_collect_allies()
 	_drop_old_pings()
+	_fog_material.set_shader_parameter(&"sights", _sights.slice(0, MAX_SIGHTS))
+	_fog_material.set_shader_parameter(&"sight_count", mini(_sights.size(), MAX_SIGHTS))
 	_ground.queue_redraw()
 	_icons.queue_redraw()
 
@@ -150,40 +222,40 @@ func _process(delta: float) -> void:
 
 ## Seçilen boyut gerçek ekran pikselidir. Arayüz 1152 genişliğe göre kurulup pencereye büyütüldüğü için
 ## (project.godot, stretch) harita bu büyütmenin tersiyle ölçeklenir: 190 px her pencerede 190 pikseldir.
-## Sağda bu kadar yer yoksa alt panele binmeyecek kadar küçülür. Arayüz 1152 birimden dar olmadığından
+## Seçilen boyut uzun kenardır, kısa kenar haritanın en-boy oranından gelir: çerçevede boşluk kalmaz.
+## Sağda yeterli yer yoksa alt panele binmeyecek kadar küçülür. Arayüz 1152 birimden dar olmadığından
 ## sol alttaki CameraHud'a hiç ulaşmaz.
 func _update_layout() -> void:
+	_bounds = _read_bounds()
 	var stretch: float = get_viewport().get_stretch_transform().get_scale().x
 	var free_width: float = get_viewport_rect().size.x * 0.5 - BOTTOM_PANEL_HALF_WIDTH - PANEL_GAP - EDGE_MARGIN
-	var side: float = floorf(minf(float(SettingsManager.minimap_size), free_width * stretch))
+	var world_size: Vector2 = _bounds.size if _bounds.has_area() else Vector2.ONE
+	var long_edge: float = float(SettingsManager.minimap_size) - FRAME * 2.0
+	var pixels: float = minf(long_edge / maxf(world_size.x, world_size.y), (floorf(free_width * stretch) - FRAME * 2.0) / world_size.x)
+	_px_per_meter = pixels if _bounds.has_area() else 0.0
+	_map_rect = Rect2(Vector2.ONE * FRAME, world_size * pixels)
+	var outer: Vector2 = _map_rect.size + Vector2.ONE * FRAME * 2.0
 	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	offset_right = -EDGE_MARGIN
 	offset_bottom = -EDGE_MARGIN
-	offset_left = -EDGE_MARGIN - side
-	offset_top = -EDGE_MARGIN - side
-	pivot_offset = Vector2.ONE * side
+	offset_left = -EDGE_MARGIN - outer.x
+	offset_top = -EDGE_MARGIN - outer.y
+	pivot_offset = outer
 	scale = Vector2.ONE / stretch
-	_update_map_rect()
+	for layer: Control in [_terrain, _ground]:
+		layer.position = _map_rect.position
+		layer.size = _map_rect.size
+	_fog_material.set_shader_parameter(&"bounds", Vector4(_bounds.position.x, _bounds.position.y, _bounds.size.x, _bounds.size.y))
 	queue_redraw()
+	_terrain.queue_redraw()
 
 
-## Harita sınırlarını kameradan okur, en-boy oranını koruyarak karenin ortasına yerleştirir.
-func _update_map_rect() -> void:
+## Harita sınırları kameradan okunur; kamera yoksa boştur.
+func _read_bounds() -> Rect2:
 	var camera: TopDownCamera = TopDownCamera.active_camera
-	_bounds = Rect2() if camera == null else Rect2(camera.map_bounds_min, camera.map_bounds_max - camera.map_bounds_min).abs()
-	var inner: Rect2 = Rect2(Vector2.ZERO, size).grow(-FRAME)
-	var new_rect := Rect2()
-	_px_per_meter = 0.0
-	if _bounds.has_area() and inner.has_area():
-		_px_per_meter = minf(inner.size.x / _bounds.size.x, inner.size.y / _bounds.size.y)
-		var map_size: Vector2 = _bounds.size * _px_per_meter
-		new_rect = Rect2(inner.get_center() - map_size * 0.5, map_size)
-	if new_rect == _map_rect:
-		return
-	_map_rect = new_rect
-	_ground.position = _map_rect.position
-	_ground.size = _map_rect.size
-	queue_redraw()
+	if camera == null:
+		return Rect2()
+	return Rect2(camera.map_bounds_min, camera.map_bounds_max - camera.map_bounds_min).abs()
 
 
 ## Dünya noktasının mini haritadaki yeri. Sınırın biraz dışındaki nesne kenarda durur.
@@ -197,9 +269,107 @@ func map_to_world(map_pos: Vector2) -> Vector3:
 	return Vector3(at.x, 0.0, at.y)
 
 
+# --- Arazi fotoğrafı ---
+
+## Haritayı tepeden bir kez çeker ve dokuya çevirir. Sonrasında ekran kartına ek yük kalmaz.
+func _bake_terrain() -> void:
+	_baked_bounds = _bounds
+	# Ekransız (headless) çalışmada görüntü üretilmez, düz renk kalır.
+	if DisplayServer.get_name() == "headless":
+		return
+	var bounds: Rect2 = _bounds
+	for i: int in TERRAIN_WAIT_FRAMES:
+		await get_tree().process_frame
+	var viewport: SubViewport = _create_terrain_viewport(bounds)
+	add_child(viewport)
+	# Oyun kodunun işi bittikten sonra, tam çizimden önce gizle: birimler sadece bu karede görünmez.
+	await RenderingServer.frame_pre_draw
+	_prepare_scene()
+	await RenderingServer.frame_post_draw
+	_restore_scene()
+	var image: Image = viewport.get_texture().get_image()
+	viewport.queue_free()
+	# Bu arada sınırlar değiştiyse yeni fotoğraf zaten çekiliyor.
+	if image == null or image.is_empty() or bounds != _baked_bounds:
+		return
+	_brighten_terrain(image)
+	image.generate_mipmaps()
+	_terrain_texture = ImageTexture.create_from_image(image)
+	_terrain.queue_redraw()
+
+
+## Koyu haritalarda (orman, zindan) yollar sisin altında da seçilsin: ortalama parlaklığı hedefe çeker,
+## renkleri canlandırır. Zaten aydınlık olan haritayı karartmaz.
+func _brighten_terrain(image: Image) -> void:
+	var average := image.duplicate() as Image
+	average.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+	var luminance: float = maxf(average.get_pixel(0, 0).get_luminance(), 0.01)
+	image.adjust_bcs(clampf(TERRAIN_LUMINANCE / luminance, 1.0, TERRAIN_MAX_GAIN), 1.0, 1.25)
+
+
+## Ana sahneyi paylaşan, dik aşağı bakan, tek kare çizen geçici görünüm.
+func _create_terrain_viewport(bounds: Rect2) -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.world_3d = get_viewport().find_world_3d()
+	viewport.size = Vector2i((bounds.size * float(TERRAIN_PIXELS) / maxf(bounds.size.x, bounds.size.y)).round()).maxi(1)
+	viewport.msaa_3d = Viewport.MSAA_4X
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+	# Haritanın kendi sisi ve karanlığı fotoğrafı karartmasın.
+	var environment := Environment.new()
+	environment.fog_enabled = false
+	environment.volumetric_fog_enabled = false
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = COLOR_TERRAIN_EMPTY
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.96, 0.97, 1.0)
+	environment.ambient_light_energy = 0.9
+
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	camera.size = bounds.size.y
+	camera.far = TERRAIN_CAMERA_FAR
+	camera.environment = environment
+	camera.position = Vector3(bounds.get_center().x, TERRAIN_CAMERA_HEIGHT, bounds.get_center().y)
+	camera.rotation_degrees.x = -90.0
+	viewport.add_child(camera)
+	camera.current = true
+	return viewport
+
+
+## Hareketli birimleri gizler. Ağaç ve çalılar normalde uzaktan çizilmez (ScatterLayer.visibility_end),
+## tepedeki kamera uzakta olduğu için bu sınırı da kaldırır.
+func _prepare_scene() -> void:
+	for group: StringName in UNIT_GROUPS:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			var unit := node as Node3D
+			if unit != null and unit.visible:
+				unit.visible = false
+				_hidden_units.append(unit)
+	for layer: Node in get_tree().get_nodes_in_group(ScatterLayer.GROUP):
+		for child: Node in layer.get_children(true):
+			var part := child as GeometryInstance3D
+			if part != null and part.visibility_range_end > 0.0:
+				_range_ends[part] = part.visibility_range_end
+				part.visibility_range_end = 0.0
+
+
+func _restore_scene() -> void:
+	for unit: Node3D in _hidden_units:
+		if is_instance_valid(unit):
+			unit.visible = true
+	_hidden_units.clear()
+	for part: GeometryInstance3D in _range_ends:
+		if is_instance_valid(part):
+			part.visibility_range_end = _range_ends[part]
+	_range_ends.clear()
+
+
 # --- Görüş ---
 
-## Canlı dostları ve görüş alanlarını toplar.
+## Canlı dostları ve görüş alanlarını toplar. Saklanan sivil görüş vermez, sadece bir dost onu görürse
+## haritaya girer. Kurtarılan sivil geçidin arkasındadır, hiç çizilmez.
 func _collect_allies() -> void:
 	_heroes.clear()
 	_civilians.clear()
@@ -212,12 +382,20 @@ func _collect_allies() -> void:
 		# İstemcide stat_block sadece kendi kahramanında vardır; diğerleri normal görüşle sayılır.
 		var has_night_vision: bool = hero.stat_block != null and hero.stat_block.race != null and hero.stat_block.race.night_vision
 		_add_sight(hero.global_position, NIGHT_VISION_SIGHT if has_night_vision else HERO_SIGHT)
+	var hiding: Array[Civilian] = []
 	for node: Node in get_tree().get_nodes_in_group(&"civilians"):
 		var civilian := node as Civilian
 		if civilian == null or not civilian.is_alive() or civilian.health.is_dead():
 			continue
-		_civilians.append(civilian)
-		_add_sight(civilian.global_position, CIVILIAN_SIGHT)
+		match civilian.get_state():
+			Civilian.State.FOLLOWING:
+				_civilians.append(civilian)
+				_add_sight(civilian.global_position, CIVILIAN_SIGHT)
+			Civilian.State.HIDING:
+				hiding.append(civilian)
+	for civilian: Civilian in hiding:
+		if _is_seen(civilian.global_position):
+			_civilians.append(civilian)
 
 
 func _add_sight(world_pos: Vector3, radius: float) -> void:
@@ -245,15 +423,16 @@ func _draw() -> void:
 		WarHudStyle.draw_rivet(self, corner, 2.0)
 
 
+func _draw_terrain() -> void:
+	if _px_per_meter > 0.0:
+		_terrain.draw_texture_rect(_terrain_texture, Rect2(Vector2.ZERO, _map_rect.size), false)
+
+
 func _draw_ground() -> void:
 	if _px_per_meter <= 0.0:
 		return
 	# Koordinatlar bütün katmanlarda aynı olsun (world_to_map).
 	_ground.draw_set_transform(-_map_rect.position)
-	_ground.draw_rect(_map_rect, COLOR_FOG)
-	# Daireler opak: üst üste binen görüş alanları daha parlak görünmez.
-	for sight: Vector3 in _sights:
-		_ground.draw_circle(world_to_map(Vector3(sight.x, 0.0, sight.y)), sight.z * _px_per_meter, COLOR_SEEN)
 	var camera: TopDownCamera = TopDownCamera.active_camera
 	if camera == null:
 		return
@@ -270,7 +449,7 @@ func _draw_icons() -> void:
 	_draw_props()
 	for civilian: Node3D in _civilians:
 		if is_instance_valid(civilian):
-			_icons.draw_circle(world_to_map(civilian.global_position), 2.0, COLOR_CIVILIAN)
+			_draw_dot(world_to_map(civilian.global_position), 2.2, COLOR_CIVILIAN)
 	_draw_enemies()
 	_draw_heroes()
 	for ping: Ping in _pings:
@@ -301,9 +480,10 @@ func _draw_props() -> void:
 		var at: Vector2 = world_to_map(prop.global_position)
 		match marker:
 			Marker.NPC:
-				_icons.draw_circle(at, 3.2, color)
+				_draw_dot(at, 3.2, color)
 				_icons.draw_arc(at, 4.6, 0.0, TAU, 12, Color(0.35, 0.96, 0.72, 0.7), 1.0)
 			Marker.DIAMOND:
+				_draw_diamond(at, 5.4, WarHudStyle.COLOR_OUTLINE)
 				_draw_diamond(at, 4.0, color)
 			Marker.CROSS:
 				_icons.draw_line(at + Vector2(-3.5, 0.0), at + Vector2(3.5, 0.0), color, 2.0)
@@ -325,14 +505,16 @@ func _draw_enemies() -> void:
 		var at: Vector2 = world_to_map(enemy.global_position)
 		if enemy.is_boss:
 			var radius: float = 6.5 + _get_pulse()
+			_draw_diamond(at, radius + 3.8, WarHudStyle.COLOR_OUTLINE)
 			_draw_diamond(at, radius + 2.2, Color(1.0, 0.78, 0.24))
 			_draw_diamond(at, radius, Color(1.0, 0.2, 0.12))
 		elif enemy.is_miniboss:
+			_draw_diamond(at, 7.0, WarHudStyle.COLOR_OUTLINE)
 			_draw_diamond(at, 5.4, Color(0.78, 0.32, 1.0))
 		elif enemy.is_elite:
-			_icons.draw_circle(at, 3.8, Color(1.0, 0.66, 0.16))
+			_draw_dot(at, 3.8, Color(1.0, 0.66, 0.16))
 		else:
-			_icons.draw_circle(at, 2.4, Color(0.96, 0.2, 0.2))
+			_draw_dot(at, 2.6, Color(1.0, 0.2, 0.2))
 
 
 func _draw_heroes() -> void:
@@ -348,7 +530,7 @@ func _draw_heroes() -> void:
 		if show_portraits and hero.arpg_hero_data != null:
 			_draw_badge(at, BADGE_RADIUS, hero.arpg_hero_data, false)
 		else:
-			_icons.draw_circle(at, 4.6, COLOR_DOWNED if hero.is_down() else COLOR_ALLY)
+			_draw_dot(at, 4.6, COLOR_DOWNED if hero.is_down() else COLOR_ALLY)
 			_icons.draw_circle(at, 2.6, COLOR_ALLY_CORE)
 	if own == null:
 		return
@@ -401,6 +583,12 @@ func _draw_ping(ping: Ping) -> void:
 	_icons.draw_circle(at + Vector2(0.0, 3.2), 1.0, Color.WHITE)
 	var badge_area: Rect2 = Rect2(Vector2.ZERO, size).grow(-10.0)
 	_draw_badge((at + Vector2(14.0, -12.0)).clamp(badge_area.position, badge_area.end), 6.5, ping.hero, false)
+
+
+## Renkli arazinin üstünde seçilsin diye koyu kenarlı nokta.
+func _draw_dot(at: Vector2, radius: float, color: Color) -> void:
+	_icons.draw_circle(at, radius + 1.2, WarHudStyle.COLOR_OUTLINE)
+	_icons.draw_circle(at, radius, color)
 
 
 func _draw_diamond(at: Vector2, radius: float, color: Color) -> void:
