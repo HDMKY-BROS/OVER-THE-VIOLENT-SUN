@@ -3,14 +3,28 @@ extends ProgressBar
 ## League of Legends tarzı bölmeli (segmented) üst can + kalkan barı.
 ##
 ## Her 100 canda bir koyu bölme çizgisi, aktif kalkan için camgöbeği uzantı
-## ve keskin koyu çerçeve çizer.
+## ve keskin koyu çerçeve çizer. Düşmanlarda barın üstüne aktif durum simgelerini de koyar.
 ##
 ## Ağ notu: bar sadece görüntüdür, oyunun doğrusunu etkilemez.
+
+const ICON_SIZE: float = 10.0
+const ICON_GAP: float = 3.0
+## Simge merkezinin barın üst kenarına uzaklığı.
+const ICON_OFFSET_Y: float = -13.0
+const COLOR_FROZEN := Color("73ebff")
+const COLOR_BURNING := Color("ff6b1f")
+const COLOR_MARKED := Color("ff4d4d")
+const COLOR_STUNNED := Color("ffd94a")
+const COLOR_CHILLED := Color("9ed8ff")
+const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
 @export var health: Health
 @export_range(0.0, 5.0, 0.05, "suffix:m") var height: float = 2.35
 @export var fill_color: Color = Color(0.88, 0.20, 0.20)
 @export var background_color: Color = Color(0.05, 0.06, 0.09, 0.85)
+
+## Aktif etkiler (StatusEffectComponent.Flag toplamı).
+var status_flags: int = 0
 
 var _anchor: Node3D
 
@@ -21,6 +35,13 @@ func _ready() -> void:
 	_anchor = get_parent() as Node3D
 	add_theme_stylebox_override("background", _make_style(background_color, Color(0.02, 0.02, 0.04, 0.95), 1))
 	add_theme_stylebox_override("fill", _make_style(fill_color, Color.TRANSPARENT, 0))
+
+
+func set_status_flags(flags: int) -> void:
+	if flags == status_flags:
+		return
+	status_flags = flags
+	queue_redraw()
 
 
 func _process(_delta: float) -> void:
@@ -63,6 +84,62 @@ func _draw() -> void:
 		var line_h: float = size.y * 0.65 if (tick % (step_hp * 5) != 0) else size.y
 		draw_line(Vector2(x, 1.0), Vector2(x, line_h), Color(0.03, 0.03, 0.05, 0.8), 1.0)
 		tick += step_hp
+
+	_draw_status_icons()
+
+
+## Gösterilecek etkiler, soldan sağa. Donmuş düşmanda ayrıca ayaz gösterilmez.
+func _get_icon_flags() -> Array[int]:
+	var icons: Array[int] = []
+	for flag: int in [
+		StatusEffectComponent.Flag.FROZEN, StatusEffectComponent.Flag.BURNING, StatusEffectComponent.Flag.MARKED,
+		StatusEffectComponent.Flag.STUNNED, StatusEffectComponent.Flag.CHILLED,
+	]:
+		if status_flags & flag:
+			icons.append(flag)
+	if status_flags & StatusEffectComponent.Flag.FROZEN:
+		icons.erase(StatusEffectComponent.Flag.CHILLED)
+	return icons
+
+
+func _draw_status_icons() -> void:
+	var icons: Array[int] = _get_icon_flags()
+	var step: float = ICON_SIZE + ICON_GAP
+	var center := Vector2((size.x - step * float(icons.size() - 1)) * 0.5, ICON_OFFSET_Y)
+	for flag: int in icons:
+		draw_circle(center, ICON_SIZE * 0.5 + 1.5, COLOR_ICON_SHADOW)
+		_draw_status_icon(flag, center)
+		center.x += step
+
+
+## Donmuş ve yanan düşman komboya hazırdır, bu yüzden simgesinin beyaz dış çizgisi vardır.
+func _draw_status_icon(flag: int, center: Vector2) -> void:
+	var r: float = ICON_SIZE * 0.5
+	match flag:
+		StatusEffectComponent.Flag.FROZEN:
+			_draw_outlined_shape(center, [Vector2(0.0, -r), Vector2(r * 0.7, 0.0), Vector2(0.0, r), Vector2(-r * 0.7, 0.0)], COLOR_FROZEN)
+		StatusEffectComponent.Flag.BURNING:
+			_draw_outlined_shape(center, [Vector2(0.0, -r), Vector2(r * 0.8, r * 0.4), Vector2(r * 0.4, r), Vector2(-r * 0.4, r), Vector2(-r * 0.8, r * 0.4)], COLOR_BURNING)
+		StatusEffectComponent.Flag.MARKED:
+			draw_arc(center, r * 0.65, 0.0, TAU, 16, COLOR_MARKED, 1.5)
+			draw_line(center + Vector2(-r, 0.0), center + Vector2(r, 0.0), COLOR_MARKED, 1.5)
+			draw_line(center + Vector2(0.0, -r), center + Vector2(0.0, r), COLOR_MARKED, 1.5)
+		StatusEffectComponent.Flag.STUNNED:
+			var star := PackedVector2Array()
+			for i: int in 10:
+				star.append(center + Vector2.UP.rotated(TAU * float(i) / 10.0) * (r if i % 2 == 0 else r * 0.45))
+			draw_colored_polygon(star, COLOR_STUNNED)
+		StatusEffectComponent.Flag.CHILLED:
+			draw_circle(center, r * 0.5, COLOR_CHILLED)
+
+
+func _draw_outlined_shape(center: Vector2, offsets: Array[Vector2], color: Color) -> void:
+	var points := PackedVector2Array()
+	for offset: Vector2 in offsets:
+		points.append(center + offset)
+	draw_colored_polygon(points, color)
+	points.append(points[0])
+	draw_polyline(points, Color.WHITE, 1.0)
 
 
 func _make_style(color: Color, border_col: Color, border_w: int) -> StyleBoxFlat:
