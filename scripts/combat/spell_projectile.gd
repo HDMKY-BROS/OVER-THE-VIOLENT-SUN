@@ -43,10 +43,12 @@ var _traveled: float = 0.0
 var _hit_ids: Dictionary = {}
 ## Mermiyi atan (ölçüm için, CombatLog). Mermi varmadan silinmiş olabilir.
 var _source: Variant = null
+var _enemy_source: Array = []
 
 
 func _ready() -> void:
 	_source = CombatLog.source
+	_enemy_source = CombatLog.enemy_source
 	_build_visual()
 	if multiplayer.is_server():
 		# Konum ve yön add_child'dan sonra verilir; aynı karenin sonunda gönder.
@@ -177,11 +179,13 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 		final_dmg = roundi(float(damage) * frozen_bonus_mult)
 		is_crit = true
 
+	var previous_enemy: Array = CombatLog.swap_enemy(_enemy_source)
 	if target_3d.has_method("take_damage"):
 		# Sivil (issue #77): kurtarılma kontrolü, sayaç ve hasar yazısı kendi take_damage'inde.
 		target_3d.call("take_damage", final_dmg, ignore_armor, is_crit)
 	else:
 		health.take_damage(final_dmg, ignore_armor, is_crit)
+	CombatLog.swap_enemy(previous_enemy)
 
 	if status != null and is_instance_valid(target_3d):
 		if is_skill and was_frozen:

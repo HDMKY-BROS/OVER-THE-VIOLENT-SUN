@@ -30,7 +30,8 @@ var _points_label: Label
 var _combat_labels: Array[Label] = []
 var _effects_label: Label
 var _skill_points_label: Label
-var _rights_label: Label
+## Sadece harcanmamış feat hakkı varken görünür, V ekranını açar.
+var _feat_button: Button
 ## StatRules.Stat / SkillDefs.Skill sırasıyla satırların parçaları.
 var _stat_values: Array[Label] = []
 var _stat_minus: Array[Button] = []
@@ -131,6 +132,7 @@ func _refresh() -> void:
 	var block: StatBlock = _get_block()
 	if block == null:
 		_title.text = "Stat sistemi bu kahramanda kapalı"
+		_feat_button.hide()
 		return
 
 	var xp_text: String = "en yüksek seviye" if block.level >= StatRules.get_rules().max_level else "XP %d / %d" % [_player.xp, _player.xp_to_next]
@@ -143,8 +145,7 @@ func _refresh() -> void:
 	var left: int = block.get_points_left()
 	_points_label.text = "Kalan puan: %d / %d   Seviye puanı: %d / %d" % [
 		left, StatRules.get_rules().point_budget, block.get_level_points_left(), block.get_level_points_total()]
-	_rights_label.text = "Kalan feat hakkı: %d / %d   Kalan ağaç puanı: %d / %d" % [
-		block.get_feats_left(), block.get_feats_total(), block.get_tree_points_left(), block.get_tree_points_total()]
+	_feat_button.visible = block.get_feats_left() > 0
 	for i: int in StatRules.STAT_COUNT:
 		var stat := i as StatRules.Stat
 		var main_mark: String = "  (ana stat)" if stat == block.class_data.main_stat else ""
@@ -253,11 +254,13 @@ func _build_ui() -> void:
 
 	var top := HBoxContainer.new()
 	root.add_child(top)
-	_title = _add_label(top, "", COLOR_ACCENT)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_add_button(top, "Feat'ler (V)", func() -> void: get_tree().call_group(FeatPicker.GROUP, &"open"))
-	_add_button(top, "Ağaç (T)", func() -> void: get_tree().call_group(SkillTreeScreen.GROUP, &"open"))
+	var screen_name := _add_label(top, "Statlar ve beceriler", COLOR_ACCENT)
+	screen_name.add_theme_font_size_override(&"font_size", 16)
+	screen_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_feat_button = _add_button(top, "Feat hakkın var: V", func() -> void: get_tree().call_group(FeatPicker.GROUP, &"open"))
+	_add_button(top, "Yetenek ağacı (T)", func() -> void: get_tree().call_group(SkillTreeScreen.GROUP, &"open"))
 	_add_button(top, "Kapat (C)", toggle)
+	_title = _add_label(root, "", COLOR_HEADER)
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override(&"separation", 28)
@@ -292,7 +295,6 @@ func _build_left(box: VBoxContainer) -> void:
 
 
 func _build_right(box: VBoxContainer) -> void:
-	_rights_label = _add_label(box, "", COLOR_HEADER)
 	_skill_points_label = _add_label(box, "", COLOR_HEADER)
 	for i: int in SkillDefs.NAMES.size():
 		var row := _add_row(box, SkillDefs.NAMES[i], 130.0, _on_skill_pressed.bind(i), _tip(TooltipText.describe_ability, i))
@@ -300,7 +302,7 @@ func _build_right(box: VBoxContainer) -> void:
 		_skill_minus.append(row[1])
 		_skill_values.append(row[2])
 		_skill_plus.append(row[3])
-	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. Şifa kaldırmayı hızlandırır, diğerleri henüz etkisiz.", COLOR_MUTED)
+	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. İlk Yardım kaldırmayı hızlandırır, diğerleri henüz etkisiz.", COLOR_MUTED)
 
 	_add_label(box, "Stat etkileri", COLOR_HEADER)
 	_effects_label = _add_label(box, "", Color.WHITE)

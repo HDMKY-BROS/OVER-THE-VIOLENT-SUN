@@ -61,15 +61,23 @@ var elapsed: float = 0.0
 ## Haritada düşman varken geçen süre. DPS buna bölünür ki dalga arası beklemek DPS'i düşürmesin.
 var fight_time: float = 0.0
 var max_enemies: int = 0
-## Dalgalar: {"number", "name", "enemies", "level", "clear_seconds"}. Temizlenmediyse clear_seconds -1.
+## Dalgalar: {"number", "name", "enemies", "level", "clear_seconds", "damage_taken", "damage_percent",
+## "player_level"}. Temizlenmediyse clear_seconds -1. damage_taken, sıradaki dalga gelene kadar bütün partinin
+## aldığıdır; damage_percent gerçek oyuncu başına, azami canın yüzdesidir (issue #146).
+## Dalganın ölen düşmanları için: "enemy_life_seconds" doğumdan ölüme, "enemy_fight_seconds" ilk aldığı hasardan
+## ölüme ortalama süre, "enemies_hit_percent" ölmeden önce en az bir kez can azaltanların yüzdesi.
 var waves: Array[Dictionary] = []
 var fps_min: int = 0
 ## Son yazılan kayıt ya da hata yazısı (F2 gösterir).
 var last_record: String = ""
+## Süren denemenin dosya adı. Daha yazılmadıysa boş (TestRecord doldurur).
+var record_file: String = ""
 
 var _map: CoopMap
 var _director: HordeDirector
 var _stats: Dictionary[int, PlayerStats] = {}
+## Yaşayan dalga düşmanları: instance id -> {"wave", "born", "hurt", "has_hit"}. Süreler elapsed, hurt yoksa -1.
+var _enemy_lives: Dictionary[int, Dictionary] = {}
 ## Son saniyelerin parti hasarı, saniye başına bir kutu.
 var _recent: PackedInt32Array = []
 var _fps_total: int = 0
@@ -86,7 +94,7 @@ func setup(map: CoopMap, director: HordeDirector, mission: MissionState) -> void
 	_director = director
 	director.wave_started.connect(_on_wave_started)
 	director.wave_cleared.connect(_on_wave_cleared)
-	director.survival_stopped.connect(finish.bind("survival_stopped"))
+	director.enemy_spawned.connect(_on_enemy_spawned)
 	mission.mission_ended.connect(_on_mission_ended)
 
 
@@ -122,9 +130,11 @@ func start() -> void:
 	if not multiplayer.is_server():
 		return
 	is_active = true
+	record_file = ""
 	elapsed = 0.0
 	fight_time = 0.0
 	max_enemies = 0
+	_enemy_lives.clear()
 	waves.clear()
 	fps_min = 0
 	_fps_total = 0
@@ -150,14 +160,25 @@ func reset() -> void:
 
 
 ## Sunucuda çalışır: denemeyi bitirir ve dosyaya yazar. reason kayda girer. Deneme yoksa false.
-func finish(reason: String) -> bool:
+## survival: hayatta kalma denemesinin özeti (SurvivalRun), başka denemede boş.
+func finish(reason: String, survival: Dictionary = {}) -> bool:
 	if not multiplayer.is_server() or not is_active:
 		return false
 	is_active = false
 	_can_auto_start = false
-	last_record = TestRecord.save(self, _director, _map.scene_file_path.get_file().get_basename(), reason)
+	_save(reason, survival)
 	_publish_view()
 	return true
+
+
+## Sunucuda çalışır: denemeyi bitirmeden o ana kadarkini yazar (hayatta kalmada her dalga sonunda).
+func save_progress(survival: Dictionary) -> void:
+	if multiplayer.is_server() and is_active:
+		_save(TestRecord.IN_PROGRESS, survival)
+
+
+func _save(reason: String, survival: Dictionary) -> void:
+	last_record = TestRecord.save(self, _director, _map.scene_file_path.get_file().get_basename(), reason, survival)
 
 
 func get_all_stats() -> Array[PlayerStats]:
@@ -329,7 +350,12 @@ func _on_damage(target: Node, lost_health: int) -> void:
 	if target is Player:
 		if is_active:
 			_get_stats(target as Player).damage_taken += lost_health
+			_add_wave_damage(target as Player, lost_health)
+			if not CombatLog.enemy_source.is_empty() and _enemy_lives.has(CombatLog.enemy_source[1]):
+				_enemy_lives[CombatLog.enemy_source[1]]["has_hit"] = true
 		return
+	if _enemy_lives.has(target.get_instance_id()):
+		_update_enemy_life(target as Enemy)
 	var attacker := CombatLog.source as Player
 	# Kuklaya vurmak ölçülmez, kuklanın kendi DPS yazısı var.
 	if attacker == null or not (target is Enemy) or target is TrainingDummy:
@@ -343,6 +369,39 @@ func _on_damage(target: Node, lost_health: int) -> void:
 	_recent[int(elapsed) % RECENT_SECONDS] += lost_health
 	if (target as Enemy).health.is_dead():
 		stats.kills += 1
+
+
+func _on_enemy_spawned(enemy: Enemy, wave_number: int) -> void:
+	if is_active:
+		_enemy_lives[enemy.get_instance_id()] = {"wave": wave_number, "born": elapsed, "hurt": -1.0, "has_hit": false}
+
+
+## Düşman hasar aldı: ilk hasarın anını tutar, öldüyse dalgasının ortalamalarına ekler.
+func _update_enemy_life(enemy: Enemy) -> void:
+	var life: Dictionary = _enemy_lives[enemy.get_instance_id()]
+	if life["hurt"] < 0.0:
+		life["hurt"] = elapsed
+	if not enemy.health.is_dead():
+		return
+	_enemy_lives.erase(enemy.get_instance_id())
+	for wave: Dictionary in waves:
+		if wave["number"] != life["wave"]:
+			continue
+		var count: float = float(wave["enemies_killed"])
+		wave["enemies_killed"] += 1
+		for pair: Array in [["enemy_life_seconds", elapsed - life["born"]], ["enemy_fight_seconds", elapsed - life["hurt"]],
+				["enemies_hit_percent", 100.0 if life["has_hit"] else 0.0]]:
+			wave[pair[0]] = snappedf((wave[pair[0]] * count + pair[1]) / (count + 1.0), 0.01)
+
+
+func _add_wave_damage(player: Player, lost_health: int) -> void:
+	if waves.is_empty():
+		return
+	var wave: Dictionary = waves.back()
+	wave["damage_taken"] += lost_health
+	if not player.is_bot():
+		var share: float = 100.0 / float(player.health.max_health * _map.get_real_players().size())
+		wave["damage_percent"] = snappedf(wave["damage_percent"] + float(lost_health) * share, 0.1)
 
 
 func _on_roll(target: Node, is_hit: bool) -> void:
@@ -389,9 +448,13 @@ func _on_revived(helper: Player, player: Player) -> void:
 func _on_wave_started(number: int, wave_name: String, enemy_count: int) -> void:
 	if not is_active or (_director.is_survival and number == 1):
 		start()
-	var bonus: int = number - 1 if _director.is_survival else 0
-	waves.append({"number": number, "name": wave_name, "enemies": enemy_count,
-		"level": mini(_director.get_enemy_level() + bonus, HordeDirector.MAX_LEVEL), "clear_seconds": -1.0})
+	var total_level: int = 0
+	for player: Player in _map.get_real_players():
+		total_level += player.level
+	waves.append({"number": number, "name": wave_name, "enemies": enemy_count, "level": _director.get_wave_enemy_level(),
+		"clear_seconds": -1.0, "damage_taken": 0, "damage_percent": 0.0,
+		"enemies_killed": 0, "enemy_life_seconds": 0.0, "enemy_fight_seconds": 0.0, "enemies_hit_percent": 0.0,
+		"player_level": snappedf(float(total_level) / float(_map.get_real_players().size()), 0.1)})
 
 
 func _on_wave_cleared(number: int, seconds: float) -> void:

@@ -7,7 +7,7 @@ enum Skill {
 	PERCEPTION, ## Algı
 	STEALTH, ## Gizlilik
 	TRACKING, ## İz Sürme
-	HEALING, ## Şifa
+	HEALING, ## İlk Yardım
 	CONCENTRATION, ## Konsantrasyon
 	ATHLETICS, ## Atletizm
 	BALANCE, ## Denge ve Kaçış
@@ -17,7 +17,7 @@ enum Skill {
 
 ## Skill sırasıyla görünen adlar.
 const NAMES: PackedStringArray = [
-	"Algı", "Gizlilik", "İz Sürme", "Şifa", "Konsantrasyon",
+	"Algı", "Gizlilik", "İz Sürme", "İlk Yardım", "Konsantrasyon",
 	"Atletizm", "Denge ve Kaçış", "Tuzak ve Kilit", "İkna",
 ]
 

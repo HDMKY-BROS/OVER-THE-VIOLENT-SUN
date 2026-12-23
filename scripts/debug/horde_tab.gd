@@ -14,6 +14,8 @@ const PANEL_MARGIN: float = 150.0
 
 var _panel: CombatDebugPanel
 var _director: HordeDirector
+## Hayatta kalma modu, haritada yoksa null.
+var _survival: SurvivalRun
 ## Ölçümler, yoksa null.
 var _metrics: TestMetrics
 var _waves: Array[HordeWave] = []
@@ -33,6 +35,7 @@ var _refresh_timer: float = 0.0
 func setup(panel: CombatDebugPanel, director: HordeDirector) -> void:
 	_panel = panel
 	_director = director
+	_survival = panel.get_tree().get_first_node_in_group(SurvivalRun.GROUP) as SurvivalRun
 	_metrics = panel.get_tree().get_first_node_in_group(TestMetrics.GROUP) as TestMetrics
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override(&"separation", 3)
@@ -64,15 +67,15 @@ func _process(delta: float) -> void:
 		_state_label.text = "Dalgaları host yönetir."
 		return
 	_run_button.text = "Durdur" if _director.is_running else ("Devam" if _director.wave_number > 0 else "Başlat")
-	_survival_button.set_pressed_no_signal(_director.is_survival)
+	if _survival != null:
+		_survival_button.set_pressed_no_signal(_survival.is_active())
 	var lines: PackedStringArray = ["Dalga %d   Yaşayan %d   Bekleyen %d" % [
 		_director.wave_number, _director.get_alive_count(), _director.get_queue_size()]]
-	lines.append("Düşman seviyesi %d   Oyuncu sayısı %d" % [_director.get_enemy_level(), _director.get_player_count()])
-	if _director.is_running:
-		lines.append("Sonraki dalga: %d sn%s" % [ceili(_director.get_seconds_to_next_wave()),
-			"   Süre: %s" % HordeDirector.format_time(_director.survival_time) if _director.is_survival else ""])
-	elif not _director.last_result.is_empty():
-		lines.append("Son deneme: %s" % _director.last_result)
+	lines.append("Düşman seviyesi %d   Oyuncu sayısı %d" % [_director.get_wave_enemy_level(), _director.get_player_count()])
+	if _director.is_survival:
+		lines.append("Hayatta kalma sürüyor. Aşağıdaki ayarlardan sadece sanal oyuncu geçerli.")
+	elif _director.is_running:
+		lines.append("Sonraki dalga: %d sn" % ceili(_director.get_seconds_to_next_wave()))
 	_state_label.text = "\n".join(lines)
 
 
@@ -87,11 +90,18 @@ func _build_wave_controls() -> void:
 	if not _waves.is_empty():
 		_director.selected_wave = _waves[0]
 	var row := _panel._add_row(self)
-	_panel._add_button(row, "Dalgayı şimdi gönder", _director.send_wave, true)
-	_run_button = _panel._add_button(row, "Başlat", func() -> void: _director.set_running(not _director.is_running), true)
+	_panel._add_button(row, "Dalgayı şimdi gönder", func() -> void:
+		if not _warn_if_survival():
+			_director.send_wave(), true)
+	_run_button = _panel._add_button(row, "Başlat", func() -> void:
+		if not _warn_if_survival():
+			_director.set_running(not _director.is_running), true)
 	_run_button.tooltip_text = "Dalgalar, dalga aralığında bir kendiliğinden gelir."
-	_survival_button = _panel._add_button(self, "Hayatta kalma modu", _on_survival_toggled, true, true)
-	_survival_button.tooltip_text = "İlk dalgadan başlar. Her dalga %%%d daha kalabalık ve 1 seviye yüksek gelir." % roundi(HordeDirector.SURVIVAL_COUNT_STEP * 100.0)
+	if _survival != null:
+		row = _panel._add_row(self)
+		_survival_button = _panel._add_button(row, "Hayatta kalma modu", _on_survival_toggled, true, true)
+		_survival_button.tooltip_text = "Seviye 1'den, boş yapıyla başlar. Bitince eski yapın geri gelir.\nZorluk: survival_curve.tres. Aşağıdaki kaydırıcılar bu modu etkilemez."
+		_panel._add_button(row, "En iyi denemeler", _survival.card.show_scores)
 	_state_label = Label.new()
 	_state_label.add_theme_color_override(&"font_color", Color(1.0, 0.95, 0.6))
 	add_child(_state_label)
@@ -160,9 +170,17 @@ func _on_record_pressed() -> void:
 
 func _on_survival_toggled(pressed: bool) -> void:
 	if pressed:
-		_director.start_survival()
+		var error: String = _survival.start()
+		_panel._show_status(error if not error.is_empty() else "Deneme başladı.")
 	else:
-		_director.stop_survival()
+		_survival.finish("survival_stopped")
+
+
+## Hayatta kalma sürerken elle dalga gönderilmez. Sürüyorsa söyler ve true döner.
+func _warn_if_survival() -> bool:
+	if _director.is_survival:
+		_panel._show_status("Hayatta kalma sürerken elle dalga gönderilmez. Önce modu durdur.")
+	return _director.is_survival
 
 
 func _on_level_mode_selected(mode: int) -> void:

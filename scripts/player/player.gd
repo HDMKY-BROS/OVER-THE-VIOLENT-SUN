@@ -1181,6 +1181,10 @@ func _request_switch_hero(hero_id: String) -> void:
 	# Kahraman değişince can dolar: yere düşen (Aciz dahil) böyle kalkamasın.
 	if not _is_valid_order_sender() or is_down() or hero_id in lost_hero_ids:
 		return
+	# Hayatta kalma denemesinde de aynı nedenle kapalı. Deneme bitince kendiliğinden açılır.
+	if SurvivalRun.is_active_in(get_tree()):
+		VfxHelper.spawn_floating_text(get_parent(), global_position, "Deneme sürerken kahraman değişmez", Color(1.0, 0.82, 0.3))
+		return
 	apply_hero(HeroCatalog.get_by_id(hero_id), true)
 	VfxHelper.spawn_ring(get_parent(), global_position, 2.2, arpg_hero_data.accent_color, 0.45)
 	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.5, arpg_hero_data.display_name.to_upper(), arpg_hero_data.accent_color, true)

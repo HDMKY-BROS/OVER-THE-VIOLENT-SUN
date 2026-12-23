@@ -717,7 +717,7 @@ static func _list_stat_changes(player: Player, now: StatBlock, next: StatBlock) 
 	return result
 
 
-## Beceri: şimdilik sadece Şifa'nın etkisi var (DownedState).
+## Beceri: şimdilik sadece İlk Yardım'ın etkisi var (DownedState).
 static func describe_ability(player: Player, skill: SkillDefs.Skill) -> Dictionary:
 	var block: StatBlock = player.stat_block
 	var info: Dictionary = {

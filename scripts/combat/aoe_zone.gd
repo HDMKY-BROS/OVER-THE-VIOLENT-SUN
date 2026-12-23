@@ -49,6 +49,7 @@ var _burst_done: bool = false
 var _tick_saves: Dictionary = {}
 ## Alanı açan (ölçüm için, CombatLog). Alan bitmeden silinmiş olabilir.
 var _source: Variant = null
+var _enemy_source: Array = []
 var _decal_mat: ShaderMaterial
 var _sun_orb: MeshInstance3D
 var _sun_halo: MeshInstance3D
@@ -56,6 +57,7 @@ var _sun_halo: MeshInstance3D
 
 func _ready() -> void:
 	_source = CombatLog.source
+	_enemy_source = CombatLog.enemy_source
 	_build_visual()
 	if multiplayer.is_server():
 		VfxHelper.relay_node.call_deferred(self, &"aoe")
@@ -189,7 +191,9 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 	if _is_saved(target_3d, is_burst):
 		final_dmg = maxi(roundi(float(dmg) * StatRules.get_rules().saved_damage_multiplier), 1)
 	var previous: Node = CombatLog.swap_source(_source)
+	var previous_enemy: Array = CombatLog.swap_enemy(_enemy_source)
 	health.take_damage(final_dmg, ignore_armor, is_burst and final_dmg >= 100)
+	CombatLog.swap_enemy(previous_enemy)
 
 	if status != null and is_instance_valid(target_3d):
 		if is_skill and was_frozen:

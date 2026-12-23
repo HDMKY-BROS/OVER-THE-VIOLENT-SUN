@@ -1,8 +1,7 @@
 class_name FeatPicker
 extends CanvasLayer
 ## Feat seçim ekranı (V tuşu, issue #83). Solda feat listesi, sağda seçilenin ayrıntısı.
-## Seviye atlayınca yeni hak geldiyse kendiliğinden açılır; yakında düşman varsa
-## önce yazı gösterir, ortalık sakinleşince açılır. Oyunu durdurmaz.
+## Kendiliğinden açılmaz: harcanmamış hak varken üstte sadece yazı durur. Oyunu durdurmaz.
 ##
 ## Ağ notu: ekran hesap yapmaz (StatBlock yapar). Feat almak oyunun doğrusunu değiştirir,
 ## bu yüzden sunucudan istenir (Player.request_stat_change), sonuç stats_refreshed ile gelir.
@@ -13,20 +12,13 @@ const COLOR_HEADER := Color(0.85, 0.78, 0.62)
 const COLOR_MUTED := Color(0.55, 0.56, 0.6)
 const COLOR_TAKEN := Color(0.5, 0.9, 0.55)
 const COLOR_BLOCKED := Color(1.0, 0.5, 0.42)
-## Bu mesafede yaşayan düşman varken ekran kendiliğinden açılmaz.
-const CALM_RADIUS: float = 12.0
-const CALM_CHECK_INTERVAL: float = 0.5
 const DROPPED_NOTICE_TIME: float = 6.0
 
 var _player: Player
 var _selected: FeatData
-## Son görülen durum: yeni hak ve yeni düşen feat'ler bununla karşılaştırılarak bulunur.
+## Son görülen durum: yeni düşen feat'ler bununla karşılaştırılarak bulunur.
 var _seen_block: StatBlock
-var _seen_level: int = 1
-var _seen_total: int = 0
 var _seen_dropped: int = 0
-var _open_pending: bool = false
-var _calm_timer: float = 0.0
 var _dropped_timer: float = 0.0
 
 var _panel: PanelContainer
@@ -64,7 +56,6 @@ func toggle() -> void:
 
 
 func open() -> void:
-	_open_pending = false
 	get_tree().call_group(CharacterSheet.GROUP, &"close")
 	get_tree().call_group(SkillTreeScreen.GROUP, &"close")
 	_panel.show()
@@ -85,19 +76,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 
 
-## Yerelde çalışır: yazıları günceller, bekleyen açılışı yapar.
+## Yerelde çalışır: üstteki yazıyı günceller.
 func _process(delta: float) -> void:
 	_dropped_timer -= delta
-	# Oyun durmuşken durdurma menüsünün üstüne kendiliğinden açılmasın.
-	if _open_pending and not get_tree().paused:
-		_calm_timer -= delta
-		if _calm_timer <= 0.0:
-			_calm_timer = CALM_CHECK_INTERVAL
-			if _is_calm():
-				open()
-		if _open_pending and _dropped_timer <= 0.0:
-			_notice.text = "Yeni feat hakkı (V)"
-	_notice.visible = _open_pending or _dropped_timer > 0.0
+	var block: StatBlock = _get_block()
+	var has_right: bool = block != null and block.get_feats_left() > 0 and not _panel.visible
+	if _dropped_timer <= 0.0:
+		_notice.text = "Yeni feat hakkı (V)"
+	_notice.visible = has_right or _dropped_timer > 0.0
 
 
 # --- Değişiklikler (sunucudan istenir) ---
@@ -121,32 +107,14 @@ func _on_stats_refreshed() -> void:
 	if block == null:
 		return
 	if block != _seen_block:
-		# Kahraman değişti ya da yapı yüklendi: bu yeni bir hak sayılmaz.
+		# Kahraman değişti ya da yapı yüklendi: eskiden düşenler yeni sayılmaz.
 		_seen_block = block
 		_seen_dropped = block.dropped_feats.size()
-		_open_pending = false
-	else:
-		if block.level > _seen_level and block.get_feats_total() > _seen_total:
-			_open_pending = true
-		if block.dropped_feats.size() > _seen_dropped:
-			_notice.text = "Şartı bozulan feat geri verildi: %s" % ", ".join(block.dropped_feats.slice(_seen_dropped))
-			_dropped_timer = DROPPED_NOTICE_TIME
-			_seen_dropped = block.dropped_feats.size()
-	if block.get_feats_left() <= 0:
-		_open_pending = false
-	_seen_level = block.level
-	_seen_total = block.get_feats_total()
+	elif block.dropped_feats.size() > _seen_dropped:
+		_notice.text = "Şartı bozulan feat geri verildi: %s" % ", ".join(block.dropped_feats.slice(_seen_dropped))
+		_dropped_timer = DROPPED_NOTICE_TIME
+		_seen_dropped = block.dropped_feats.size()
 	_refresh()
-
-
-## Kahraman yaşıyor ve yakında düşman yok mu? Eğitim kuklaları sayılmaz.
-func _is_calm() -> bool:
-	if not is_instance_valid(_player) or _player.health.is_dead():
-		return false
-	for enemy: Enemy in CombatQuery.enemies_in_radius(get_tree(), _player.global_position, CALM_RADIUS):
-		if not enemy is TrainingDummy:
-			return false
-	return true
 
 
 # --- Gösterim ---
@@ -278,7 +246,7 @@ func _build_ui() -> void:
 	detail.add_child(_body)
 	_blocker_label = _add_wrapped_label(detail, COLOR_BLOCKED)
 	_take_button = _add_button(detail, "Feat'i al", _on_take_pressed)
-	_add_wrapped_label(detail, COLOR_MUTED).text = "Geri almak için karakter ekranında (C) \"Puanları sıfırla\"."
+	_add_wrapped_label(detail, COLOR_MUTED).text = "Geri almak için \"Statlar ve beceriler\" ekranında (C) \"Puanları sıfırla\"."
 
 
 func _build_list(scroll: ScrollContainer) -> void:

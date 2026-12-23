@@ -15,6 +15,9 @@ extends RefCounted
 
 ## Şu an vuran kahraman. Kahraman değilse null.
 static var source: Node = null
+## Şu an vuran düşman: [EnemyArchetype id'si, instance id]. Düşman vurmuyorsa boş. source gibi mermi ve alan
+## saklar. Düşmanın kendisi tutulmaz, çünkü mermi varmadan ölmüş olabilir.
+static var enemy_source: Array = []
 ## (target: Node, lost_health: int). Gerçekten kaybedilen can; kalkanın emdiği ve ölümden artan sayılmaz.
 static var on_damage: Callable
 ## (target: Node, is_hit: bool). Sadece zar atılan saldırılarda.
@@ -25,6 +28,8 @@ static var on_combo: Callable
 static var recent_events: PackedStringArray = []
 
 const MAX_EVENTS: int = 6
+## Kahramanın canını en son azaltan düşmanın tipi (issue #146, sonuç kartı).
+const LAST_HIT_META: StringName = &"last_hit_type"
 
 
 ## Yeni kaynağı yazar, eskisini döner. İş bitince dönen değerle tekrar çağır.
@@ -35,9 +40,18 @@ static func swap_source(new_source: Variant) -> Node:
 	return previous
 
 
+## swap_source'un düşman hali: yenisini yazar, eskisini döner.
+static func swap_enemy(new_enemy: Array) -> Array:
+	var previous: Array = enemy_source
+	enemy_source = new_enemy
+	return previous
+
+
 static func report_damage(target: Node, lost_health: int) -> void:
 	if lost_health <= 0:
 		return
+	if target is Player and not enemy_source.is_empty():
+		target.set_meta(LAST_HIT_META, enemy_source[0])
 	if target is Enemy:
 		var threat: Threat = Threat.find(source)
 		if threat != null:

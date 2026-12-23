@@ -257,7 +257,7 @@ func _build_general_tab(box: VBoxContainer) -> void:
 	immortal.tooltip_text = "Gelen vuruşlar \"KAÇINDI!\" olarak görünür."
 	_add_button(hero_row2, "Bekleme sıfırla", _reset_cooldowns, true).tooltip_text = "Yetenek bekleme sürelerini sıfırlar ve manayı doldurur."
 	_add_button(hero_row2, "Can doldur", _heal_full, true)
-	_add_button(box, "Karakter ekranı (C)", _toggle_character_sheet, true).tooltip_text = "Irk, geçmiş ve puan dağılımı burada değişir."
+	_add_button(box, "Statlar ve beceriler (C)", _toggle_character_sheet, true).tooltip_text = "Irk, geçmiş ve puan dağılımı burada değişir."
 
 
 ## Oyun hızı, ışınlanma ve görünüm.
@@ -310,7 +310,7 @@ func _build_level_tab(box: VBoxContainer) -> void:
 		_add_button(level_row, str(target), _set_level.bind(target), true).tooltip_text = "Doğrudan seviye %d yapar." % target
 	var points_row := _add_row(box)
 	_add_button(points_row, "Puanları sıfırla", _reset_points, true).tooltip_text = "Stat, seviye ve beceri puanlarını, feat'leri ve ağacı geri verir."
-	_add_button(points_row, "Karakter (C)", _toggle_character_sheet, true)
+	_add_button(points_row, "Statlar (C)", _toggle_character_sheet, true)
 	_add_button(points_row, "Feat'ler (V)", _toggle_feat_picker, true)
 	_add_button(points_row, "Ağaç (T)", _toggle_skill_tree, true)
 
@@ -489,8 +489,18 @@ func _switch_hero(hero_id: String) -> void:
 	var player: Player = _get_player()
 	if player == null or not multiplayer.is_server():
 		return
+	if _warn_if_hero_locked():
+		return
 	player.apply_hero(HeroCatalog.get_by_id(hero_id), true)
 	_show_status("Kahraman: %s" % hero_id)
+
+
+## Hayatta kalma denemesinde kahraman değişmez (1-5 tuşları gibi, issue #146). Kilitliyse söyler ve true döner.
+func _warn_if_hero_locked() -> bool:
+	var is_locked: bool = SurvivalRun.is_active_in(get_tree())
+	if is_locked:
+		_show_status("Deneme sürerken kahraman değişmez. Önce hayatta kalma modunu durdur.")
+	return is_locked
 
 
 func _on_immortal_toggled(pressed: bool) -> void:
@@ -638,6 +648,8 @@ func _load_build() -> void:
 	_build_option.set_item_text(_build_option.selected, BuildStorage.describe(slot))
 	if build.has("error"):
 		_show_status(build["error"])
+	elif build["hero"].id != player.arpg_hero_data.id and _warn_if_hero_locked():
+		return
 	elif player.apply_build(build["hero"], build["block"]):
 		var block: StatBlock = build["block"]
 		var dropped: PackedStringArray = block.dropped_feats.duplicate()

@@ -7,6 +7,8 @@ extends Node
 ## Test botları (issue #87) görev kurallarına girmez: ölünce bedel, ceset ve yeni karakter seçimi yoktur, görev
 ## bitince canlanırlar. Görev, bütün gerçek oyuncular ölünce başarısız olur.
 ##
+## Hayatta kalma denemesinde (SurvivalRun, issue #146) ölümün bedeli ve ceset yoktur, Hardcore da geçmez.
+##
 ## Ağ notu: bütün kararlar sadece sunucuda verilir (multiplayer.is_server()). İstemciye ölüm yazısı,
 ## ceset listesi ve seçim ekranı RPC ile gider; istemci sadece seçtiği kahramanı bildirir ve sunucu
 ## bunu kontrol eder. Tek oyunculuda bu bilgisayar istemcisi olmayan bir host'tur.
@@ -17,6 +19,9 @@ signal mission_ended
 const GROUP: StringName = &"mission_state"
 ## Bütün parti öldükten kaç saniye sonra başlangıca dönülür (yazı okunsun).
 const WIPE_DELAY: float = 3.0
+
+## Haritada hayatta kalma modu yoksa null.
+var survival: SurvivalRun
 
 var _map: CoopMap
 var _enemies: Node
@@ -71,6 +76,9 @@ func on_player_joined(player: Player) -> void:
 func on_player_died(player: Player) -> void:
 	if not multiplayer.is_server() or player.is_bot():
 		return
+	if _is_survival():
+		_show_death(player, "Öldün", "Bu denemede kaybın yok. Partin dayanırsa sıradaki molada dönersin.")
+		return
 	if GameRules.death_mode == GameRules.DeathMode.HARDCORE:
 		_lost_players[player] = true
 		_show_death(player, "Öldün", "Karakterin kalıcı olarak öldü. Görev bitince yeni bir karakter seçeceksin.")
@@ -98,7 +106,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if _wipe_timer == 0.0:
 		for p: Player in playing:
-			if _lost_players.has(p):
+			if _is_survival():
+				_show_death(p, "Deneme bitti", "Bütün parti öldü. Eski yapın geri geliyor.")
+			elif _lost_players.has(p):
 				_show_death(p, "Görev başarısız", "Bütün parti öldü. Yeni bir karakter seçeceksin.")
 			else:
 				_show_death(p, "Parti düştü", "%s\nSon kayda dönülüyor, cesedin yerinde duruyor." % _loss_texts.get(p, ""))
@@ -106,6 +116,10 @@ func _physics_process(delta: float) -> void:
 	if _wipe_timer >= WIPE_DELAY:
 		_wipe_timer = 0.0
 		_end_mission()
+
+
+func _is_survival() -> bool:
+	return survival != null and survival.is_active()
 
 
 ## Sunucuda çalışır: görev başarıyla bitti (F2 paneli, ileride görev sistemi). Alınmayan cesetler kaybolur.
@@ -186,6 +200,8 @@ func _request_new_hero(hero_id: String) -> void:
 
 ## Sunucuda çalışır: en yakındaki cesedi alır, kaybın bir kısmını sahibine geri verir.
 func _try_take_corpse(taker: Player) -> void:
+	if _is_survival():
+		return  # Geri gelen XP ve altın, deneme bitince silinirdi.
 	var nearest_id: int = 0
 	var nearest_distance: float = StatRules.get_rules().revive_range
 	for id: int in _corpses:
