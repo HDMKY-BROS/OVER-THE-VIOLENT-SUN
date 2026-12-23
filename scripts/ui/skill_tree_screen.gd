@@ -406,7 +406,7 @@ func _build_detail() -> void:
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			button.add_theme_font_size_override(&"font_size", 12)
 			_upgrade_buttons.append(button)
-	_add_wrapped_label(content, COLOR_MUTED).text = "Geri almak için karakter ekranında (C) \"Puanları sıfırla\"."
+	_add_wrapped_label(content, COLOR_MUTED).text = "Geri almak için \"Statlar ve beceriler\" ekranında (C) \"Puanları sıfırla\"."
 
 
 ## Çubuk sadece taşan içerikte çıkar. Parlak renk ve koyu yol, aşağıda devamı olduğunu belli eder.
