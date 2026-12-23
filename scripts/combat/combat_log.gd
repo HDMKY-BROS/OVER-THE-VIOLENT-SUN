@@ -15,8 +15,9 @@ extends RefCounted
 
 ## Şu an vuran kahraman. Kahraman değilse null.
 static var source: Node = null
-## Şu an vuran düşmanın tipi (EnemyArchetype id'si). Düşman vurmuyorsa boş. source gibi mermi ve alan saklar.
-static var enemy_type: String = ""
+## Şu an vuran düşman: [EnemyArchetype id'si, instance id]. Düşman vurmuyorsa boş. source gibi mermi ve alan
+## saklar. Düşmanın kendisi tutulmaz, çünkü mermi varmadan ölmüş olabilir.
+static var enemy_source: Array = []
 ## (target: Node, lost_health: int). Gerçekten kaybedilen can; kalkanın emdiği ve ölümden artan sayılmaz.
 static var on_damage: Callable
 ## (target: Node, is_hit: bool). Sadece zar atılan saldırılarda.
@@ -39,18 +40,18 @@ static func swap_source(new_source: Variant) -> Node:
 	return previous
 
 
-## swap_source'un düşman hali: yeni tipi yazar, eskisini döner.
-static func swap_enemy_type(new_type: String) -> String:
-	var previous: String = enemy_type
-	enemy_type = new_type
+## swap_source'un düşman hali: yenisini yazar, eskisini döner.
+static func swap_enemy(new_enemy: Array) -> Array:
+	var previous: Array = enemy_source
+	enemy_source = new_enemy
 	return previous
 
 
 static func report_damage(target: Node, lost_health: int) -> void:
 	if lost_health <= 0:
 		return
-	if target is Player and not enemy_type.is_empty():
-		target.set_meta(LAST_HIT_META, enemy_type)
+	if target is Player and not enemy_source.is_empty():
+		target.set_meta(LAST_HIT_META, enemy_source[0])
 	if target is Enemy:
 		var threat: Threat = Threat.find(source)
 		if threat != null:

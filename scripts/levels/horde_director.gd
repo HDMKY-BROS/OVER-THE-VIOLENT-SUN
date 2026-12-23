@@ -19,6 +19,8 @@ signal wave_started(number: int, wave_name: String, enemy_count: int)
 signal wave_cleared(number: int, seconds: float)
 ## end_run çağrıldı: görev bitti ya da parti dizilişi değişti. Süren hayatta kalma denemesi de biter.
 signal run_ended
+## Dalganın bir düşmanı doğdu.
+signal enemy_spawned(enemy: Enemy, wave_number: int)
 
 enum LevelMode { EQUAL, FIXED, OFFSET }
 
@@ -133,7 +135,6 @@ func send_survival_wave(survival: SurvivalWave) -> void:
 		return
 	wave_number = survival.number
 	survival_wave = survival
-	survival.player_count = get_player_count()
 	_queue_wave(survival.wave, survival.enemy_count, survival.direction_count, survival)
 
 
@@ -272,11 +273,11 @@ func create_archetype(archetype_id: String, affix: String = "", survival: Surviv
 	var health: float
 	var damage: float
 	if survival != null:
-		var players: int = survival.player_count
-		health = float(a.max_health) * survival.health_multiplier * StatRules.party_health_multiplier(players)
-		damage = float(a.damage) * survival.damage_multiplier * StatRules.party_damage_multiplier(players)
+		# Parti büyüklüğü bu çarpanların içindedir (SurvivalCurve.get_wave).
+		health = float(a.max_health) * (survival.boss_health_multiplier if a.is_miniboss else survival.health_multiplier)
+		damage = float(a.damage) * survival.damage_multiplier
 		# Zırh sınıfı, isabet ve kurtarmalar. Buradan gelen can ve hasar kullanılmaz.
-		a.apply_level(survival.enemy_level, players)
+		a.apply_level(survival.enemy_level, 1)
 	else:
 		a.apply_level(get_enemy_level(), get_player_count())
 		a.move_speed *= speed_multiplier
@@ -357,6 +358,7 @@ func _process_queue(delta: float) -> void:
 		# Doğarken F2'deki profili aldı: denemede tipin varsayılanı geçerlidir.
 		enemy.set_behavior(BehaviorCatalog.create(BehaviorCatalog.DEFAULTS.get(entry.archetype_id, &"")))
 	enemy.tree_exiting.connect(_on_wave_enemy_gone.bind(enemy, item["wave"]))
+	enemy_spawned.emit(enemy, item["wave"])
 
 
 ## Dalganın bir düşmanı gitti. Ölmeden silindiyse dalganın temizleme süresi sayılmaz.

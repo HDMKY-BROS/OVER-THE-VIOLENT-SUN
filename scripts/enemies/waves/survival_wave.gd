@@ -2,6 +2,7 @@ class_name SurvivalWave
 extends Resource
 ## Hayatta kalma modunun tek dalgası (issue #146): tablonun bir satırı. SurvivalCurve listesinde durur.
 ## Can ve hasar çarpanı burada değil, SurvivalCurve'dedir ki dalgadan dalgaya düzgün artsın.
+## Sayılar tek oyuncu içindir, parti büyüdükçe SurvivalCurve artırır.
 
 ## Hangi hazır dalga (scripts/enemies/waves/data/).
 @export var wave: HordeWave
@@ -16,11 +17,11 @@ extends Resource
 # --- SurvivalCurve.get_wave doldurur, dosyada durmaz ---
 var number: int = 0
 var health_multiplier: float = 1.0
+## Mini boss'un can çarpanı. Hasarı diğerleriyle aynı çarpanı kullanır.
+var boss_health_multiplier: float = 1.0
 var damage_multiplier: float = 1.0
 var max_alive: int = 40
 var direction_count: int = 2
-## Dalga gönderilirken HordeDirector yazar: sonradan katılan oyuncu yaşayan düşmanı güçlendirmesin.
-var player_count: int = 1
 
 
 func is_boss_wave() -> bool:

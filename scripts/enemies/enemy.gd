@@ -343,9 +343,9 @@ func _physics_process(delta: float) -> void:
 		if is_ranged:
 			_try_ranged_attack(_target)
 		else:
-			var previous_type: String = CombatLog.swap_enemy_type(archetype_id)
+			var previous_enemy: Array = CombatLog.swap_enemy([archetype_id, get_instance_id()])
 			var has_attacked: bool = _attack.try_attack_node(_target)
-			CombatLog.swap_enemy_type(previous_type)
+			CombatLog.swap_enemy(previous_enemy)
 			if has_attacked:
 				if _rig != null:
 					_rig.trigger_attack_anim()
@@ -399,9 +399,9 @@ func _try_ranged_attack(target_player: Node3D) -> void:
 	var dir: Vector3 = target_player.global_position - global_position
 	dir.y = 0.0
 	proj.direction = dir.normalized() if dir.length_squared() > 0.001 else Vector3.FORWARD
-	var previous_type: String = CombatLog.swap_enemy_type(archetype_id)
+	var previous_enemy: Array = CombatLog.swap_enemy([archetype_id, get_instance_id()])
 	get_parent().add_child(proj)
-	CombatLog.swap_enemy_type(previous_type)
+	CombatLog.swap_enemy(previous_enemy)
 	proj.global_position = global_position + Vector3.UP * 1.1
 
 
@@ -421,9 +421,9 @@ func _spawn_boss_slam(target_pos: Vector3) -> void:
 	zone.color = Color(0.20, 0.96, 0.65) if is_forest else (Color(1.0, 0.68, 0.12) if is_sungod else Color(1.0, 0.22, 0.12))
 	zone.is_skill = false
 	zone.spawn_pillar_on_burst = true
-	var previous_type: String = CombatLog.swap_enemy_type(archetype_id)
+	var previous_enemy: Array = CombatLog.swap_enemy([archetype_id, get_instance_id()])
 	get_parent().add_child(zone)
-	CombatLog.swap_enemy_type(previous_type)
+	CombatLog.swap_enemy(previous_enemy)
 	zone.global_position = Vector3(target_pos.x, 0.0, target_pos.z)
 	var b_txt: String = "ZEHİRLİ KÖK DARBESİ!" if is_forest else ("GÜNEŞ PATLAMASI!" if is_sungod else "GÜNEŞ DARBESİ!")
 	var b_col: Color = Color(0.32, 0.98, 0.70) if is_forest else (Color(1.0, 0.80, 0.22) if is_sungod else Color(1.0, 0.55, 0.15))
@@ -446,9 +446,9 @@ func _spawn_miniboss_slam(target_pos: Vector3) -> void:
 	zone.color = Color(0.76, 0.26, 1.0) if is_witch else (Color(1.0, 0.52, 0.12) if is_flame else Color(0.92, 0.16, 0.34))
 	zone.is_skill = false
 	zone.spawn_pillar_on_burst = true
-	var previous_type: String = CombatLog.swap_enemy_type(archetype_id)
+	var previous_enemy: Array = CombatLog.swap_enemy([archetype_id, get_instance_id()])
 	get_parent().add_child(zone)
-	CombatLog.swap_enemy_type(previous_type)
+	CombatLog.swap_enemy(previous_enemy)
 	zone.global_position = Vector3(target_pos.x, 0.0, target_pos.z)
 	var m_txt: String = "SİS PATLAMASI!" if is_witch else ("ALEV HALKASI!" if is_flame else "KARA YARIK!")
 	var m_col: Color = Color(0.82, 0.42, 1.0) if is_witch else (Color(1.0, 0.68, 0.18) if is_flame else Color(0.98, 0.30, 0.45))
@@ -501,9 +501,9 @@ func _on_died() -> void:
 		blast.color = Color(1.0, 0.36, 0.10)
 		blast.is_skill = false
 		blast.spawn_pillar_on_burst = true
-		var previous_type: String = CombatLog.swap_enemy_type(archetype_id)
+		var previous_enemy: Array = CombatLog.swap_enemy([archetype_id, get_instance_id()])
 		get_parent().add_child(blast)
-		CombatLog.swap_enemy_type(previous_type)
+		CombatLog.swap_enemy(previous_enemy)
 		blast.global_position = Vector3(global_position.x, 0.0, global_position.z)
 		VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.1, "ATEŞLİ PATLAMA!", Color(1.0, 0.46, 0.14), true)
 	if is_boss or is_miniboss:

@@ -49,25 +49,25 @@ enemy_level = 3
 [sub_resource type="Resource" id="Wave_07"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_H")
-enemy_count = 7
+enemy_count = 8
 enemy_level = 3
 
 [sub_resource type="Resource" id="Wave_08"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_O")
-enemy_count = 9
+enemy_count = 11
 enemy_level = 4
 
 [sub_resource type="Resource" id="Wave_09"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_K")
-enemy_count = 8
+enemy_count = 10
 enemy_level = 4
 
 [sub_resource type="Resource" id="Wave_10"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_L")
-enemy_count = 7
+enemy_count = 9
 elite_count = 1
 enemy_level = 5
 player_levels = 0.8
@@ -75,66 +75,66 @@ player_levels = 0.8
 [sub_resource type="Resource" id="Wave_11"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_H")
-enemy_count = 10
+enemy_count = 14
 enemy_level = 5
 
 [sub_resource type="Resource" id="Wave_12"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_O")
-enemy_count = 12
+enemy_count = 18
 enemy_level = 6
 
 [sub_resource type="Resource" id="Wave_13"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_A")
-enemy_count = 5
+enemy_count = 8
 enemy_level = 7
 
 [sub_resource type="Resource" id="Wave_14"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_K")
-enemy_count = 12
+enemy_count = 20
 elite_count = 1
 enemy_level = 7
 
 [sub_resource type="Resource" id="Wave_15"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_E")
-enemy_count = 11
+enemy_count = 19
 enemy_level = 8
 player_levels = 0.8
 
 [sub_resource type="Resource" id="Wave_16"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_H")
-enemy_count = 14
+enemy_count = 25
 elite_count = 1
 enemy_level = 9
 
 [sub_resource type="Resource" id="Wave_17"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_O")
-enemy_count = 16
+enemy_count = 29
 elite_count = 1
 enemy_level = 9
 
 [sub_resource type="Resource" id="Wave_18"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_A")
-enemy_count = 7
+enemy_count = 13
 enemy_level = 10
 
 [sub_resource type="Resource" id="Wave_19"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_K")
-enemy_count = 16
+enemy_count = 32
 elite_count = 1
 enemy_level = 11
 
 [sub_resource type="Resource" id="Wave_20"]
 script = ExtResource("1_row")
 wave = ExtResource("wave_E")
-enemy_count = 15
+enemy_count = 31
 enemy_level = 12
 player_levels = 0.8
 

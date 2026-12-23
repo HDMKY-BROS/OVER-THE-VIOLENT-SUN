@@ -327,6 +327,8 @@ func _start_break(next_number: int) -> void:
 
 
 func _start_wave() -> void:
+	# Parti molada değişmiş olabilir. Dalga geldikten sonra katılan, yaşayan düşmanı güçlendirmez.
+	wave = _curve.get_wave(wave.number, _director.get_player_count())
 	phase = Phase.WAVE
 	reached_wave = wave.number
 	_idle_time = 0.0
