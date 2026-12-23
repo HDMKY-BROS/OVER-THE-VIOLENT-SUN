@@ -1,0 +1,143 @@
+[gd_resource type="Resource" script_class="SurvivalCurve" format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/waves/survival_wave.gd" id="1_row"]
+[ext_resource type="Script" path="res://scripts/enemies/waves/survival_curve.gd" id="2_curve"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/6_isinma.tres" id="wave_I"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/1_hizli_suru.tres" id="wave_H"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/3_ok_yagmuru.tres" id="wave_O"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/2_agir_duvar.tres" id="wave_A"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/4_karisik.tres" id="wave_K"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/7_hafif_mini_boss.tres" id="wave_L"]
+[ext_resource type="Resource" path="res://scripts/enemies/waves/data/5_elit_mini_boss.tres" id="wave_E"]
+
+[sub_resource type="Resource" id="Wave_01"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_I")
+enemy_count = 5
+player_levels = 0.65
+
+[sub_resource type="Resource" id="Wave_02"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_I")
+enemy_count = 6
+player_levels = 0.65
+
+[sub_resource type="Resource" id="Wave_03"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_H")
+enemy_count = 5
+
+[sub_resource type="Resource" id="Wave_04"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_I")
+enemy_count = 8
+enemy_level = 2
+
+[sub_resource type="Resource" id="Wave_05"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_L")
+enemy_count = 4
+enemy_level = 2
+player_levels = 0.8
+
+[sub_resource type="Resource" id="Wave_06"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_O")
+enemy_count = 7
+enemy_level = 3
+
+[sub_resource type="Resource" id="Wave_07"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_H")
+enemy_count = 7
+enemy_level = 3
+
+[sub_resource type="Resource" id="Wave_08"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_O")
+enemy_count = 9
+enemy_level = 4
+
+[sub_resource type="Resource" id="Wave_09"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_K")
+enemy_count = 8
+enemy_level = 4
+
+[sub_resource type="Resource" id="Wave_10"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_L")
+enemy_count = 7
+elite_count = 1
+enemy_level = 5
+player_levels = 0.8
+
+[sub_resource type="Resource" id="Wave_11"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_H")
+enemy_count = 10
+enemy_level = 5
+
+[sub_resource type="Resource" id="Wave_12"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_O")
+enemy_count = 12
+enemy_level = 6
+
+[sub_resource type="Resource" id="Wave_13"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_A")
+enemy_count = 5
+enemy_level = 7
+
+[sub_resource type="Resource" id="Wave_14"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_K")
+enemy_count = 12
+elite_count = 1
+enemy_level = 7
+
+[sub_resource type="Resource" id="Wave_15"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_E")
+enemy_count = 11
+enemy_level = 8
+player_levels = 0.8
+
+[sub_resource type="Resource" id="Wave_16"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_H")
+enemy_count = 14
+elite_count = 1
+enemy_level = 9
+
+[sub_resource type="Resource" id="Wave_17"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_O")
+enemy_count = 16
+elite_count = 1
+enemy_level = 9
+
+[sub_resource type="Resource" id="Wave_18"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_A")
+enemy_count = 7
+enemy_level = 10
+
+[sub_resource type="Resource" id="Wave_19"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_K")
+enemy_count = 16
+elite_count = 1
+enemy_level = 11
+
+[sub_resource type="Resource" id="Wave_20"]
+script = ExtResource("1_row")
+wave = ExtResource("wave_E")
+enemy_count = 15
+enemy_level = 12
+player_levels = 0.8
+
+[resource]
+script = ExtResource("2_curve")
+waves = Array[ExtResource("1_row")]([SubResource("Wave_01"), SubResource("Wave_02"), SubResource("Wave_03"), SubResource("Wave_04"), SubResource("Wave_05"), SubResource("Wave_06"), SubResource("Wave_07"), SubResource("Wave_08"), SubResource("Wave_09"), SubResource("Wave_10"), SubResource("Wave_11"), SubResource("Wave_12"), SubResource("Wave_13"), SubResource("Wave_14"), SubResource("Wave_15"), SubResource("Wave_16"), SubResource("Wave_17"), SubResource("Wave_18"), SubResource("Wave_19"), SubResource("Wave_20")])

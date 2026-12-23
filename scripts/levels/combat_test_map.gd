@@ -30,6 +30,10 @@ const MAX_PARTY: int = HordeDirector.MAX_VIRTUAL_PLAYERS
 
 var mission: MissionState
 var horde: HordeDirector
+## Hayatta kalma denemesi (issue #146, F2 > Horde).
+var survival: SurvivalRun
+## Yerel HUD. İstemcide kahraman doğana kadar null.
+var hud: ArenaHud
 ## Ölçümler (issue #86). Sadece debug build'de vardır, yoksa null.
 var metrics: TestMetrics
 
@@ -54,11 +58,18 @@ func _ready() -> void:
 	horde.name = "HordeDirector"
 	horde.setup(self, $Enemies as Node3D)
 	add_child(horde)
+	# Ölçümden ve horde'dan önce bağlanır: sonuç, sayaçlar sıfırlanmadan ve yapılar geri gelmeden alınsın.
+	survival = SurvivalRun.new()
+	survival.name = "SurvivalRun"
+	survival.setup(self, horde, mission)
+	add_child(survival)
+	mission.survival = survival
 	if OS.is_debug_build():
 		metrics = TestMetrics.new()
 		metrics.name = "TestMetrics"
 		metrics.setup(self, horde, mission)
 		add_child(metrics)
+		survival.card.metrics_panel = metrics.box.get_child(0) as Control
 	# Ölçümden sonra bağlanır: kayıt, dalga sayaçları sıfırlanmadan alınsın.
 	mission.mission_ended.connect(horde.end_run)
 	($Enemies as Node).child_entered_tree.connect(_on_enemy_added)
@@ -86,10 +97,14 @@ func _on_player_joined(player: Player) -> void:
 	mission.on_player_joined(player)
 	if metrics != null:
 		metrics.on_player_joined(player)
+	# Host'un kahramanı deneme düğümünden önce katılır.
+	if survival != null:
+		survival.on_player_joined(player)
 
 
 ## Sunucuda çalışır.
 func _on_player_died(player: Player) -> void:
+	survival.on_player_died(player)
 	mission.on_player_died(player)
 
 
@@ -151,7 +166,7 @@ func _bind_local_nodes(player: Player) -> void:
 func _on_local_player_ready(player: Player) -> void:
 	if not multiplayer.is_server():
 		_bind_local_nodes(player)
-	var hud := ArenaHud.new()
+	hud = ArenaHud.new()
 	hud.name = "ArenaHud"
 	add_child(hud)
 	hud.bind(player, null)
@@ -160,6 +175,8 @@ func _on_local_player_ready(player: Player) -> void:
 	hud._wave_label.text = "SAVAŞ TESTİ"
 	hud._enemies_label.hide()
 	hud._kills_label.hide()
+	# Sadece hayatta kalma molasında görünür.
+	hud._skip_wave_button.pressed.connect(func() -> void: survival.press_ready())
 
 	var downed_hud := DownedHud.new()
 	downed_hud.name = "DownedHud"
@@ -204,6 +221,9 @@ func _on_enemy_killed(enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
 	var stats: CombatStats = CombatStats.find(enemy)
 	for player: Player in get_all_players():
 		var xp: int = xp_reward
-		if stats != null and player.stat_block != null:
+		var survival_xp: int = survival.get_kill_xp(enemy, player)
+		if survival_xp >= 0:
+			xp = survival_xp
+		elif stats != null and player.stat_block != null:
 			xp = roundi(float(StatRules.kill_xp(stats.challenge_rating, player.level)) * stats.xp_multiplier)
 		player.add_rewards(gold_reward, xp)

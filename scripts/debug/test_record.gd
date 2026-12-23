@@ -11,7 +11,8 @@ const VERSION: int = 1
 
 
 ## Kaydeder. Ekranda gösterilecek yazıyı döner (dosya adı ya da hata).
-static func save(metrics: TestMetrics, director: HordeDirector, map_name: String, reason: String) -> String:
+## survival: hayatta kalma denemesinin özeti (issue #146), başka denemede boş ve dosyaya yazılmaz.
+static func save(metrics: TestMetrics, director: HordeDirector, map_name: String, reason: String, survival: Dictionary = {}) -> String:
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	var date: String = Time.get_datetime_string_from_system()
 	var base: String = "%s_%s" % [date.replace(":", "-").replace("T", "_"), map_name]
@@ -28,7 +29,7 @@ static func save(metrics: TestMetrics, director: HordeDirector, map_name: String
 	var file := FileAccess.open(FOLDER + file_name, FileAccess.WRITE)
 	if file == null:
 		return "Kayıt yazılamadı: %s" % error_string(FileAccess.get_open_error())
-	file.store_string(JSON.stringify({
+	var data: Dictionary = {
 		"version": VERSION,
 		"date": date,
 		"map": map_name,
@@ -37,7 +38,10 @@ static func save(metrics: TestMetrics, director: HordeDirector, map_name: String
 		"results": _get_results(metrics),
 		"party": party,
 		"players": players,
-	}, "\t", false))
+	}
+	if not survival.is_empty():
+		data["survival"] = survival
+	file.store_string(JSON.stringify(data, "\t", false))
 	return "Kaydedildi: %s" % file_name
 
 
@@ -47,13 +51,24 @@ static func open_folder() -> void:
 	OS.shell_open(ProjectSettings.globalize_path(FOLDER))
 
 
-## Ayarlar deneme bittiği andaki halidir.
+## Ayarlar deneme bittiği andaki halidir. Hayatta kalmada F2 ayarları kullanılmadığı için yazılmaz.
 static func _get_settings(director: HordeDirector) -> Dictionary:
+	if director.is_survival:
+		var wave: SurvivalWave = director.survival_wave
+		return {
+			"survival_mode": true,
+			"wave": "Hayatta kalma",
+			"enemy_level": wave.enemy_level if wave != null else 1,
+			"enemy_health": snappedf(wave.health_multiplier, 0.01) if wave != null else 0.0,
+			"enemy_damage": snappedf(wave.damage_multiplier, 0.01) if wave != null else 0.0,
+			"virtual_players": director.virtual_players,
+			"scaled_player_count": director.get_player_count(),
+		}
 	var behaviors: Dictionary = {}
 	for archetype_id: String in director.behavior_overrides:
 		behaviors[archetype_id] = String(director.behavior_overrides[archetype_id])
 	return {
-		"survival_mode": director.is_survival,
+		"survival_mode": false,
 		"wave": director.selected_wave.display_name if director.selected_wave != null else "",
 		"wave_size": director.wave_size,
 		"wave_interval": director.wave_interval,
