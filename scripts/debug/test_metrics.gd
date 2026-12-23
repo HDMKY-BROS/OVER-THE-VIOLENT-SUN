@@ -68,6 +68,8 @@ var waves: Array[Dictionary] = []
 var fps_min: int = 0
 ## Son yazılan kayıt ya da hata yazısı (F2 gösterir).
 var last_record: String = ""
+## Süren denemenin dosya adı. Daha yazılmadıysa boş (TestRecord doldurur).
+var record_file: String = ""
 
 var _map: CoopMap
 var _director: HordeDirector
@@ -123,6 +125,7 @@ func start() -> void:
 	if not multiplayer.is_server():
 		return
 	is_active = true
+	record_file = ""
 	elapsed = 0.0
 	fight_time = 0.0
 	max_enemies = 0
@@ -157,9 +160,19 @@ func finish(reason: String, survival: Dictionary = {}) -> bool:
 		return false
 	is_active = false
 	_can_auto_start = false
-	last_record = TestRecord.save(self, _director, _map.scene_file_path.get_file().get_basename(), reason, survival)
+	_save(reason, survival)
 	_publish_view()
 	return true
+
+
+## Sunucuda çalışır: denemeyi bitirmeden o ana kadarkini yazar (hayatta kalmada her dalga sonunda).
+func save_progress(survival: Dictionary) -> void:
+	if multiplayer.is_server() and is_active:
+		_save(TestRecord.IN_PROGRESS, survival)
+
+
+func _save(reason: String, survival: Dictionary) -> void:
+	last_record = TestRecord.save(self, _director, _map.scene_file_path.get_file().get_basename(), reason, survival)
 
 
 func get_all_stats() -> Array[PlayerStats]:

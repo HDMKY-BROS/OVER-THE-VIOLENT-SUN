@@ -98,8 +98,9 @@ func _open(title: String, lines: PackedStringArray, scores: Dictionary) -> void:
 		lines.append("En iyi %d - %s" % [SurvivalScores.MAX_PER_HERO, hero.display_name if hero != null else hero_id])
 		for i: int in scores[hero_id].size():
 			var row: Dictionary = scores[hero_id][i]
+			var mark: String = "   (bu deneme)" if row.has("is_new") else ("   (bitmedi)" if row.get("in_progress", false) else "")
 			lines.append("%d.  dalga %d   %s   sv %d%s%s" % [i + 1, row["wave"], HordeDirector.format_time(row["seconds"]),
-				row["level"], "   %d kişi" % row["party"] if row["party"] > 1 else "", "   (bu deneme)" if row.has("is_new") else ""])
+				row["level"], "   %d kişi" % row["party"] if row["party"] > 1 else "", mark])
 	_title.text = title
 	_text.text = "\n".join(lines).strip_edges()
 	_scroll.scroll_vertical = 0

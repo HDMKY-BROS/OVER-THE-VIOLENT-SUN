@@ -8,7 +8,8 @@ const PATH: String = "user://survival_scores.json"
 const MAX_PER_HERO: int = 5
 
 
-## Kahraman id -> liste. Satır: {"wave", "seconds", "level", "party", "date"}, en iyisi başta.
+## Kahraman id -> liste. Satır: {"run_id", "wave", "seconds", "level", "party", "date", "in_progress"}, en iyisi
+## başta. in_progress: deneme bitmedi, son tamamlanan dalgaya kadarki sonuç (oyun kapandı ya da hâlâ sürüyor).
 ## Dosya elle bozulmuş olabilir: okunamayan satır atlanır.
 static func load_all() -> Dictionary:
 	var result: Dictionary = {}
@@ -27,7 +28,7 @@ static func load_all() -> Dictionary:
 	return result
 
 
-## Denemeyi her gerçek oyuncunun kahramanına yazar. Bu partideki kahramanların listelerini döner;
+## Denemeyi her gerçek oyuncunun kahramanına yazar, aynı denemenin (run_id) eski satırını yeniler. Bu partideki kahramanların listelerini döner;
 ## yeni satırda "is_new" vardır (dosyaya yazılmaz).
 static func add(run: Dictionary) -> Dictionary:
 	var all: Dictionary = load_all()
@@ -36,19 +37,17 @@ static func add(run: Dictionary) -> Dictionary:
 		var hero_id: String = member["hero_id"]
 		if member["is_bot"] or result.has(hero_id):
 			continue
-		var rows: Array = all.get(hero_id, [])
-		var row: Dictionary = {"wave": run["wave"], "seconds": run["seconds"], "level": member["level"],
+		var rows: Array = all.get(hero_id, []).filter(func(old: Dictionary) -> bool: return old.get("run_id") != run["run_id"])
+		var row: Dictionary = {"run_id": run["run_id"], "in_progress": run["reason"] == TestRecord.IN_PROGRESS, "wave": run["wave"], "seconds": run["seconds"], "level": member["level"],
 			"party": run["party"].size(), "date": Time.get_date_string_from_system()}
 		rows.append(row)
 		rows.sort_custom(_is_better)
 		all[hero_id] = rows.slice(0, MAX_PER_HERO)
 		result[hero_id] = all[hero_id].map(func(other: Dictionary) -> Dictionary:
 			return other.merged({"is_new": true}) if is_same(other, row) else other)
-	var file := FileAccess.open(PATH, FileAccess.WRITE)
-	if file == null:
-		push_warning("SurvivalScores: %s yazılamadı (%s)." % [PATH, error_string(FileAccess.get_open_error())])
-	else:
-		file.store_string(JSON.stringify(all, "\t"))
+	var error: Error = TestRecord.write_file(PATH, JSON.stringify(all, "\t"))
+	if error != OK:
+		push_warning("SurvivalScores: %s yazılamadı (%s)." % [PATH, error_string(error)])
 	return result
 
 

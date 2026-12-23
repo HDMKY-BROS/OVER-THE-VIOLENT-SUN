@@ -8,27 +8,30 @@ extends RefCounted
 
 const FOLDER: String = "user://test_records/"
 const VERSION: int = 1
+const IN_PROGRESS: String = "in_progress"
 
 
 ## Kaydeder. Ekranda gösterilecek yazıyı döner (dosya adı ya da hata).
 ## survival: hayatta kalma denemesinin özeti (issue #146), başka denemede boş ve dosyaya yazılmaz.
+## Hayatta kalma her dalga sonunda yazar (reason IN_PROGRESS), aynı denemede dosya adı metrics.record_file'dır.
+## Oyun kapanırsa dosya "in_progress": true ile kalır.
 static func save(metrics: TestMetrics, director: HordeDirector, map_name: String, reason: String, survival: Dictionary = {}) -> String:
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	var date: String = Time.get_datetime_string_from_system()
 	var base: String = "%s_%s" % [date.replace(":", "-").replace("T", "_"), map_name]
-	var file_name: String = base + ".json"
-	var copy: int = 2
-	while FileAccess.file_exists(FOLDER + file_name):
-		file_name = "%s_%d.json" % [base, copy]
-		copy += 1
+	var file_name: String = metrics.record_file
+	if file_name.is_empty():
+		file_name = base + ".json"
+		var copy: int = 2
+		while FileAccess.file_exists(FOLDER + file_name):
+			file_name = "%s_%d.json" % [base, copy]
+			copy += 1
+		metrics.record_file = file_name
 	var players: Array = []
 	var party: Array = []
 	for stats: TestMetrics.PlayerStats in metrics.get_all_stats():
 		players.append(_get_player(stats, metrics))
 		party.append({"hero": stats.hero_name, "level": stats.level, "is_bot": stats.is_bot, "behavior": stats.behavior})
-	var file := FileAccess.open(FOLDER + file_name, FileAccess.WRITE)
-	if file == null:
-		return "Kayıt yazılamadı: %s" % error_string(FileAccess.get_open_error())
 	var data: Dictionary = {
 		"version": VERSION,
 		"date": date,
@@ -40,9 +43,21 @@ static func save(metrics: TestMetrics, director: HordeDirector, map_name: String
 		"players": players,
 	}
 	if not survival.is_empty():
+		data["in_progress"] = reason == IN_PROGRESS
 		data["survival"] = survival
-	file.store_string(JSON.stringify(data, "\t", false))
-	return "Kaydedildi: %s" % file_name
+	var error: Error = write_file(FOLDER + file_name, JSON.stringify(data, "\t", false))
+	return "Kaydedildi: %s" % file_name if error == OK else "Kayıt yazılamadı: %s" % error_string(error)
+
+
+## Önce yanına yazar, sonra adını değiştirir: oyun yazarken kapanırsa eski dosya bozulmaz.
+static func write_file(path: String, text: String) -> Error:
+	var temporary: String = path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(text)
+	file.close()
+	return DirAccess.rename_absolute(temporary, path)
 
 
 ## Yerelde çalışır: kayıt klasörünü dosya gezgininde açar.

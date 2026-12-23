@@ -49,6 +49,8 @@ var wave: SurvivalWave
 var elapsed: float = 0.0
 ## Başlamış son dalganın numarası.
 var reached_wave: int = 0
+## Denemenin en iyi 5 listesindeki kimliği: her dalga sonunda aynı satır yenilenir.
+var _run_id: String = ""
 
 var _map: CombatTestMap
 var _director: HordeDirector
@@ -111,6 +113,7 @@ func start() -> String:
 	_map.clear_enemies()
 	elapsed = 0.0
 	reached_wave = 0
+	_run_id = "%s_%d" % [Time.get_datetime_string_from_system(), Time.get_ticks_msec()]
 	_last_to_die = null
 	_backups.clear()
 	for player: Player in _map.get_all_players():
@@ -151,6 +154,16 @@ func finish(reason: String) -> void:
 		_client_show_result.rpc_id(peer_id, result, scores)
 
 
+## Dalga bitti: o ana kadarki sonucu diske yazar. Oyun kapansa ya da menüye dönülse de bu kalır.
+func _save_progress() -> void:
+	if reached_wave <= 0:
+		return
+	var result: Dictionary = _build_result(TestRecord.IN_PROGRESS)
+	if _map.metrics != null:
+		_map.metrics.save_progress(result)
+	SurvivalScores.add(result)
+
+
 ## MissionState'ten: parti öldü ya da görev F2'den bitirildi.
 func _on_mission_ended() -> void:
 	var is_wiped: bool = _map.get_real_players().all(func(p: Player) -> bool: return p.health.is_dead())
@@ -181,6 +194,7 @@ func _build_result(reason: String) -> Dictionary:
 	if reason == "party_died" and is_instance_valid(_last_to_die):
 		killer = _last_to_die.get_meta(CombatLog.LAST_HIT_META, "")
 	return {
+		"run_id": _run_id,
 		"reason": reason,
 		"wave": reached_wave,
 		"seconds": snappedf(elapsed, 0.1),
@@ -301,6 +315,7 @@ func _start_break(next_number: int) -> void:
 	wave = _curve.get_wave(next_number)
 	_break_left = _curve.get_break_seconds(next_number)
 	_ready_players.clear()
+	_save_progress()
 	if next_number > 1:
 		# Önce iyileşme: ölüp dönenler return_health ile kalsın.
 		for player: Player in _map.get_all_players():
