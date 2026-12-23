@@ -322,7 +322,7 @@ func _find_helper() -> DownedState:
 	return best
 
 
-## Bu kahramanın birini kaldırma süresi (Şifa, CHA ve Saha Hekimi).
+## Bu kahramanın birini kaldırma süresi (İlk Yardım, CHA ve Saha Hekimi).
 func _get_revive_time() -> float:
 	var block: StatBlock = _player.stat_block
 	if block == null:

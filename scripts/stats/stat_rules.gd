@@ -88,7 +88,7 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(0.5, 30.0, 0.5, "suffix:s") var revive_seconds: float = 4.0
 @export_range(0.1, 10.0, 0.1, "suffix:s") var min_revive_seconds: float = 1.0
 @export_range(0.5, 10.0, 0.1, "suffix:m") var revive_range: float = 2.0
-## Şifa becerisinin her puanı ve her CHA değiştiricisi süreyi bu kadar kısaltır.
+## İlk Yardım becerisinin her puanı ve her CHA değiştiricisi süreyi bu kadar kısaltır.
 @export_range(0.0, 1.0, 0.01) var revive_time_per_healing: float = 0.05
 @export_range(0.0, 1.0, 0.01) var revive_time_per_cha: float = 0.05
 ## Kaldırılan, azami canın bu oranı + 1 canla kalkar.
@@ -208,7 +208,7 @@ static func class_feats(level: int, has_class_feats: bool) -> int:
 	return 1 + floori(float(level) / float(get_rules().class_feat_every)) if has_class_feats else 0
 
 
-## Yetenek ağacı puanı (issue #84): her seviye 1.
+## Ağaç puanı (issue #84): her seviye 1.
 static func total_tree_points(level: int) -> int:
 	return level
 

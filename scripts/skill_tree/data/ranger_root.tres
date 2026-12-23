@@ -39,7 +39,7 @@ value = 1.0
 [sub_resource type="Resource" id="Resource_dgvhj"]
 script = ExtResource("1_ignnw")
 id = &"iz_surme"
-display_name = "İz Sürme"
+display_name = "Av Takibi"
 description = "Normal saldırıların daha az ıskalar."
 max_rank = 3
 required_level = 12

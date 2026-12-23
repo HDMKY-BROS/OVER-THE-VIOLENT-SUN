@@ -30,7 +30,6 @@ var _points_label: Label
 var _combat_labels: Array[Label] = []
 var _effects_label: Label
 var _skill_points_label: Label
-var _rights_label: Label
 ## Sadece harcanmamış feat hakkı varken görünür, V ekranını açar.
 var _feat_button: Button
 ## StatRules.Stat / SkillDefs.Skill sırasıyla satırların parçaları.
@@ -147,7 +146,6 @@ func _refresh() -> void:
 	_points_label.text = "Kalan puan: %d / %d   Seviye puanı: %d / %d" % [
 		left, StatRules.get_rules().point_budget, block.get_level_points_left(), block.get_level_points_total()]
 	_feat_button.visible = block.get_feats_left() > 0
-	_rights_label.text = "Kalan yetenek ağacı puanı: %d / %d" % [block.get_tree_points_left(), block.get_tree_points_total()]
 	for i: int in StatRules.STAT_COUNT:
 		var stat := i as StatRules.Stat
 		var main_mark: String = "  (ana stat)" if stat == block.class_data.main_stat else ""
@@ -297,7 +295,6 @@ func _build_left(box: VBoxContainer) -> void:
 
 
 func _build_right(box: VBoxContainer) -> void:
-	_rights_label = _add_label(box, "", COLOR_HEADER)
 	_skill_points_label = _add_label(box, "", COLOR_HEADER)
 	for i: int in SkillDefs.NAMES.size():
 		var row := _add_row(box, SkillDefs.NAMES[i], 130.0, _on_skill_pressed.bind(i), _tip(TooltipText.describe_ability, i))
@@ -305,7 +302,7 @@ func _build_right(box: VBoxContainer) -> void:
 		_skill_minus.append(row[1])
 		_skill_values.append(row[2])
 		_skill_plus.append(row[3])
-	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. Şifa kaldırmayı hızlandırır, diğerleri henüz etkisiz.", COLOR_MUTED)
+	_add_label(box, "Beyaz: sınıf becerisi. Gri: yarı değer. İlk Yardım kaldırmayı hızlandırır, diğerleri henüz etkisiz.", COLOR_MUTED)
 
 	_add_label(box, "Stat etkileri", COLOR_HEADER)
 	_effects_label = _add_label(box, "", Color.WHITE)
