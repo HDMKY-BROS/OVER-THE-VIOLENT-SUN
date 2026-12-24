@@ -113,6 +113,26 @@ func get_speed_multiplier() -> float:
 	return 1.0
 
 
+## true: Enemy'nin boss tipine bağlı eski alan darbesi çalışmaz, özel saldırıları profil yapar (issue #159).
+func replaces_specials() -> bool:
+	return false
+
+
+## true: dönmeyi profil yapar, Enemy hedefe ya da yürüdüğü yöne kendisi dönmez.
+func controls_facing() -> bool:
+	return false
+
+
+## Bu kahramandan gelen hasarın çarpanı (Combo.get_damage_multiplier sorar).
+func get_damage_taken_multiplier(_attacker: Node3D) -> float:
+	return 1.0
+
+
+## Enemy.retune yaşayan düşmanın sayılarını yeniden yazdı.
+func retuned() -> void:
+	pass
+
+
 ## Saldırdı (ıska da sayılır).
 func attacked() -> void:
 	pass
