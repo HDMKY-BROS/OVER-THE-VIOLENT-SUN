@@ -39,6 +39,9 @@ const LEVEL_TARGETS: PackedInt32Array = [1, 5, 10, 20]
 const SPAWN_SPACING: float = 1.1
 const STATS_INTERVAL: float = 0.25
 const RAY_LENGTH: float = 1000.0
+const BOSS_ID: String = "miniboss"
+## Vaelor kahramandan bu kadar uzağa doğar.
+const BOSS_SPAWN_DISTANCE: float = 7.0
 
 var _panel: PanelContainer
 var _tabs: TabContainer
@@ -246,6 +249,10 @@ func _build_general_tab(box: VBoxContainer) -> void:
 	_arm_button.tooltip_text = "Sonraki sol tıkta doğurur. Sağ tık / Esc iptal. Kısayol: F3 (fare nerdeyse)."
 	_add_button(spawn_row, "Hepsini sil", _clear_enemies, true)
 	_add_button(spawn_row, "Dondur", _on_freeze_toggled, true, true)
+	var boss_row := _add_row(box)
+	_add_button(boss_row, "Vaelor (tek)", _spawn_boss_alone, true).tooltip_text = "Diğer düşmanları siler, yanına sadece Vaelor'u çağırır."
+	_add_button(boss_row, "Çizgi dene", _test_telegraph.bind(Telegraph.Shape.LINE), true).tooltip_text = "Vaelor'dan sana doğru çizgi işareti. Dolunca içindekine vurur."
+	_add_button(boss_row, "Daire dene", _test_telegraph.bind(Telegraph.Shape.CIRCLE), true).tooltip_text = "Vaelor'un çevresine daire işareti. Dolunca içindekine vurur."
 
 	# Kahraman
 	_add_header(box, "Kahraman")
@@ -462,6 +469,40 @@ func _clear_enemies() -> void:
 		enemy.queue_free()
 		removed += 1
 	_show_status("%d düşman silindi." % removed)
+
+
+## Sunucuda çalışır: sahada sadece Vaelor kalsın (issue #159).
+func _spawn_boss_alone() -> void:
+	var player: Player = _get_player()
+	if player == null or not multiplayer.is_server():
+		return
+	if SurvivalRun.is_active_in(get_tree()):
+		_show_status("Hayatta kalma denemesi sürerken tek başına çağrılmaz.")
+		return
+	var director: HordeDirector = _get_horde_director()
+	if director != null:
+		director.set_running(false)  # Otomatik dalga araya girmesin.
+	_clear_enemies()
+	spawn_enemies(BOSS_ID, 1, player.global_position + Vector3.FORWARD * BOSS_SPAWN_DISTANCE)
+
+
+## Sunucuda çalışır: Vaelor'un işaretini elle koyar. Ölçüler boss dosyasından (BossProfile) gelir.
+func _test_telegraph(shape: Telegraph.Shape) -> void:
+	var player: Player = _get_player()
+	var director: HordeDirector = _get_horde_director()
+	if player == null or director == null or not multiplayer.is_server():
+		return
+	for enemy: Enemy in _get_enemies():
+		if not director.boss_profiles.has(enemy.archetype_id):
+			continue
+		var profile: BossProfile = director.boss_profiles[enemy.archetype_id]
+		var is_line: bool = shape == Telegraph.Shape.LINE
+		var size: Vector2 = Vector2(profile.charge_width, profile.charge_length) if is_line else Vector2.ONE * profile.ring_radius * 2.0
+		enemy.add_telegraph(shape, enemy.global_position, player.global_position - enemy.global_position, size,
+			profile.charge_fill_seconds if is_line else profile.ring_fill_seconds, profile.telegraph_health_fraction)
+		_show_status("%s işareti kondu." % ("Çizgi" if is_line else "Daire"))
+		return
+	_show_status("Önce Vaelor'u çağır.")
 
 
 func _on_freeze_toggled(pressed: bool) -> void:

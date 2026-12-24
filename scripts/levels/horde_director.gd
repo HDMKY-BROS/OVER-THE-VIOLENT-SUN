@@ -57,6 +57,8 @@ var faction_war: bool = false
 ## Tip -> profil. Yoksa BehaviorCatalog.DEFAULTS geçerlidir.
 var behavior_overrides: Dictionary[String, StringName] = {}
 var selected_wave: HordeWave
+## Tip -> boss ayarları (issue #159). Harita doldurur; boşsa tip sabit değerleriyle kalır.
+var boss_profiles: Dictionary[String, BossProfile] = {}
 
 # --- Durum (sadece sunucuda dolar) ---
 ## Dalgalar wave_interval'da bir kendiliğinden geliyor mu?
@@ -270,6 +272,8 @@ func describe_player_count() -> String:
 ## taraf). Doluysa o dalganın sabit değerleriyle: oyuncu seviye atlayınca yaşayan düşman güçlenmez.
 func create_archetype(archetype_id: String, affix: String = "", survival: SurvivalWave = null) -> EnemyArchetype:
 	var a: EnemyArchetype = EnemyArchetype.create(archetype_id, 1)
+	if boss_profiles.has(archetype_id):
+		a.apply_boss_profile(boss_profiles[archetype_id])
 	var health: float
 	var damage: float
 	if survival != null:

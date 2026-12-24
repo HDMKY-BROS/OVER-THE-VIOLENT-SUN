@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BossProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/stats/class_data.gd" id="1_class"]
+[ext_resource type="Script" path="res://scripts/enemies/bosses/boss_profile.gd" id="2_profile"]
+
+[sub_resource type="Resource" id="Class_1"]
+script = ExtResource("1_class")
+id = &"vaelor"
+display_name = "Kara Şövalye"
+hit_die = 10
+good_fort = true
+ac_armor = 3
+
+[resource]
+script = ExtResource("2_profile")
+archetype_id = "miniboss"
+max_health = 680
+damage = 26
+level = 6
+stats = PackedInt32Array(16, 12, 14, 10, 14, 10)
+class_data = SubResource("Class_1")
+feats = Array[StringName]([&"agir_darbe"])
