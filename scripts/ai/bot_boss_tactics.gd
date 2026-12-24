@@ -3,6 +3,8 @@ extends RefCounted
 ## Test botunun boss dövüşü (issue #159): işaretten kaçar, tank değilse sırta geçer, büyüyü bozmaya çalışır.
 ## İnsan gibi biraz geç fark eder ve bazen kaçırır; iki ayar da boss dosyasındadır (BossProfile, "Test botları").
 ##
+## Hangi adımın ne zaman çalıştığını AllyBot._think belirler (issue #148).
+##
 ## Ağ notu: AllyBot gibi sadece sunucuda çalışır ve emirleri oyuncununkiyle aynı yoldan verir.
 
 ## İşaretin kenarına bırakılan pay (m).
@@ -20,6 +22,11 @@ var _noticed_at: Dictionary[int, float] = {}
 var _clock: float = 0.0
 ## Büyüler sayılır, her büyü ayrı fark edilir.
 var _was_casting: bool = false
+## Çevredeki boss. Yoksa null.
+var _boss: Enemy
+## Önceki düşünmede de işaretten kaçıyordu.
+var _was_leaving: bool = false
+var _vaelor: VaelorBehavior
 
 
 func _init(bot: AllyBot, player: Player) -> void:
@@ -34,52 +41,59 @@ static func find_boss(enemies: Array[Enemy]) -> Enemy:
 	return null
 
 
-## Boss'a özel bir iş yaptıysa true; o zaman normal bot davranışı bu adımda çalışmaz.
-func think(delta: float, enemies: Array[Enemy]) -> bool:
+## Her düşünmede ilk çağrılır: boss çevrede mi? Aşağıdaki adımlar boss yoksa false döner.
+func observe(delta: float, enemies: Array[Enemy]) -> void:
 	_clock += delta
-	var boss: Enemy = find_boss(enemies)
-	if boss == null:
+	_boss = find_boss(enemies)
+	_vaelor = _boss.behavior as VaelorBehavior if _boss != null else null
+	if _boss == null:
 		_noticed_at.clear()
-		return false
-	var vaelor := boss.behavior as VaelorBehavior
-	if _dodge(boss, vaelor.profile):
-		return true
-	if _interrupt(boss, vaelor):
-		return true
-	return _go_behind(boss, vaelor, enemies)
+
+
+func is_boss_target() -> bool:
+	return is_instance_valid(_boss) and _boss._target == _player
 
 
 # --- İşaretten kaçma ---
 
-func _dodge(boss: Enemy, profile: BossProfile) -> bool:
-	var is_blocked: bool = false
-	for node: Node in _bot.get_tree().get_nodes_in_group(Telegraph.GROUP):
-		var telegraph := node as Telegraph
-		if telegraph.has_struck() or not _has_noticed(telegraph.get_instance_id(), profile):
-			continue
+## Fark ettiği işaretin içindeyse çıkar.
+func dodge() -> bool:
+	for telegraph: Telegraph in _get_noticed_telegraphs():
 		if telegraph.contains(_player.global_position, EDGE_MARGIN):
 			_leave(telegraph)
+			_was_leaving = true
 			return true
-		# Dışarıda: boss'a yürürken içine girmesin.
-		if telegraph.contains(boss.global_position, EDGE_MARGIN):
-			is_blocked = true
-	if not is_blocked or _player._attack.is_in_range(_player, boss):
-		return false
-	if not _player.is_idle():
-		_player.halt()
-	return true
+	_was_leaving = false
+	return false
 
 
-## Yürüyerek yetişemezse kaçınma atar.
+## Nokta, fark ettiği bir işaretin içinde mi?
+func is_in_danger(point: Vector3) -> bool:
+	return _get_noticed_telegraphs().any(func(telegraph: Telegraph) -> bool: return telegraph.contains(point, EDGE_MARGIN))
+
+
+func _get_noticed_telegraphs() -> Array[Telegraph]:
+	var result: Array[Telegraph] = []
+	if _boss == null:
+		return result
+	for node: Node in _bot.get_tree().get_nodes_in_group(Telegraph.GROUP):
+		var telegraph := node as Telegraph
+		if not telegraph.has_struck() and _has_noticed(telegraph.get_instance_id(), _vaelor.profile):
+			result.append(telegraph)
+	return result
+
+
+## Yürüyerek yetişemezse ya da yolda takıldıysa kaçınma atar.
 func _leave(telegraph: Telegraph) -> void:
 	var exit: Vector3 = _get_exit(telegraph)
 	var distance: float = _bot._distance_to_point(exit) - EXIT_DISTANCE
-	if distance > telegraph.get_seconds_left() * _player.move_speed and _player.evade_charges > 0 and _player.trigger_evade(exit):
+	var is_stuck: bool = _was_leaving and _player.velocity.length() < 1.0
+	if (is_stuck or distance > telegraph.get_seconds_left() * _player.move_speed) and _player.evade_charges > 0 and _player.trigger_evade(exit):
 		return
-	_bot._move_to(exit)
+	_bot._walk_to(exit)
 
 
-## Dairede dışa, çizgide yakın yana. O taraf duvarsa öbür yana.
+## Dairede dışa, çizgide yakın yana. O taraf duvarsa başka yana.
 func _get_exit(telegraph: Telegraph) -> Vector3:
 	var position: Vector3 = _player.global_position
 	var local: Vector3 = telegraph.global_transform.affine_inverse() * position
@@ -88,38 +102,63 @@ func _get_exit(telegraph: Telegraph) -> Vector3:
 		var outward := Vector3(local.x, 0.0, local.z)
 		if outward.length_squared() < 0.01:
 			outward = Vector3.BACK
-		return _to_ground(telegraph.global_transform * (outward.normalized() * half))
+		var nearest: Vector3 = _bot._to_ground(telegraph.global_transform * (outward.normalized() * half))
+		for turn: float in [0.0, PI / 3.0, -PI / 3.0, TAU / 3.0, -TAU / 3.0]:
+			var point: Vector3 = _bot._to_ground(telegraph.global_transform * (outward.normalized().rotated(Vector3.UP, turn) * half))
+			if not telegraph.contains(point):
+				return point
+		return nearest
 	var side: float = 1.0 if local.x >= 0.0 else -1.0
 	var wanted: Vector3 = telegraph.global_transform * Vector3(side * half, 0.0, local.z)
-	var exit: Vector3 = _to_ground(wanted)
+	var exit: Vector3 = _bot._to_ground(wanted)
 	if telegraph.contains(exit):
-		exit = _to_ground(telegraph.global_transform * Vector3(-side * half, 0.0, local.z))
+		exit = _bot._to_ground(telegraph.global_transform * Vector3(-side * half, 0.0, local.z))
 	return exit
 
 
 # --- Büyüyü bozma ---
 
-func _interrupt(boss: Enemy, vaelor: VaelorBehavior) -> bool:
-	var key: int = boss.get_instance_id()
-	if not vaelor.is_casting():
+## Menzildeki ilk uygun yeteneği atar. Hiçbiri yetişmiyorsa yaklaşır.
+func interrupt() -> bool:
+	if _boss == null:
+		return false
+	var key: int = _boss.get_instance_id()
+	if not _vaelor.is_casting():
 		if _was_casting:
 			_was_casting = false
 			_noticed_at.erase(key)
 		return false
 	_was_casting = true
-	if boss.status.is_immobilized() or not _has_noticed(key, vaelor.profile):
+	if _boss.status.is_immobilized() or not _has_noticed(key, _vaelor.profile):
 		return false
+	var can_approach: bool = false
 	for slot: int in [1, 2, 3, 4]:
 		if not _player.abilities.can_cast(slot) or not _can_control(slot):
 			continue
-		var skill: ArpgSkillData = _player.abilities.get_skill(slot)
-		var reach: float = skill.radius if skill.target_type == ArpgSkillData.TargetType.SELF_INSTANT else maxf(skill.cast_range, skill.radius)
-		if _bot._distance_to(boss) <= reach * 0.9:
-			_player._request_cast_skill(slot, boss.global_position)
-		else:
-			_bot._move_to(boss.global_position)
-		return true
-	return false
+		can_approach = true
+		if _bot._distance_to(_boss) <= _get_control_reach(slot) * 0.9:
+			_player._request_cast_skill(slot, _get_control_point(slot))
+			return true
+	if can_approach:
+		_bot._move_to(_boss.global_position)
+	return can_approach
+
+
+## Donduran atılma (ör. Veyra E) tuzağını kalktığı yere bırakır: boss'un dibinde, ondan uzağa doğru kullanılır.
+func _is_trap_dash(slot: int) -> bool:
+	var skill: ArpgSkillData = _player.abilities.get_skill(slot)
+	return skill.target_type == ArpgSkillData.TargetType.DASH and _player.abilities.get_skill_numbers(skill.id).has("freeze")
+
+
+func _get_control_reach(slot: int) -> float:
+	var skill: ArpgSkillData = _player.abilities.get_skill(slot)
+	if skill.target_type == ArpgSkillData.TargetType.SELF_INSTANT or _is_trap_dash(slot):
+		return skill.radius
+	return maxf(skill.cast_range, skill.radius)
+
+
+func _get_control_point(slot: int) -> Vector3:
+	return _player.global_position * 2.0 - _boss.global_position if _is_trap_dash(slot) else _boss.global_position
 
 
 ## Yetenek tek başına sersemletir ya da dondurur mu? Kitin sayı tablosundan okunur.
@@ -128,20 +167,30 @@ func _can_control(slot: int) -> bool:
 	return numbers.has("stun") or numbers.has("freeze") or int(numbers.get("chill", 0)) >= 2
 
 
-# --- Sırt ---
+# --- Savaş ---
 
-## Boss'un hedefi değilse ve tank değilse arkasına geçer. Sersemken her yön aynıdır.
-func _go_behind(boss: Enemy, vaelor: VaelorBehavior, enemies: Array[Enemy]) -> bool:
-	if _is_tank() or boss._target == _player or vaelor.is_staggered():
+## Boss'un hedefi değilse ve tank değilse arkasına geçip vurur. Sersemken her yön aynıdır.
+func fight(enemies: Array[Enemy]) -> bool:
+	if _boss == null:
 		return false
+	if is_in_danger(_boss.global_position) and not _player._attack.is_in_range(_player, _boss):
+		# Boss'a yürürken işaretin içine girmesin.
+		_bot.intent = "İşaretin sönmesini bekliyor"
+		if not _player.is_idle():
+			_player.halt()
+		return true
+	if _is_tank() or is_boss_target() or _vaelor.is_staggered():
+		return false
+	_bot.intent = "Boss'un arkasına geçiyor"
 	var reach: float = _player._attack.attack_range
 	var distance: float = reach * RANGED_DISTANCE if _player.arpg_hero_data.is_ranged else reach * 0.8
-	var behind: Vector3 = _to_ground(boss.global_position + boss.global_basis.z.normalized() * distance)
-	if vaelor.get_side(_player.global_position) != VaelorBehavior.Facing.BACK and _bot._distance_to_point(behind) > BACK_TOLERANCE:
-		_bot._move_to(_go_around(boss, behind))
+	var behind: Vector3 = _bot._to_ground(_boss.global_position + _boss.global_basis.z.normalized() * distance)
+	if _vaelor.get_side(_player.global_position) != VaelorBehavior.Facing.BACK and _bot._distance_to_point(behind) > BACK_TOLERANCE:
+		_bot._move_to(_go_around(_boss, behind))
 		return true
-	if not _bot._try_cast(boss, enemies):
-		_bot._attack(boss)
+	_bot.intent = "Boss'a arkadan vuruyor"
+	if not _bot._skills.try_attack(_boss, enemies):
+		_bot._attack(_boss)
 	return true
 
 
@@ -154,7 +203,7 @@ func _go_around(boss: Enemy, point: Vector3) -> Vector3:
 	var angle: float = from.signed_angle_to(to, Vector3.UP)
 	if absf(angle) <= PI / 3.0:
 		return point
-	return _to_ground(boss.global_position + from.normalized().rotated(Vector3.UP, signf(angle) * PI / 3.0) * maxf(to.length(), 2.5))
+	return _bot._to_ground(boss.global_position + from.normalized().rotated(Vector3.UP, signf(angle) * PI / 3.0) * maxf(to.length(), 2.5))
 
 
 func _is_tank() -> bool:
@@ -168,7 +217,3 @@ func _has_noticed(key: int, profile: BossProfile) -> bool:
 	if not _noticed_at.has(key):
 		_noticed_at[key] = INF if randf() < profile.bot_mistake_chance else _clock + profile.bot_reaction_seconds
 	return _clock >= _noticed_at[key]
-
-
-func _to_ground(point: Vector3) -> Vector3:
-	return HordeSpawner.get_ground_point(_player.get_world_3d().navigation_map, point)
