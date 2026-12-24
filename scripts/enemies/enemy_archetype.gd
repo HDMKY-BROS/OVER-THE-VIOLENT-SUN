@@ -289,6 +289,15 @@ func apply_level(level: int, player_count: int) -> void:
 	xp_multiplier = StatRules.party_health_multiplier(player_count)
 
 
+## Altı statlı boss'un değerlerini uygular (issue #159). create'ten sonra, seviye ve çarpanlardan önce çağrılır.
+func apply_boss_profile(profile: BossProfile) -> void:
+	var block: StatBlock = profile.create_stat_block()
+	max_health = profile.max_health
+	damage = roundi(float(profile.damage) * (1.0 + block.sum_feats(&"attack_damage")))
+	_set_combat_stats(block.get_armor_class(), block.get_attack_bonus(is_ranged),
+		block.get_fort(), block.get_ref(), block.get_will(), block.get_save_dc())
+
+
 func _set_combat_stats(p_ac: int, p_attack: int, p_fort: int, p_ref: int, p_will: int, p_dc: int) -> void:
 	armor_class = p_ac
 	attack_bonus = p_attack

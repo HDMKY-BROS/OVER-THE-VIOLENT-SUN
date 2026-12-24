@@ -455,6 +455,39 @@ func _spawn_miniboss_slam(target_pos: Vector3) -> void:
 	VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 1.4, m_txt, m_col, true)
 
 
+## Sunucuda çalışır: yere saldırı işareti koyar (issue #159). İşareti bu düşmanı gören istemciler de görür.
+## size dairede (çap, çap), çizgide (en, boy). health_fraction: dolunca götürdüğü azami can oranı.
+func add_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vector3, size: Vector2,
+		fill_seconds: float, health_fraction: float) -> Telegraph:
+	if not multiplayer.is_server() or health.is_dead():
+		return null
+	if _net_sync != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		for peer_id: int in multiplayer.get_peers():
+			if _net_sync.get_visibility_for(peer_id):
+				_show_telegraph.rpc_id(peer_id, shape, origin, direction, size, fill_seconds)
+	var telegraph: Telegraph = _create_telegraph(shape, origin, direction, size, fill_seconds)
+	telegraph.health_fraction = health_fraction
+	telegraph.save_dc = _get_save_dc()
+	telegraph.enemy_source = [archetype_id, get_instance_id()]
+	return telegraph
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir: işaretin hasarsız görüntü kopyası.
+@rpc("authority", "call_remote", "reliable")
+func _show_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vector3, size: Vector2, fill_seconds: float) -> void:
+	_create_telegraph(shape, origin, direction, size, fill_seconds)
+
+
+func _create_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vector3, size: Vector2, fill_seconds: float) -> Telegraph:
+	var telegraph := (load(Telegraph.SCENE_PATH) as PackedScene).instantiate() as Telegraph
+	telegraph.shape = shape
+	telegraph.size = size
+	telegraph.fill_seconds = fill_seconds
+	add_child(telegraph)
+	telegraph.place(origin, direction)
+	return telegraph
+
+
 ## Alan darbesinin Ref kurtarma zorluğu (issue #81). Değer yoksa 0: kurtarma yok.
 func _get_save_dc() -> int:
 	var stats: CombatStats = CombatStats.find(self)

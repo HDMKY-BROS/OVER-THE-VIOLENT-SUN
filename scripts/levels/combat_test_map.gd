@@ -22,6 +22,8 @@ const CHARACTER_SHEET_SCENE: PackedScene = preload("res://scenes/ui/character_sh
 const FEAT_PICKER_SCENE: PackedScene = preload("res://scenes/ui/feat_picker.tscn")
 const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen.tscn")
 const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
+## Vaelor'un boss ayarları (issue #159). Sadece bu harita ister; Bölüm I ve II'deki "miniboss" eskisi gibi kalır.
+const VAELOR_PROFILE: BossProfile = preload("res://scripts/enemies/bosses/data/vaelor.tres")
 
 ## Gerçek oyuncular ve botlar birlikte.
 const MAX_PARTY: int = HordeDirector.MAX_VIRTUAL_PLAYERS
@@ -57,6 +59,7 @@ func _ready() -> void:
 	horde = HordeDirector.new()
 	horde.name = "HordeDirector"
 	horde.setup(self, $Enemies as Node3D)
+	horde.boss_profiles[VAELOR_PROFILE.archetype_id] = VAELOR_PROFILE
 	add_child(horde)
 	# Ölçümden ve horde'dan önce bağlanır: sonuç, sayaçlar sıfırlanmadan ve yapılar geri gelmeden alınsın.
 	survival = SurvivalRun.new()
