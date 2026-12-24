@@ -42,6 +42,8 @@ const RAY_LENGTH: float = 1000.0
 const BOSS_ID: String = "miniboss"
 ## Vaelor kahramandan bu kadar uzağa doğar.
 const BOSS_SPAWN_DISTANCE: float = 7.0
+## Vaelor (tek) bu hayatta kalma dalgasının çarpanlarıyla doğar.
+const BOSS_TEST_WAVE: int = 5
 
 var _panel: PanelContainer
 var _tabs: TabContainer
@@ -484,6 +486,14 @@ func _spawn_boss_alone() -> void:
 		director.set_running(false)  # Otomatik dalga araya girmesin.
 	_clear_enemies()
 	spawn_enemies(BOSS_ID, 1, player.global_position + Vector3.FORWARD * BOSS_SPAWN_DISTANCE)
+	if director == null:
+		return
+	# Dövüş bu dalgaya göre dengelendi, kahraman seviyesiyle büyümez (issue #159).
+	var wave: SurvivalWave = (load(SurvivalCurve.PATH) as SurvivalCurve).get_wave(BOSS_TEST_WAVE, director.get_player_count())
+	for enemy: Enemy in _get_enemies():
+		enemy.set_meta(HordeDirector.SURVIVAL_META, wave)
+	director.apply_settings()
+	_show_status("Vaelor, hayatta kalmanın %d. dalgasındaki gücünde (%d kişi). Kahraman seviyesi 4 uygundur." % [BOSS_TEST_WAVE, director.get_player_count()])
 
 
 ## Sunucuda çalışır: Vaelor'un işaretini elle koyar. Ölçüler boss dosyasından (BossProfile) gelir.

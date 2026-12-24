@@ -42,6 +42,7 @@ var _player: Player
 var _map: CoopMap
 var _think_timer: float = 0.0
 var _cast_timer: float = 0.0
+var _boss_tactics: BotBossTactics
 
 
 static func find(target: Node) -> AllyBot:
@@ -67,6 +68,7 @@ static func attach(player: Player, map: CoopMap, new_behavior: Behavior) -> void
 	bot.behavior = new_behavior
 	bot._player = player
 	bot._map = map
+	bot._boss_tactics = BotBossTactics.new(bot, player)
 	# Bütün botlar aynı karede düşünmesin.
 	bot._think_timer = randf() * THINK_INTERVAL
 	player.add_child(bot)
@@ -124,6 +126,9 @@ func _think() -> void:
 		_follow(leader)
 		return
 	var enemies: Array[Enemy] = _get_enemies(leader.global_position)
+	if _boss_tactics.think(THINK_INTERVAL, enemies):
+		_set_reviving(false)
+		return
 	if _try_revive(enemies):
 		return
 	_set_reviving(false)

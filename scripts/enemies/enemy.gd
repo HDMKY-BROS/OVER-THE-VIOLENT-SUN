@@ -75,7 +75,7 @@ var _pending_archetype: EnemyArchetype = null
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_archetype", ".:net_vitals", ".:net_hidden",
-	".:net_status",
+	".:net_status", ".:net_boss",
 ]
 ## "tür|dalga" (ör. "golem|3"), elitse "tür|dalga|özellik" (ör. "golem|1|molten"). Sunucuda WaveManager doğurmadan önce yazar; istemcide
 ## setter aynı türü kurar (model, boy, can barı).
@@ -104,6 +104,15 @@ var net_hidden: bool = false:
 			_apply_hidden()
 ## Donma, yanma, işaret... (StatusEffectComponent.Flag toplamı). İstemci rengi ve işareti bundan çizer.
 var net_status: int = 0
+## Boss'un görünen durumu (BossVisual.show_state). ZERO: boss davranışı yok, görüntü de yok (issue #159).
+var net_boss: Vector4 = Vector4.ZERO:
+	set(value):
+		if net_boss == value:
+			return
+		net_boss = value
+		if is_node_ready():
+			_apply_net_boss()
+var _boss_visual: BossVisual
 var _mark_ring: MeshInstance3D
 var _net_sync: MultiplayerSynchronizer
 
@@ -138,6 +147,8 @@ func _ready() -> void:
 		_add_elite_aura()
 	if net_hidden:
 		_apply_hidden()
+	if net_boss != Vector4.ZERO:
+		_apply_net_boss()
 
 
 ## Sunucuda çalışır: davranış profilini değiştirir. null: eski davranış.
@@ -163,6 +174,16 @@ func retune(a: EnemyArchetype) -> void:
 	_attack.attack_speed = a.attack_speed
 	health.configure(a.max_health, a.armor, true)
 	CombatStats.get_or_create(self).apply_archetype(a)
+	if behavior != null:
+		behavior.retuned()
+
+
+## Her bilgisayarda: boss'un yön halkası ve büyü çubuğu.
+func _apply_net_boss() -> void:
+	if _boss_visual == null:
+		_boss_visual = BossVisual.new()
+		add_child(_boss_visual)
+	_boss_visual.show_state(net_boss)
 
 
 func _apply_hidden() -> void:
@@ -317,7 +338,7 @@ func _physics_process(delta: float) -> void:
 					_spawn_boss_slam(_target.global_position + Vector3(-3.8, 0.0, -2.2))
 
 	# Ara Boss (Vaelor / Vespera) özel yeteneği: alan darbesi + %50 altında öfke fazı!
-	if is_miniboss and _is_awake:
+	if is_miniboss and _is_awake and (behavior == null or not behavior.replaces_specials()):
 		if not _boss_phase2 and health.current_health <= int(health.max_health * 0.5):
 			_boss_phase2 = true
 			var mb_col: Color = Color(0.76, 0.30, 1.0) if archetype_id == "miniboss_witch" else (Color(1.0, 0.56, 0.14) if archetype_id == "miniboss_flame" else Color(0.92, 0.18, 0.34))
@@ -478,6 +499,25 @@ func _show_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vector3
 	_create_telegraph(shape, origin, direction, size, fill_seconds)
 
 
+## Sunucuda çalışır: henüz vurmamış işaretleri her bilgisayarda siler, hasar verilmez.
+func clear_telegraphs() -> void:
+	if not multiplayer.is_server():
+		return
+	_remove_telegraphs()
+	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			_remove_telegraphs.rpc_id(peer_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _remove_telegraphs() -> void:
+	for child: Node in get_children():
+		if child is Telegraph and not (child as Telegraph).has_struck():
+			child.queue_free()
+
+
 func _create_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vector3, size: Vector2, fill_seconds: float) -> Telegraph:
 	var telegraph := (load(Telegraph.SCENE_PATH) as PackedScene).instantiate() as Telegraph
 	telegraph.shape = shape
@@ -513,7 +553,7 @@ func _on_velocity_computed(safe_velocity: Vector3) -> void:
 ## Düşmanı verilen yöne yumuşakça çevirir. Kapsülün önü -Z yönüdür.
 func _face(direction: Vector3, delta: float) -> void:
 	direction.y = 0.0
-	if direction.length_squared() < 0.0001:
+	if direction.length_squared() < 0.0001 or (behavior != null and behavior.controls_facing()):
 		return
 	var target_yaw: float = atan2(-direction.x, -direction.z)
 	var turn_weight: float = 1.0 - exp(-turn_speed * delta)

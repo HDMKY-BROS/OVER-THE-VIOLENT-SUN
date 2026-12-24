@@ -25,7 +25,7 @@ static func detonate(enemy: Enemy, power: float, limit: int) -> int:
 	return count
 
 
-## Vuranın bu düşmana hasar çarpanı: Av İşareti × aura. Kahraman vurmuyorsa ya da stat sistemi
+## Vuranın bu düşmana hasar çarpanı: Av İşareti × aura × boss'un yönü. Kahraman vurmuyorsa ya da stat sistemi
 ## kapalıysa 1. Health her hasarda sorar.
 static func get_damage_multiplier(target: Node) -> float:
 	var attacker := CombatLog.source as Player
@@ -38,4 +38,7 @@ static func get_damage_multiplier(target: Node) -> float:
 	var aura: PartyAura = PartyAura.find(attacker)
 	if aura != null:
 		multiplier *= 1.0 + aura.get_received(ArpgHeroData.AuraType.DAMAGE)
+	# Boss'un önü ve sırtı (issue #159).
+	if enemy.behavior != null:
+		multiplier *= enemy.behavior.get_damage_taken_multiplier(attacker)
 	return multiplier

@@ -14,9 +14,12 @@ ac_armor = 3
 [resource]
 script = ExtResource("2_profile")
 archetype_id = "miniboss"
-max_health = 680
-damage = 26
+max_health = 1350
+damage = 60
 level = 6
 stats = PackedInt32Array(16, 12, 14, 10, 14, 10)
 class_data = SubResource("Class_1")
 feats = Array[StringName]([&"agir_darbe"])
+special_interval = 2.5
+stagger_damage = 2.25
+heal_fraction = 0.08

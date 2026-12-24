@@ -101,6 +101,30 @@ static func on_enemy_attack(enemy: Enemy, target: Node3D) -> void:
 			enemy.status.apply_slow(feat.behavior_value, float(feat.behavior_count))
 
 
+## Sunucuda çalışır: Yarma'nın boss hali (issue #159). İsabet eden normal vuruş, hedefin yanındaki en yakın ikinci
+## kahramana da vurur, zar atılmaz. Kahramanın Yarma feat'inden ayrıdır, sayıları BossProfile'dan gelir.
+static func boss_cleave(enemy: Enemy, target: Player, radius: float, damage_ratio: float) -> void:
+	if not enemy.multiplayer.is_server():
+		return
+	var second: Player = null
+	var nearest: float = radius
+	for node: Node in enemy.get_tree().get_nodes_in_group(&"players"):
+		var player := node as Player
+		if player == null or player == target or player.health.is_dead() or player.is_lying():
+			continue
+		var offset: Vector3 = player.global_position - target.global_position
+		var distance: float = Vector2(offset.x, offset.z).length()
+		if distance <= nearest:
+			nearest = distance
+			second = player
+	if second == null:
+		return
+	VfxHelper.spawn_beam(enemy.get_parent(), target.global_position, second.global_position, 0.6, Color(0.92, 0.18, 0.34), 0.3)
+	var previous_enemy: Array = CombatLog.swap_enemy([enemy.archetype_id, enemy.get_instance_id()])
+	second.health.take_damage(roundi(float(enemy._attack.damage) * damage_ratio))
+	CombatLog.swap_enemy(previous_enemy)
+
+
 ## Yakın Atış: hedef yakınsa normal saldırı mermisinin hasar çarpanı.
 func get_shot_damage_multiplier(target: Node3D) -> float:
 	var feat: FeatData = _get_feat(FeatData.Behavior.POINT_BLANK)

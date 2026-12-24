@@ -300,6 +300,13 @@ func create_archetype(archetype_id: String, affix: String = "", survival: Surviv
 	return a
 
 
+## Boss dosyası olan tip, F2'den başka profil seçilmediyse boss davranışını alır.
+func _create_behavior(archetype_id: String, profile_id: StringName) -> EnemyBehavior:
+	if profile_id.is_empty() and boss_profiles.has(archetype_id):
+		return VaelorBehavior.new(boss_profiles[archetype_id])
+	return BehaviorCatalog.create(profile_id)
+
+
 func get_behavior_id(archetype_id: String) -> StringName:
 	return behavior_overrides.get(archetype_id, BehaviorCatalog.DEFAULTS.get(archetype_id, &""))
 
@@ -314,7 +321,7 @@ func set_behavior_override(archetype_id: String, profile_id: StringName) -> void
 		behavior_overrides[archetype_id] = profile_id
 	for enemy: Enemy in _get_enemies():
 		if enemy.archetype_id == archetype_id and not enemy.has_meta(SURVIVAL_META):
-			enemy.set_behavior(BehaviorCatalog.create(get_behavior_id(archetype_id)))
+			enemy.set_behavior(_create_behavior(archetype_id, get_behavior_id(archetype_id)))
 
 
 func _retune_enemies() -> void:
@@ -328,7 +335,7 @@ func _on_enemy_entered(node: Node) -> void:
 	if enemy == null:
 		return
 	enemy.ready.connect(func() -> void:
-		enemy.set_behavior(BehaviorCatalog.create(get_behavior_id(enemy.archetype_id))), CONNECT_ONE_SHOT)
+		enemy.set_behavior(_create_behavior(enemy.archetype_id, get_behavior_id(enemy.archetype_id))), CONNECT_ONE_SHOT)
 
 
 func _get_enemies() -> Array[Enemy]:
@@ -360,7 +367,7 @@ func _process_queue(delta: float) -> void:
 	if survival != null:
 		enemy.set_meta(SURVIVAL_META, survival)
 		# Doğarken F2'deki profili aldı: denemede tipin varsayılanı geçerlidir.
-		enemy.set_behavior(BehaviorCatalog.create(BehaviorCatalog.DEFAULTS.get(entry.archetype_id, &"")))
+		enemy.set_behavior(_create_behavior(entry.archetype_id, BehaviorCatalog.DEFAULTS.get(entry.archetype_id, &"")))
 	enemy.tree_exiting.connect(_on_wave_enemy_gone.bind(enemy, item["wave"]))
 	enemy_spawned.emit(enemy, item["wave"])
 

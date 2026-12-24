@@ -18,6 +18,12 @@ const SCENE_PATH: String = "res://scenes/combat/telegraph.tscn"
 ## Sunucuda: işaret doldu ve vurdu. hit_players: gerçekten hasar alanlar (kaçınanlar yok).
 signal struck(hit_players: Array[Player])
 
+const GROUP: StringName = &"telegraphs"
+## Yüzeyin köşe aralığı (m): rampada ve basamakta zemini bu sıklıkla izler.
+const GRID_STEP: float = 0.5
+## Zemin, yürünebilir yüzeyin bu kadar üstünden ve altından aranır.
+const GROUND_SEARCH: float = 0.9
+
 ## Zeminden yükseklik, zeminle titreşmesin.
 @export_range(0.0, 0.5, 0.01, "suffix:m") var ground_offset: float = 0.08
 ## Vuruştan sonra parlayıp sönme süresi. Bu sırada hasar yoktur.
@@ -44,9 +50,7 @@ var _material: ShaderMaterial
 func _ready() -> void:
 	# F2 > "Dondur" düşmanı durdurur, işaret yine dolsun. Durdurma menüsü ikisini de durdurur.
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	var plane := PlaneMesh.new()
-	plane.size = size
-	_surface.mesh = plane
+	add_to_group(GROUP)
 	_surface.position = Vector3(0.0, ground_offset, -size.y * 0.5 if shape == Shape.LINE else 0.0)
 	_material = _surface.material_override as ShaderMaterial
 	_material.set_shader_parameter(&"shape", shape)
@@ -56,11 +60,53 @@ func _ready() -> void:
 ## Dairede origin merkezdir. Çizgide başlangıçtır, çizgi direction yönünde uzar.
 func place(origin: Vector3, direction: Vector3) -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, atan2(-direction.x, -direction.z)), origin)
+	_surface.mesh = _build_ground_mesh()
+
+
+## Zemini izleyen yüzey (rampa, basamak). Her bilgisayarda aynı haritadan çıkar, sadece görüntüdür.
+func _build_ground_mesh() -> ArrayMesh:
+	var cells := Vector2i(ceili(size.x / GRID_STEP), ceili(size.y / GRID_STEP))
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var nav_map: RID = get_world_3d().navigation_map
+	var bodies: Array[RID] = []
+	for group: StringName in [&"players", &"enemies", &"civilians"]:
+		for node: Node in get_tree().get_nodes_in_group(group):
+			if node is CollisionObject3D:
+				bodies.append((node as CollisionObject3D).get_rid())
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for row: int in cells.y + 1:
+		for column: int in cells.x + 1:
+			var local := Vector3(size.x * (float(column) / float(cells.x) - 0.5), 0.0, size.y * (float(row) / float(cells.y) - 0.5))
+			var point: Vector3 = _surface.global_transform * local
+			local.y = _get_ground_height(point, space, nav_map, bodies) - global_position.y
+			vertices.append(local)
+			if row < cells.y and column < cells.x:
+				var i: int = vertices.size() - 1
+				var below: int = i + cells.x + 1
+				indices.append_array([i, i + 1, below, i + 1, below + 1, below])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Navmesh yaklaşık yüksekliği verir (duvarın içinde en yakın yürünebilir yeri), ışın tam zemini bulur.
+func _get_ground_height(point: Vector3, space: PhysicsDirectSpaceState3D, nav_map: RID, bodies: Array[RID]) -> float:
+	var ground: Vector3 = HordeSpawner.get_ground_point(nav_map, point)
+	var from := Vector3(point.x, ground.y + GROUND_SEARCH, point.z)
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * GROUND_SEARCH * 2.0)
+	query.exclude = bodies
+	var hit: Dictionary = space.intersect_ray(query)
+	return (hit["position"] as Vector3).y if not hit.is_empty() else ground.y
 
 
 func _physics_process(delta: float) -> void:
 	# Düşman bu karede öldüyse işareti vurmasın.
-	if get_parent().is_queued_for_deletion():
+	if is_queued_for_deletion() or get_parent().is_queued_for_deletion():
 		return
 	_elapsed += delta
 	_material.set_shader_parameter(&"progress", minf(_elapsed / fill_seconds, 1.0))
@@ -78,12 +124,20 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
-## Nokta işaretin içinde mi? Yükseklik sayılmaz, oyuncunun merkezine bakılır.
-func contains(point: Vector3) -> bool:
+func has_struck() -> bool:
+	return _has_struck
+
+
+func get_seconds_left() -> float:
+	return maxf(fill_seconds - _elapsed, 0.0)
+
+
+## Nokta işaretin içinde mi? Yükseklik sayılmaz, oyuncunun merkezine bakılır. margin: kenara eklenen pay (m).
+func contains(point: Vector3, margin: float = 0.0) -> bool:
 	var local: Vector3 = global_transform.affine_inverse() * point
 	if shape == Shape.CIRCLE:
-		return Vector2(local.x, local.z).length() <= size.x * 0.5
-	return absf(local.x) <= size.x * 0.5 and local.z <= 0.0 and local.z >= -size.y
+		return Vector2(local.x, local.z).length() <= size.x * 0.5 + margin
+	return absf(local.x) <= size.x * 0.5 + margin and local.z <= margin and local.z >= -size.y - margin
 
 
 ## Sunucuda çalışır: içerideki oyunculara vurur.

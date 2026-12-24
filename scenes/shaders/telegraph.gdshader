@@ -16,10 +16,16 @@ uniform float base_alpha : hint_range(0.0, 1.0) = 0.36; // daha dolmamış kıs�
 uniform float edge_width = 0.2; // metre
 uniform float front_width = 0.2; // metre
 
+uniform float view_bias = 0.25; // metre: rampa kırıklarında zeminin altında kalmasın
+
 varying vec2 local;
 
 void vertex() {
 	local = VERTEX.xz;
+	// Ekrandaki yeri değişmeden kameraya biraz yaklaşır.
+	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	view.xyz *= 1.0 - view_bias / max(length(view.xyz), 1.0);
+	POSITION = PROJECTION_MATRIX * view;
 }
 
 void fragment() {

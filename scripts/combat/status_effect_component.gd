@@ -13,6 +13,8 @@ signal shattered(origin: Vector3, radius: float, damage: int)
 ## Yanan hedef ağır darbeyle patladı (issue #87).
 signal burn_blasted(origin: Vector3, radius: float, damage: int)
 signal status_popup(text: String, color: Color)
+## Donma ya da sersemletme gerçekten başladı (issue #159). Sadece max_control_seconds doluyken yayılır.
+signal control_started
 
 const CHILL_STACKS_TO_FREEZE: int = 3
 const CHILL_SLOW_PER_STACK: float = 0.15
@@ -45,6 +47,22 @@ var _mark_bonus: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _shattered_this_freeze: bool = false
 
+# Boss kuralları (issue #159). max_control_seconds 0 ise hiçbiri çalışmaz (diğer bütün düşmanlar).
+enum ControlMode {
+	NORMAL,
+	OPEN, ## Direnç sayılmaz: büyü her zaman bozulur
+	BLOCKED, ## Donma, sersemletme ve itme işlemez
+}
+## Donma ya da sersemletme en fazla bu kadar sürer. Sürerken gelen yenisi uzatmaz.
+var max_control_seconds: float = 0.0
+## Etki bitince bu kadar süre yenisi tutmaz.
+var control_resist_seconds: float = 0.0
+var control_mode: ControlMode = ControlMode.NORMAL
+var _resist_timer: float = 0.0
+var _has_shown_resist: bool = false
+## Şu anki sersemleme boss'un kendi hatası mı (apply_stagger)? Direnci başlatmaz.
+var _is_staggered: bool = false
+
 var _health: Health
 
 
@@ -60,6 +78,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var changed: bool = false
+	var was_immobilized: bool = is_immobilized()
+	_resist_timer = maxf(_resist_timer - delta, 0.0)
 
 	if _chill_timer > 0.0:
 		_chill_timer -= delta
@@ -79,6 +99,9 @@ func _physics_process(delta: float) -> void:
 		if stun_timer <= 0.0:
 			stun_timer = 0.0
 			changed = true
+
+	if was_immobilized and not is_immobilized():
+		_on_control_ended()
 
 	if slow_timer > 0.0:
 		slow_timer -= delta
@@ -124,7 +147,8 @@ func apply_chill(stacks: int = 1, freeze_mult: float = 1.0) -> void:
 	if not multiplayer.is_server() or stacks <= 0:
 		return
 	if is_frozen():
-		freeze_timer = maxf(freeze_timer, FREEZE_DURATION * 0.6 * freeze_mult)
+		if max_control_seconds <= 0.0:
+			freeze_timer = maxf(freeze_timer, FREEZE_DURATION * 0.6 * freeze_mult)
 		return
 	chill_stacks += stacks
 	_chill_timer = CHILL_DURATION
@@ -136,9 +160,59 @@ func apply_chill(stacks: int = 1, freeze_mult: float = 1.0) -> void:
 		status_changed.emit()
 
 
+## Boss kuralları: bu donma ya da sersemletme kaç saniye tutar? 0: tutmaz.
+func _limit_control(duration: float) -> float:
+	if max_control_seconds <= 0.0:
+		return duration
+	if is_immobilized() or control_mode == ControlMode.BLOCKED:
+		return 0.0
+	if _resist_timer > 0.0 and control_mode != ControlMode.OPEN:
+		if not _has_shown_resist:
+			_has_shown_resist = true
+			status_popup.emit("DİRENÇLİ", Color(0.8, 0.8, 0.88))
+		return 0.0
+	return minf(duration, max_control_seconds)
+
+
+func _on_control_ended() -> void:
+	if max_control_seconds > 0.0 and not _is_staggered:
+		_resist_timer = control_resist_seconds
+		_has_shown_resist = false
+	_is_staggered = false
+
+
+## Sunucuda çalışır: boss'un kendi hatası (boşa giden hücum). Dirençten etkilenmez, direnci başlatmaz.
+func apply_stagger(duration: float) -> void:
+	if not multiplayer.is_server() or duration <= 0.0:
+		return
+	_is_staggered = true
+	stun_timer = duration
+	status_popup.emit("SERSEM!", Color(1.0, 0.85, 0.25))
+	status_changed.emit()
+
+
+## Sunucuda çalışır: donma, sersemletme ve yavaşlatmayı atar (boss'un İnatçı'sı). apply_stagger sürer.
+func shake_off_control() -> void:
+	if not multiplayer.is_server():
+		return
+	chill_stacks = 0
+	_chill_timer = 0.0
+	slow_timer = 0.0
+	_slow_percent = 0.0
+	if is_immobilized() and not _is_staggered:
+		freeze_timer = 0.0
+		stun_timer = 0.0
+		_shattered_this_freeze = false
+		_on_control_ended()
+	status_changed.emit()
+
+
 ## Sunucuda çalışır: hedefi doğrudan dondurur.
 func apply_freeze(duration: float = FREEZE_DURATION) -> void:
-	if not multiplayer.is_server() or duration <= 0.0:
+	if not multiplayer.is_server():
+		return
+	duration = _limit_control(duration)
+	if duration <= 0.0:
 		return
 	var was_frozen: bool = is_frozen()
 	freeze_timer = maxf(freeze_timer, duration)
@@ -148,6 +222,8 @@ func apply_freeze(duration: float = FREEZE_DURATION) -> void:
 		frozen_started.emit()
 		status_popup.emit("DONDU!", Color(0.55, 0.92, 1.0))
 	status_changed.emit()
+	if max_control_seconds > 0.0:
+		control_started.emit()
 
 
 ## Sunucuda çalışır: donmuş hedefte Parçalanma (Shatter) patlamasını tetikler.
@@ -201,13 +277,18 @@ func get_freeze_source() -> Variant:
 
 ## Sunucuda çalışır: hedefi sersemletir.
 func apply_stun(duration: float) -> void:
-	if not multiplayer.is_server() or duration <= 0.0:
+	if not multiplayer.is_server():
+		return
+	duration = _limit_control(duration)
+	if duration <= 0.0:
 		return
 	var was_stunned: bool = is_stunned()
 	stun_timer = maxf(stun_timer, duration)
 	if not was_stunned:
 		status_popup.emit("SERSEM!", Color(1.0, 0.85, 0.25))
 	status_changed.emit()
+	if max_control_seconds > 0.0:
+		control_started.emit()
 
 
 ## Sunucuda çalışır: yavaşlatma uygular (0.0 - 0.75).
@@ -231,7 +312,7 @@ func apply_burn(dps: float, duration: float) -> void:
 
 ## Sunucuda çalışır: hedefi yatay yönde geri iter.
 func apply_knockback(direction: Vector3, strength: float) -> void:
-	if not multiplayer.is_server() or strength <= 0.0:
+	if not multiplayer.is_server() or strength <= 0.0 or control_mode == ControlMode.BLOCKED:
 		return
 	var flat_dir: Vector3 = Vector3(direction.x, 0.0, direction.z)
 	if flat_dir.length_squared() < 0.0001:

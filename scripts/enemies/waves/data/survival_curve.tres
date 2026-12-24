@@ -141,5 +141,5 @@ player_levels = 0.8
 [resource]
 script = ExtResource("2_curve")
 boss_health_start = 1.2
-party_boss_health = 0.35
+party_boss_health = 2.0
 waves = Array[ExtResource("1_row")]([SubResource("Wave_01"), SubResource("Wave_02"), SubResource("Wave_03"), SubResource("Wave_04"), SubResource("Wave_05"), SubResource("Wave_06"), SubResource("Wave_07"), SubResource("Wave_08"), SubResource("Wave_09"), SubResource("Wave_10"), SubResource("Wave_11"), SubResource("Wave_12"), SubResource("Wave_13"), SubResource("Wave_14"), SubResource("Wave_15"), SubResource("Wave_16"), SubResource("Wave_17"), SubResource("Wave_18"), SubResource("Wave_19"), SubResource("Wave_20")])
