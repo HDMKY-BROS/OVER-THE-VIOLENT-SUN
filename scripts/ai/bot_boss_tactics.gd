@@ -169,6 +169,14 @@ func _can_control(slot: int) -> bool:
 
 # --- Savaş ---
 
+## Boss dövüşünde botun dibine gelen normal düşmanlar: önce onlar temizlenir. Tank ve boss'un hedefi boss'ta kalır.
+func get_near_adds(enemies: Array[Enemy]) -> Array[Enemy]:
+	if _boss == null or _is_tank() or is_boss_target():
+		return []
+	return enemies.filter(func(enemy: Enemy) -> bool:
+		return enemy != _boss and _bot._distance_to(enemy) <= _bot._tuning.add_radius)
+
+
 ## Boss'un hedefi değilse ve tank değilse arkasına geçip vurur. Sersemken her yön aynıdır.
 func fight(enemies: Array[Enemy]) -> bool:
 	if _boss == null:
@@ -180,6 +188,8 @@ func fight(enemies: Array[Enemy]) -> bool:
 			_player.halt()
 		return true
 	if _is_tank() or is_boss_target() or _vaelor.is_staggered():
+		return false
+	if not get_near_adds(enemies).is_empty():
 		return false
 	_bot.intent = "Boss'un arkasına geçiyor"
 	var reach: float = _player._attack.attack_range

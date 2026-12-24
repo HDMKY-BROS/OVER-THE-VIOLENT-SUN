@@ -9,8 +9,9 @@ extends Node
 ## - Destek: partinin ortasında durur (aurası yetişsin), düşeni savaşın içinde bile kaldırır.
 ##
 ## Öncelik sırası (issue #148) tek yerdedir, _think: işaretten kaç > düşeni kaldır > büyüyü boz > geri çekil >
-## savaş > takip et. Boss dövüşünde de aynıdır. Kim kimi kaldıracak BotParty'de, yetenek seçimi BotSkills'te,
-## boss'a özel işler BotBossTactics'te, sayılar BotTuning'dedir.
+## savaş > takip et. Boss dövüşünde de aynıdır. Ortak hedef (BotTargets) ve diziliş (BotFormation) sadece son iki
+## adımda çalışır. Kim kimi kaldıracak BotParty'de, yetenek seçimi BotSkills'te, boss'a özel işler
+## BotBossTactics'te, sayılar BotTuning'dedir.
 ##
 ## Botun yapısı (statlar, ağaç) kendine aittir, oyuncunun kayıtlı yapılarına dokunmaz.
 ##
@@ -35,6 +36,8 @@ var _think_timer: float = 0.0
 var _is_retreating: bool = false
 ## Çekilirken: çekilmenin kalan süresi. Değilken: yeniden çekilebilmesine kalan süre.
 var _retreat_timer: float = 0.0
+## Dizilişteki yerine yürüyor.
+var _is_forming: bool = false
 
 
 static func find(target: Node) -> AllyBot:
@@ -141,7 +144,7 @@ func _think() -> void:
 		_retreat(enemies, leader)
 	elif not enemies.is_empty():
 		_fight(enemies, leader)
-	else:
+	elif not _go_to_far_enemy(leader):
 		intent = "Takip ediyor"
 		_follow(leader)
 
@@ -161,13 +164,19 @@ func _wait_for_help(leader: Player) -> void:
 
 func _fight(enemies: Array[Enemy], leader: Player) -> void:
 	var targets: Array[Enemy] = _party.get_enemies_to_clear(enemies)
+	var guard_target: Enemy = _party.targets.get_guard_target(self)
 	if not targets.is_empty():
 		intent = "Düşenin çevresini temizliyor"
+	elif guard_target != null:
+		intent = "Arka sırayı koruyor"
+		targets = [guard_target]
 	elif _boss_tactics.fight(enemies):
 		return
 	else:
 		intent = "Savaşıyor"
-		targets = enemies
+		targets = _boss_tactics.get_near_adds(enemies)
+		if targets.is_empty():
+			targets = enemies
 	if behavior == Behavior.TANK:
 		_fight_as_tank(targets, enemies)
 	else:
@@ -178,9 +187,12 @@ func _fight(enemies: Array[Enemy], leader: Player) -> void:
 func _fight_as_tank(targets: Array[Enemy], enemies: Array[Enemy]) -> void:
 	var best: Enemy = null
 	var best_score: float = INF
+	var shared: Enemy = _party.targets.get_shared()
 	for enemy: Enemy in targets:
 		var score: float = _distance_to(enemy) - 1.5 * float(mini(_count_near(enemies, enemy.global_position, _tuning.cluster_radius), 5))
-		if enemy.status != null and (enemy.status.is_frozen() or enemy.status.is_burning()):
+		if enemy == shared and not _is_own_choice():
+			score -= _tuning.shared_bonus
+		if BotSkills.is_combo_ready(enemy):
 			score -= 3.0  # Komboya hazır.
 		if is_instance_valid(enemy._target) and enemy._target is Player and enemy._target != _player:
 			score -= 3.0  # Arka sırayı kovalıyor.
@@ -189,13 +201,15 @@ func _fight_as_tank(targets: Array[Enemy], enemies: Array[Enemy]) -> void:
 		if score < best_score:
 			best_score = score
 			best = enemy
+	_describe_target(best, shared)
 	_skills.try_attack(best, enemies)
 	_attack(best)
 
 
 func _fight_from_range(targets: Array[Enemy], enemies: Array[Enemy], leader: Player) -> void:
 	var nearest: Enemy = _get_nearest_enemy(enemies)
-	var target: Enemy = _get_nearest_enemy(targets)
+	var target: Enemy = _get_ranged_target(targets)
+	_describe_target(target, _party.targets.get_shared())
 	var distance: float = _distance_to(nearest)
 	var center: Vector3 = _get_party_center(leader)
 	if distance < _tuning.evade_trigger and _player.evade_charges > 0 and _player.trigger_evade(_get_retreat_point(enemies, center)):
@@ -206,14 +220,64 @@ func _fight_from_range(targets: Array[Enemy], enemies: Array[Enemy], leader: Pla
 	if distance < _tuning.kite_distance and _player._ranged_cooldown > 0.1:
 		_move_to(_get_retreat_point(enemies, center))
 		return
+	# Atışlar arasında ya da hedef uzaktayken dizilişteki yerine geçer.
+	var has_shot: bool = _is_attack_ready() and _player._attack.is_in_range(_player, target)
+	if not has_shot and _take_slot():
+		return
 	if behavior == Behavior.SUPPORT and _distance_to(target) > _player._attack.attack_range:
 		# Düşmanı kovalamaz, partiyle kalır.
 		_move_to(center)
 		return
-	if behavior == Behavior.SUPPORT and _flat_distance(_player.global_position, center) > _tuning.support_leash:
+	if behavior == Behavior.SUPPORT and _party.formation.get_slot(self) == Vector3.INF \
+			and _flat_distance(_player.global_position, center) > _tuning.support_leash:
 		_move_to(center)
 		return
 	_attack(target)
+
+
+## Menzildeyse ortak hedef, değilse en yakın düşman.
+func _get_ranged_target(targets: Array[Enemy]) -> Enemy:
+	var shared: Enemy = _party.targets.get_shared()
+	if shared in targets and _player._attack.is_in_range(_player, shared):
+		return shared
+	return _get_nearest_enemy(targets)
+
+
+## Ortak hedefi bu bot mu seçti? O zaman ona ayrıca öncelik vermez, yoksa hedefini hiç değiştirmezdi.
+func _is_own_choice() -> bool:
+	return _party.targets.is_chosen_by(_player)
+
+
+func _describe_target(target: Enemy, shared: Enemy) -> void:
+	if intent != "Savaşıyor" or target == null or target != shared or _is_own_choice():
+		return
+	intent = _party.targets.get_shared_intent()
+
+
+## Dizilişteki yerinden uzaksa oraya yürür. Varana kadar durmaz, yarı yolda gidip gelmesin.
+func _take_slot() -> bool:
+	var slot: Vector3 = _party.formation.get_slot(self)
+	if slot == Vector3.INF:
+		_is_forming = false
+		return false
+	var distance: float = _distance_to_point(slot)
+	_is_forming = distance > (0.6 if _is_forming else _tuning.formation_slack)
+	if _is_forming:
+		_move_to(slot)
+	return _is_forming
+
+
+## Liderin yanında kimse kalmadıysa uzakta takılan düşmana gider, dalga beklemesin.
+func _go_to_far_enemy(leader: Player) -> bool:
+	var enemy: Enemy = _party.targets.get_far_enemy()
+	if enemy == null or _get_health_ratio() < _tuning.retreat_health:
+		return false
+	if _distance_to(enemy) <= _player._attack.attack_range:
+		_fight(_get_enemies(enemy.global_position), leader)
+	else:
+		_attack(enemy)
+	intent = "Uzaktaki düşmana gidiyor"
+	return true
 
 
 ## BotParty bu botu seçtiyse düşen müttefike gider ve kaldırır. Yapacak iş yoksa false.
@@ -243,6 +307,10 @@ func _try_revive() -> bool:
 ## Kaldırmaya gidebilir mi: canı yerinde ve boss'un hedefi değil.
 func is_safe() -> bool:
 	return not _is_retreating and _get_health_ratio() >= _tuning.retreat_health and not _boss_tactics.is_boss_target()
+
+
+func is_retreating() -> bool:
+	return _is_retreating
 
 
 ## Eşikler ayrı ki gidip gelmesin. Süre dolunca can dolmasa da savaşa döner.
@@ -290,14 +358,16 @@ func _get_health_ratio() -> float:
 	return float(_player.health.current_health) / float(_player.health.max_health)
 
 
+## Dizilişteki yerini korur. Lider kendisiyse (ölçümde host'un kahramanı) durur, diğerleri gelir.
 func _follow(leader: Player) -> void:
-	if leader == _player:
+	if _party.get_leader() != _player and _party.formation.get_slot(self) == Vector3.INF:
+		# Aciz ya da yeni kalkmış: yeri henüz yok, lidere yürür.
+		if _distance_to(leader) > _tuning.formation_spacing:
+			_move_to(leader.global_position)
+			return
+	elif _take_slot():
 		return
-	var distances: Array[float] = [_tuning.follow_tank, _tuning.follow_archer, _tuning.follow_support]
-	var is_near: bool = _distance_to(leader) <= distances[behavior]
-	if not is_near:
-		_move_to(leader.global_position)
-	elif not _player.is_idle():
+	if not _player.is_idle():
 		_player.halt()
 
 

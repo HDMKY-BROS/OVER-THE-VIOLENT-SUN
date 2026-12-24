@@ -28,10 +28,39 @@ const PATH: String = "res://scripts/ai/data/bot_tuning.tres"
 @export_range(0.5, 5.0, 0.1, "suffix:m") var danger_look_ahead: float = 1.5
 ## Destek, partinin ortasından en fazla bu kadar uzaklaşır.
 @export_range(1.0, 20.0, 0.5, "suffix:m") var support_leash: float = 5.0
-## Düşman yokken lidere yaklaştığı mesafe.
-@export_range(1.0, 15.0, 0.1, "suffix:m") var follow_tank: float = 3.5
-@export_range(1.0, 15.0, 0.1, "suffix:m") var follow_archer: float = 4.5
-@export_range(1.0, 15.0, 0.1, "suffix:m") var follow_support: float = 2.5
+
+@export_group("Diziliş")
+## Uzak menzillilerin tankın ne kadar arkasında durduğu.
+@export_range(1.0, 12.0, 0.5, "suffix:m") var ranged_depth: float = 6.5
+## İyileştiricinin tankın ne kadar arkasında durduğu.
+@export_range(1.0, 12.0, 0.5, "suffix:m") var support_depth: float = 3.5
+## Aynı sıradaki iki kahramanın arası.
+@export_range(1.0, 8.0, 0.1, "suffix:m") var formation_spacing: float = 2.8
+## Yerinden bu kadar uzaklaşan bot yerine döner. Küçük olursa sürekli kıpırdanır.
+@export_range(0.5, 8.0, 0.1, "suffix:m") var formation_slack: float = 2.0
+## Dizilişin her kararda yeni yöne dönme oranı. 1: hemen döner.
+@export_range(0.05, 1.0, 0.05) var formation_turn: float = 0.25
+
+@export_group("Ortak hedef")
+## Ortak hedef en az bu kadar süre değişmez (ölürse hemen değişir).
+@export_range(0.0, 10.0, 0.1, "suffix:s") var target_hold: float = 1.5
+## Yakın dövüş botu ortak hedefi bu kadar metre daha yakınmış gibi görür.
+@export_range(0.0, 20.0, 0.5, "suffix:m") var shared_bonus: float = 6.0
+## Yol düşmana en az bu kadar yaklaşmıyorsa ona ulaşılamaz sayılır.
+@export_range(0.5, 10.0, 0.5, "suffix:m") var reach_tolerance: float = 2.0
+## Boss dövüşünde bu kadar yakına gelen normal düşman önce temizlenir.
+@export_range(0.0, 15.0, 0.5, "suffix:m") var add_radius: float = 5.0
+
+@export_group("Arka sırayı koruma")
+## Uzak menzilli müttefikin bu kadar dibine gelen düşmanı bir yakın dövüşçü üstüne alır.
+@export_range(0.5, 10.0, 0.5, "suffix:m") var guard_radius: float = 3.0
+## Yakın dövüşçü en fazla bu kadar uzaktan yardıma gider.
+@export_range(1.0, 30.0, 0.5, "suffix:m") var guard_reach: float = 15.0
+
+@export_group("Uzakta takılan düşman")
+## Bu kadar ya da daha az düşman kaldıysa ve hiçbiri yakında değilse, far_wait sonra parti gidip bulur.
+@export_range(1, 20) var far_count: int = 3
+@export_range(0.0, 30.0, 0.5, "suffix:s") var far_wait: float = 4.0
 
 @export_group("Kaldırma")
 ## Düşenin çevresinde bu kadar düşman varsa önce orası temizlenir, sadece destek içeri girer. Boss sayılmaz.

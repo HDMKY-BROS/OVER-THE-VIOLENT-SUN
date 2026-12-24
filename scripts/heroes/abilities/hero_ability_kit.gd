@@ -23,6 +23,11 @@ func get_numbers() -> Dictionary[String, Dictionary]:
 	return {}
 
 
+## Yetenek ağır darbe mi, yani kombo patlatır mı (Combo)? Test botları sorar (issue #148).
+func is_heavy_blow(_skill_id: String) -> bool:
+	return false
+
+
 ## Yetenek gücüyle büyüyen miktar (hasar, kalkan, iyileştirme). bonus: ek çarpan, ör. ağacın kalkan bonusu.
 static func scale_amount(base: float, power: float, bonus: float = 1.0) -> int:
 	return roundi(base * power * bonus)

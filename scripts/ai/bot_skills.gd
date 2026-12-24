@@ -127,6 +127,8 @@ func _get_health(ally: Player) -> float:
 func try_attack(target: Enemy, enemies: Array[Enemy]) -> bool:
 	if _cast_timer > 0.0:
 		return false
+	if _try_combo(enemies):
+		return true
 	for slot: int in [4, 2, 1, 3]:
 		if not _player.abilities.can_cast(slot):
 			continue
@@ -139,6 +141,38 @@ func try_attack(target: Enemy, enemies: Array[Enemy]) -> bool:
 		_cast(slot, point)
 		return true
 	return false
+
+
+## Ağır darbesi olan bot, donmuş ya da yanan düşman menzildeyse onu patlatır. Hazır düşman yoksa beklemez.
+func _try_combo(enemies: Array[Enemy]) -> bool:
+	for slot: int in [1, 3, 4]:
+		if not _player.abilities.can_cast(slot):
+			continue
+		var skill: ArpgSkillData = _player.abilities.get_skill(slot)
+		if not _player.abilities._kit.is_heavy_blow(skill.id):
+			continue
+		for enemy: Enemy in enemies:
+			if is_combo_ready(enemy) and _is_in_reach(skill, enemy) \
+					and (slot != 4 or _is_worth_ultimate(enemy, enemies)):
+				_cast(slot, enemy.global_position)
+				_bot.intent = "Kombo yapıyor"
+				return true
+	return false
+
+
+static func is_combo_ready(enemy: Enemy) -> bool:
+	return enemy.status != null and (enemy.status.is_frozen() or enemy.status.is_burning())
+
+
+func _is_in_reach(skill: ArpgSkillData, enemy: Enemy) -> bool:
+	var reach: float = skill.radius if skill.target_type == ArpgSkillData.TargetType.SELF_INSTANT else skill.cast_range
+	return _bot._distance_to(enemy) <= reach * 0.9
+
+
+## Ulti tek zayıf düşmana harcanmaz.
+func _is_worth_ultimate(target: Enemy, enemies: Array[Enemy]) -> bool:
+	return target.is_elite or target.is_boss or target.is_miniboss \
+			or _bot._count_near(enemies, target.global_position, _tuning.cluster_radius) >= 3
 
 
 func _cast(slot: int, point: Vector3) -> void:

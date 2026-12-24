@@ -7,6 +7,7 @@ extends RefCounted
 ## Yeni diziliş: listeye bir satır ekle. heroes: HeroCatalog kimlikleri.
 const PRESETS: Array[Dictionary] = [
 	{"name": "Barok + Veyra + Solarion", "heroes": ["barok", "veyra", "solarion"]},
+	{"name": "Korgath + Aelira + Veyra", "heroes": ["korgath", "aelira", "veyra"]},
 	{"name": "Tanksız (Veyra + Solarion)", "heroes": ["veyra", "solarion"]},
 	{"name": "Barok + Barok + Veyra", "heroes": ["barok", "barok", "veyra"]},
 	{"name": "Üç uzak menzilli", "heroes": ["veyra", "veyra", "solarion"]},

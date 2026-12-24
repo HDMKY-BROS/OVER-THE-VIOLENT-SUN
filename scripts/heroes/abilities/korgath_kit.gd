@@ -28,6 +28,11 @@ func get_numbers() -> Dictionary[String, Dictionary]:
 	return NUMBERS
 
 
+## heavy_blow çağıran yetenekler.
+func is_heavy_blow(skill_id: String) -> bool:
+	return skill_id in ["korgath_q", "korgath_e", "korgath_r"]
+
+
 func get_passive_max() -> int:
 	return MAX_RAGE
 
