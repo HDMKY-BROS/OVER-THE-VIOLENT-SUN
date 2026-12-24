@@ -12,6 +12,8 @@ var _map: CombatTestMap
 var _members: VBoxContainer
 ## Listenin son çizilen hali, değişmediyse yeniden kurulmaz.
 var _shown_members: String = ""
+## Listedeki kahraman -> niyet yazısı. Niyet sık değişir, liste yeniden kurulmadan yazılır ki "Sil" basılabilsin.
+var _intent_labels: Dictionary[Player, Label] = {}
 var _hero_option: OptionButton
 var _behavior_option: OptionButton
 var _level_slider: HSlider
@@ -68,10 +70,12 @@ func _process(delta: float) -> void:
 	for player: Player in players:
 		rows.append(_describe(player))
 	if "\n".join(rows) == _shown_members:
+		_update_intents(players)
 		return
 	_shown_members = "\n".join(rows)
 	for child: Node in _members.get_children():
 		child.queue_free()
+	_intent_labels.clear()
 	for i: int in players.size():
 		var row := _panel._add_row(_members)
 		var label := Label.new()
@@ -80,6 +84,17 @@ func _process(delta: float) -> void:
 		row.add_child(label)
 		if players[i].is_bot() and multiplayer.is_server():
 			_panel._add_button(row, "Sil", _on_remove_pressed.bind(players[i].bot_id))
+			_intent_labels[players[i]] = Label.new()
+			_members.add_child(_intent_labels[players[i]])
+	_update_intents(players)
+
+
+## Botun o an ne yaptığı (issue #148). Bot sadece sunucuda düşündüğü için sadece host'ta görünür.
+func _update_intents(players: Array[Player]) -> void:
+	for player: Player in players:
+		var bot: AllyBot = AllyBot.find(player)
+		if bot != null and _intent_labels.has(player):
+			_intent_labels[player].text = "    %s" % bot.intent
 
 
 func _describe(player: Player) -> String:
