@@ -3,8 +3,8 @@ extends CanvasLayer
 ## Esc ile açılan durdurma menüsü (issue #144): Devam, Ayarlar, Ana menüye dön.
 ##
 ## Haritadan bağımsızdır: scenes/ui/pause_menu.tscn hangi haritaya eklenirse Esc orada bu menüyü
-## açar. Eklenmeyen haritada Esc'i MainMenu yakalar ve ana menüye döner. Şimdilik sadece
-## CombatTestMap ekler.
+## açar. Ana menüden açılan bütün haritalar ekler (Sefer bölümleri, Arena, Büyük Harita, Savaş
+## Testi). Eklenmeyen haritada (ör. test_map) Esc'i MainMenu yakalar ve ana menüye döner.
 ##
 ## Harita, menüyü ilk çocuğu yapmalıdır (move_child(menu, 0)). _unhandled_input sondan başa çalışır,
 ## böylece Esc'i önce açık ekranlar (V, T, C) ve yetenek hedefleme görür, en son menü.

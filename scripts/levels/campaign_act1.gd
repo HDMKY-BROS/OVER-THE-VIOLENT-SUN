@@ -10,6 +10,7 @@ extends Node3D
 
 const GROUND_SHADER: Shader = preload("res://scenes/shaders/diablo_ground.gdshader")
 const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/enemy.tscn")
+const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 
 # Poly Haven + Cairnfall CC0 PBR Dokuları
 const COBBLE_DIFF: Texture2D = preload("res://assets/textures/pbr/cobble_diff.jpg")
@@ -73,6 +74,10 @@ var _time: float = 0.0
 
 
 func _ready() -> void:
+	var pause_menu: Node = PAUSE_MENU_SCENE.instantiate()
+	add_child(pause_menu)
+	# İlk çocuk: Esc'i açık ekranlar ve yetenek hedefleme önce görsün.
+	move_child(pause_menu, 0)
 	_build_gothic_environment()
 	_build_campaign_world()
 	_build_ash_particles()

@@ -26,6 +26,7 @@ const BANNER_SHADER: Shader = preload("res://scenes/shaders/banner_wave.gdshader
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const ENEMY_SCENE_PATH: String = "res://scenes/enemies/enemy.tscn"
+const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 ## İstemcilere iletilen WaveManager sinyalleri (arayüz bunları dinler).
 const RELAYED_WAVE_SIGNALS: Array[StringName] = [
 	&"wave_started", &"enemy_count_changed", &"wave_cleared", &"intermission_updated", &"kills_changed",
@@ -70,6 +71,10 @@ var _time: float = 0.0
 
 
 func _ready() -> void:
+	var pause_menu: Node = PAUSE_MENU_SCENE.instantiate()
+	add_child(pause_menu)
+	# İlk çocuk: Esc'i açık ekranlar ve yetenek hedefleme önce görsün.
+	move_child(pause_menu, 0)
 	_build_environment_and_lighting()
 	_build_arena_geometry()
 	_build_ambient_embers()
@@ -337,7 +342,8 @@ func _confirm_client_hero() -> void:
 func _on_coop_player_died(p: Player) -> void:
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		return
-	get_tree().create_timer(COOP_REVIVE_DELAY).timeout.connect(func() -> void:
+	# false: oyun durmuşken (PauseMenu) süre ilerlemez.
+	get_tree().create_timer(COOP_REVIVE_DELAY, false).timeout.connect(func() -> void:
 		if is_instance_valid(p):
 			p.revive())
 

@@ -74,7 +74,8 @@ func _on_player_died() -> void:
 		# Co-op: sunucu canlandıracak, harita baştan başlamaz.
 		return
 	# Bu ekran (harita kapanınca) silinirse bağlantı da kopar, zamanlayıcı boşa çalışır.
-	get_tree().create_timer(restart_delay).timeout.connect(_restart_game)
+	# false: oyun durmuşken (PauseMenu) süre ilerlemez.
+	get_tree().create_timer(restart_delay, false).timeout.connect(_restart_game)
 
 
 func _on_player_revived() -> void:
