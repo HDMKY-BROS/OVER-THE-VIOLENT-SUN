@@ -16,10 +16,9 @@ extends Node
 ##
 ## "Tek Oyunculu" seçilince harita seçimi (MapSelectPanel) açılır. Seçilen harita World
 ## düğümünün altına yüklenir ve menü gizlenir.
-## Oyun içinde Esc'e basılınca harita kaldırılır ve menü geri gelir. Haritada durdurma menüsü
-## (PauseMenu, şimdilik sadece combat_test_01) varsa Esc'i o yakalar.
-## Menü sahnesi oyun boyunca kapanmadığı için Esc'i burada dinliyoruz. Böylece
-## harita sahnelerine (ör. test_map.tscn) menü kodu eklemek gerekmiyor.
+## Oyun içinde Esc'i haritadaki durdurma menüsü (PauseMenu) yakalar; ana menüye oradan dönülür.
+## Durdurma menüsü olmayan haritada (ör. test_map.tscn) Esc'i bu sahne yakalar: harita kaldırılır
+## ve menü geri gelir. Menü sahnesi oyun boyunca kapanmadığı için Esc burada da dinlenir.
 ##
 ## Ağ notu: tek oyunculu mod, istemcisi olmayan bir host olarak başlar.
 ## Bunun için OfflineMultiplayerPeer kullanılır: ağ bağlantısı açmaz ama
@@ -153,7 +152,7 @@ func _ready() -> void:
 	_show_menu()
 
 
-## Esc (ui_cancel) sadece oyun açıkken çalışır ve menüye döndürür.
+## Esc (ui_cancel) sadece oyun açıkken ve haritada PauseMenu yoksa buraya gelir, menüye döndürür.
 func _unhandled_input(event: InputEvent) -> void:
 	if _current_game == null:
 		return

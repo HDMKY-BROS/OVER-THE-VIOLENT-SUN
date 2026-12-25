@@ -9,11 +9,17 @@ extends Node3D
 ## Ağ notu: harita şimdilik tek oyunculudur. Ödülü sadece sunucu verir (multiplayer.is_server()),
 ## panel sadece görüntüdür.
 
+const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
+
 @onready var _player: Player = $Player
 @onready var _enemies: Node3D = $Enemies
 
 
 func _ready() -> void:
+	var pause_menu: Node = PAUSE_MENU_SCENE.instantiate()
+	add_child(pause_menu)
+	# İlk çocuk: Esc'i açık ekranlar ve yetenek hedefleme önce görsün.
+	move_child(pause_menu, 0)
 	var hud := ArenaHud.new()
 	hud.name = "ArenaHud"
 	add_child(hud)

@@ -9,6 +9,7 @@ extends Node3D
 const PEAK_GROUND_SHADER: Shader = preload("res://scenes/shaders/ashen_peak_ground.gdshader")
 const PORTAL_SHADER: Shader = preload("res://scenes/shaders/portal_vortex.gdshader")
 const ENEMY_SCENE: PackedScene = preload("res://scenes/enemies/enemy.tscn")
+const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 
 const COBBLE_DIFF: Texture2D = preload("res://assets/textures/pbr/cobble_diff.jpg")
 const COBBLE_NOR: Texture2D = preload("res://assets/textures/pbr/cobble_nor.jpg")
@@ -64,6 +65,10 @@ var _time: float = 0.0
 
 
 func _ready() -> void:
+	var pause_menu: Node = PAUSE_MENU_SCENE.instantiate()
+	add_child(pause_menu)
+	# İlk çocuk: Esc'i açık ekranlar ve yetenek hedefleme önce görsün.
+	move_child(pause_menu, 0)
 	_build_volcanic_environment()
 	_build_scurve_volcanic_world()
 	_build_ember_particles()
