@@ -24,6 +24,12 @@ const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen
 const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 ## Vaelor'un boss ayarları (issue #159). Sadece bu harita ister; Bölüm I ve II'deki "miniboss" eskisi gibi kalır.
 const VAELOR_PROFILE: BossProfile = preload("res://scripts/enemies/bosses/data/vaelor.tres")
+## Goblinin üç kademesi (issue #168). Sadece bu harita yükler.
+const MINION_SHEETS: Array[MinionSheet] = [
+	preload("res://scripts/enemies/sheets/data/goblin_raider.tres"),
+	preload("res://scripts/enemies/sheets/data/goblin_warrior.tres"),
+	preload("res://scripts/enemies/sheets/data/goblin_veteran.tres"),
+]
 
 ## Gerçek oyuncular ve botlar birlikte.
 const MAX_PARTY: int = HordeDirector.MAX_VIRTUAL_PLAYERS
@@ -60,6 +66,9 @@ func _ready() -> void:
 	horde.name = "HordeDirector"
 	horde.setup(self, $Enemies as Node3D)
 	horde.boss_profiles[VAELOR_PROFILE.archetype_id] = VAELOR_PROFILE
+	# İstemcide de: haritanın hazır olduğunu host'a bundan sonra bildirir, düşmanlar ondan sonra gelir (CoopMap).
+	for sheet: MinionSheet in MINION_SHEETS:
+		horde.minion_sheets[sheet.archetype_id] = sheet
 	add_child(horde)
 	# Ölçümden ve horde'dan önce bağlanır: sonuç, sayaçlar sıfırlanmadan ve yapılar geri gelmeden alınsın.
 	survival = SurvivalRun.new()

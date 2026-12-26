@@ -13,6 +13,9 @@ extends RefCounted
 ## - boss           -> Quaternius Dragon.glb (Bölüm I Bossu: Kül Lordu Malakor)
 ## - goblin         -> KayKit Skeleton_Minion.glb, küçük ve yeşil (yer tutucu, issue #78)
 ## - goblin_archer  -> KayKit Skeleton_Rogue.glb, küçük ve yeşil (yer tutucu, issue #78)
+## - goblin_raider  -> goblin ile aynı (issue #168)
+## - goblin_warrior -> KayKit Skeleton_Rogue.glb, daha iri ve kukuletalı (yer tutucu, issue #168)
+## - goblin_veteran -> KayKit Skeleton_Warrior.glb, en iri ve miğferli (yer tutucu, issue #168)
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 const SKELETON_MINION: PackedScene = preload("res://assets/models/enemies/Skeleton_Minion.glb")
@@ -71,7 +74,7 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 				["Dualwield_Melee_Attack_Slice", "Dualwield_Melee_Attack_Chop"],
 				["Dualwield_Melee_Attack_Stab"]
 			)
-		"goblin":
+		"goblin", "goblin_raider":
 			rig.bind_glb_model(
 				SKELETON_MINION,
 				1.45,
@@ -80,6 +83,26 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 				["Running_A", "Walking_A"],
 				["1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Horizontal"],
 				["1H_Melee_Attack_Chop"]
+			)
+		"goblin_warrior":
+			rig.bind_glb_model(
+				SKELETON_ROGUE,
+				1.85,
+				Color(0.50, 0.80, 0.28),
+				["Idle_Combat", "Idle"],
+				["Running_A", "Running_B"],
+				["1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Chop"],
+				["1H_Melee_Attack_Chop"]
+			)
+		"goblin_veteran":
+			rig.bind_glb_model(
+				SKELETON_WARRIOR,
+				2.30,
+				Color(0.42, 0.72, 0.30),
+				["Idle_Combat", "Idle"],
+				["Running_A", "Walking_D_Skeletons"],
+				["1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Diagonal"],
+				["Taunt", "1H_Melee_Attack_Chop"]
 			)
 		"goblin_archer":
 			rig.bind_glb_model(

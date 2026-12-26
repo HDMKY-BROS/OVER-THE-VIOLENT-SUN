@@ -35,6 +35,8 @@ var save_dc: int = 12
 var challenge_rating: int = 1
 ## Oyuncu sayısının XP çarpanı (issue #86).
 var xp_multiplier: float = 1.0
+## Karakter kâğıdındaki seviye (issue #168). 0: kâğıdı yok, üstüne gelince ad yazmaz.
+var sheet_level: int = 0
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -294,6 +296,24 @@ func apply_boss_profile(profile: BossProfile) -> void:
 	var block: StatBlock = profile.create_stat_block()
 	max_health = profile.max_health
 	damage = roundi(float(profile.damage) * (1.0 + block.sum_feats(&"attack_damage")))
+	_apply_stat_block(block)
+
+
+## Karakter kâğıtlı normal düşman (issue #168). Kâğıtta yazmayanlar temel tipten gelir.
+static func create_from_sheet(sheet: MinionSheet) -> EnemyArchetype:
+	var a: EnemyArchetype = create(sheet.base_archetype_id)
+	var block: StatBlock = sheet.create_stat_block()
+	a.id = sheet.archetype_id
+	a.display_name = sheet.display_name
+	a.sheet_level = sheet.level
+	a.challenge_rating = sheet.level
+	a.max_health = sheet.get_max_health(block)
+	a.damage = sheet.get_damage(block, a.is_ranged)
+	a._apply_stat_block(block)
+	return a
+
+
+func _apply_stat_block(block: StatBlock) -> void:
 	_set_combat_stats(block.get_armor_class(), block.get_attack_bonus(is_ranged),
 		block.get_fort(), block.get_ref(), block.get_will(), block.get_save_dc())
 
