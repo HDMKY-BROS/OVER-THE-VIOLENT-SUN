@@ -9,6 +9,7 @@ const KEEP_DISTANCE: StringName = &"keep_distance"
 const WALL: StringName = &"wall"
 const SWARM: StringName = &"swarm"
 const AMBUSHER: StringName = &"ambusher"
+const RETREATER: StringName = &"retreater"
 
 const NAMES: Dictionary[StringName, String] = {
 	RUNNER: "Koşucu",
@@ -17,9 +18,11 @@ const NAMES: Dictionary[StringName, String] = {
 	WALL: "Duvar",
 	SWARM: "Sürü",
 	AMBUSHER: "Pusucu",
+	RETREATER: "Geri çekilen",
 }
 
-## Düşman tipi -> profil. Burada olmayan tip (melee, boss'lar) eskisi gibi davranır.
+## Düşman tipi -> profil. Karakter kâğıtlı düşmanınki kâğıdındadır (MinionSheet.behavior).
+## Burada olmayan tip (melee, boss'lar) eskisi gibi davranır.
 const DEFAULTS: Dictionary[String, StringName] = {
 	"runner": RUNNER,
 	"goblin": FLANKER,
@@ -46,4 +49,6 @@ static func create(behavior_id: StringName) -> EnemyBehavior:
 			return SwarmBehavior.new()
 		AMBUSHER:
 			return AmbusherBehavior.new()
+		RETREATER:
+			return RetreaterBehavior.new()
 	return null

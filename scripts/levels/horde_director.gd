@@ -323,7 +323,14 @@ func _create_behavior(archetype_id: String, profile_id: StringName) -> EnemyBeha
 
 
 func get_behavior_id(archetype_id: String) -> StringName:
-	return behavior_overrides.get(archetype_id, BehaviorCatalog.DEFAULTS.get(archetype_id, &""))
+	return behavior_overrides.get(archetype_id, get_default_behavior_id(archetype_id))
+
+
+## F2'den değiştirilmemiş profil: varsa karakter kâğıdındaki, yoksa BehaviorCatalog.DEFAULTS.
+func get_default_behavior_id(archetype_id: String) -> StringName:
+	if minion_sheets.has(archetype_id):
+		return minion_sheets[archetype_id].behavior
+	return BehaviorCatalog.DEFAULTS.get(archetype_id, &"")
 
 
 ## profile_id boşsa tipin varsayılan profili geri gelir. Yaşayan düşmanlar da hemen değişir.
@@ -341,7 +348,9 @@ func set_behavior_override(archetype_id: String, profile_id: StringName) -> void
 
 func _retune_enemies() -> void:
 	for enemy: Enemy in _get_enemies():
-		enemy.retune(create_archetype(enemy.archetype_id, enemy.elite_affix, enemy.get_meta(SURVIVAL_META, null)))
+		# get_meta'nın varsayılanı null olunca Godot yine hata yazar, bu yüzden önce has_meta.
+		var survival: SurvivalWave = enemy.get_meta(SURVIVAL_META) if enemy.has_meta(SURVIVAL_META) else null
+		enemy.retune(create_archetype(enemy.archetype_id, enemy.elite_affix, survival))
 
 
 ## Haritaya giren her düşman (dalga ya da F2 > Genel) hazır olunca profilini alır.
@@ -382,7 +391,7 @@ func _process_queue(delta: float) -> void:
 	if survival != null:
 		enemy.set_meta(SURVIVAL_META, survival)
 		# Doğarken F2'deki profili aldı: denemede tipin varsayılanı geçerlidir.
-		enemy.set_behavior(_create_behavior(entry.archetype_id, BehaviorCatalog.DEFAULTS.get(entry.archetype_id, &"")))
+		enemy.set_behavior(_create_behavior(entry.archetype_id, get_default_behavior_id(entry.archetype_id)))
 	enemy.tree_exiting.connect(_on_wave_enemy_gone.bind(enemy, item["wave"]))
 	enemy_spawned.emit(enemy, item["wave"])
 

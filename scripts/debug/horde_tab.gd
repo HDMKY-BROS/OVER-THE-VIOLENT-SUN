@@ -215,7 +215,7 @@ func _on_behavior_selected(index: int) -> void:
 ## Seçili tipin varsayılanını ve şu anki profilini gösterir.
 func _refresh_behavior_option() -> void:
 	var archetype_id: String = _panel.archetype_ids[_type_option.selected]
-	var default_id: StringName = BehaviorCatalog.DEFAULTS.get(archetype_id, &"")
+	var default_id: StringName = _director.get_default_behavior_id(archetype_id)
 	_behavior_option.clear()
 	_behavior_option.add_item("Varsayılan (%s)" % BehaviorCatalog.NAMES.get(default_id, "eski"))
 	_behavior_option.set_item_metadata(0, &"")

@@ -10,6 +10,8 @@ extends EnemySheet
 @export var display_name: String = ""
 ## Burada yazmayan her şey (hız, menzil, saldırı hızı, ödül, taraf) bu EnemyArchetype tipinden gelir.
 @export var base_archetype_id: String = "melee"
+## BehaviorCatalog'daki davranış, ör. &"flanker". Boşsa hedefe düz koşan eski davranış.
+@export var behavior: StringName = &""
 
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.
