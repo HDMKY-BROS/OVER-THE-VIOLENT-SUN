@@ -25,6 +25,8 @@ static func get_click_hit(player: Player, screen_position: Vector2) -> Dictionar
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query)
 	var enemy := hit.get("collider") as Enemy
 	CursorManager.set_enemy_hovered(enemy != null and not enemy.health.is_dead())
+	if enemy != null:
+		enemy.show_name_tag()  # Karakter kâğıdı olmayan düşmanda bir şey yapmaz (issue #168).
 	return hit
 
 

@@ -28,6 +28,8 @@ signal boss_summon_requested(origin: Vector3)
 const HASTED_MULTIPLIER: float = 1.32
 ## Saklanan düşmanın saydamlığı (0 = görünür, 1 = hiç görünmez).
 const HIDDEN_TRANSPARENCY: float = 0.82
+## Fare düşmandan çekilince ad yazısı bu kadar sonra kaybolur. Player.ENEMY_HOVER_INTERVAL'dan uzun olmalı.
+const NAME_TAG_SECONDS: float = 0.15
 
 ## Düşmanın yürüme hızı.
 @export_range(0.5, 20.0, 0.1, "suffix:m/s") var move_speed: float = 3.5
@@ -56,6 +58,8 @@ var zone_tag: String = ""
 var aggro_range: float = 0.0
 var gold_reward: int = 12
 var xp_reward: int = 20
+## Karakter kâğıdındaki seviye. 0: kâğıdı yok (issue #168).
+var sheet_level: int = 0
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
 ## Sadece sunucuda dolar, set_behavior ile değişir.
@@ -114,6 +118,8 @@ var net_boss: Vector4 = Vector4.ZERO:
 			_apply_net_boss()
 var _boss_visual: BossVisual
 var _mark_ring: MeshInstance3D
+var _name_tag: Label3D
+var _name_tag_time: float = 0.0
 var _net_sync: MultiplayerSynchronizer
 
 
@@ -221,6 +227,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	archetype_id = a.id
 	faction = a.faction
 	display_name = a.display_name
+	sheet_level = a.sheet_level
 	move_speed = a.move_speed
 	is_ranged = a.is_ranged
 	is_boss = a.is_boss
@@ -265,8 +272,12 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 				_health_bar.size = Vector2(78.0, 9.0)
 			"runner", "spider":
 				_health_bar.height = 1.65
-			"goblin", "goblin_archer":
+			"goblin", "goblin_archer", "goblin_raider":
 				_health_bar.height = 1.9
+			"goblin_warrior":
+				_health_bar.height = 2.3
+			"goblin_veteran":
+				_health_bar.height = 2.75
 			_:
 				_health_bar.height = 2.35
 
@@ -274,6 +285,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 ## Sunucuda çalışır: hedefi günceller, durum etkilerini ve saldırıları yürütür.
 func _physics_process(delta: float) -> void:
 	_update_visual_tint()
+	_update_name_tag(delta)
 
 	if not multiplayer.is_server():
 		return
@@ -825,7 +837,41 @@ func _archetype_from_net() -> EnemyArchetype:
 	if parts.size() > 2:
 		is_elite = true
 		elite_affix = parts[2]
+	# Kâğıtlı düşman (issue #168): ad, seviye ve görünüş haritanın kâğıdından gelir.
+	var director: HordeDirector = HordeDirector.find_for(self)
+	if director != null and director.minion_sheets.has(parts[0]):
+		return EnemyArchetype.create_from_sheet(director.minion_sheets[parts[0]])
 	return EnemyArchetype.create(parts[0], parts[1].to_int())
+
+
+## Yerelde çalışır (PlayerRaycast): fare bu düşmanın üstünde. Sadece karakter kâğıtlı düşmanda ad ve seviye yazar.
+func show_name_tag() -> void:
+	if sheet_level <= 0 or net_hidden or health.is_dead():
+		return
+	if _name_tag == null:
+		_name_tag = Label3D.new()
+		_name_tag.text = "%s, Sv %d" % [display_name, sheet_level]
+		_name_tag.outline_modulate = Color(0.04, 0.02, 0.05, 0.95)
+		_name_tag.outline_size = 9
+		_name_tag.font_size = 32
+		# Kamera uzaklaşsa da ekranda aynı boyda kalsın.
+		_name_tag.fixed_size = true
+		_name_tag.pixel_size = 0.0007
+		_name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_name_tag.no_depth_test = true
+		_name_tag.position.y = _health_bar.height if _health_bar != null else 2.35
+		_name_tag.offset.y = 44.0  # Can barının ve durum simgelerinin üstünde kalsın.
+		add_child(_name_tag)
+	_name_tag_time = NAME_TAG_SECONDS
+	_name_tag.show()
+
+
+func _update_name_tag(delta: float) -> void:
+	if _name_tag_time <= 0.0:
+		return
+	_name_tag_time -= delta
+	if _name_tag_time <= 0.0:
+		_name_tag.hide()
 
 
 func _ensure_status_component() -> void:

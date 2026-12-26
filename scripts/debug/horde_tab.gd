@@ -153,7 +153,7 @@ func _build_behavior_controls() -> void:
 	_panel._add_header(self, "Davranış değiştir")
 	var row := _panel._add_row(self)
 	_type_option = _add_option(row)
-	for id: String in CombatDebugPanel.ARCHETYPE_IDS:
+	for id: String in _panel.archetype_ids:
 		_type_option.add_item(id)
 	_behavior_option = _add_option(row)
 	_type_option.item_selected.connect(func(_index: int) -> void: _refresh_behavior_option())
@@ -207,14 +207,14 @@ func _on_faction_war_toggled(pressed: bool) -> void:
 
 func _on_behavior_selected(index: int) -> void:
 	var profile_id: StringName = _behavior_option.get_item_metadata(index)
-	var archetype_id: String = CombatDebugPanel.ARCHETYPE_IDS[_type_option.selected]
+	var archetype_id: String = _panel.archetype_ids[_type_option.selected]
 	_director.set_behavior_override(archetype_id, profile_id)
 	_panel._show_status("%s: %s" % [archetype_id, _behavior_option.get_item_text(index)])
 
 
 ## Seçili tipin varsayılanını ve şu anki profilini gösterir.
 func _refresh_behavior_option() -> void:
-	var archetype_id: String = CombatDebugPanel.ARCHETYPE_IDS[_type_option.selected]
+	var archetype_id: String = _panel.archetype_ids[_type_option.selected]
 	var default_id: StringName = BehaviorCatalog.DEFAULTS.get(archetype_id, &"")
 	_behavior_option.clear()
 	_behavior_option.add_item("Varsayılan (%s)" % BehaviorCatalog.NAMES.get(default_id, "eski"))

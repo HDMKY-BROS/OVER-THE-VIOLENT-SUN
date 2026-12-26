@@ -199,7 +199,7 @@ func _build_result(reason: String) -> Dictionary:
 		"wave": reached_wave,
 		"seconds": snappedf(elapsed, 0.1),
 		"killer_type": killer,
-		"killer": EnemyArchetype.create(killer).display_name if not killer.is_empty() else "",
+		"killer": _director.create_archetype(killer).display_name if not killer.is_empty() else "",
 		"party": party,
 	}
 

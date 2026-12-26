@@ -45,6 +45,9 @@ const BOSS_SPAWN_DISTANCE: float = 7.0
 ## Vaelor (tek) bu hayatta kalma dalgasının çarpanlarıyla doğar.
 const BOSS_TEST_WAVE: int = 5
 
+## Listedeki tipler: ARCHETYPE_IDS ve haritanın karakter kâğıtlı düşmanları (HordeDirector.minion_sheets).
+var archetype_ids: PackedStringArray = ARCHETYPE_IDS.duplicate()
+
 var _panel: PanelContainer
 var _tabs: TabContainer
 var _stats_label: Label
@@ -199,6 +202,9 @@ func _add_horde_tab() -> void:
 	var director: HordeDirector = _get_horde_director()
 	if director == null:
 		return
+	for id: String in director.minion_sheets:
+		archetype_ids.append(id)
+		_archetype_option.add_item(id)
 	var scroll := ScrollContainer.new()
 	scroll.name = "Horde"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -234,7 +240,7 @@ func _build_general_tab(box: VBoxContainer) -> void:
 	_add_header(box, "Düşman")
 	_archetype_option = OptionButton.new()
 	_archetype_option.focus_mode = Control.FOCUS_NONE
-	for id: String in ARCHETYPE_IDS:
+	for id: String in archetype_ids:
 		_archetype_option.add_item(id)
 	box.add_child(_archetype_option)
 
@@ -424,7 +430,7 @@ func _spawn_at_mouse(screen_position: Vector2) -> void:
 	if point == null:
 		_show_status("Fare zemini göstermiyor.")
 		return
-	var archetype_id: String = ARCHETYPE_IDS[maxi(_archetype_option.selected, 0)]
+	var archetype_id: String = archetype_ids[maxi(_archetype_option.selected, 0)]
 	spawn_enemies(archetype_id, _spawn_count, point as Vector3)
 
 

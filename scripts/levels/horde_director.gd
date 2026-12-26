@@ -59,6 +59,9 @@ var behavior_overrides: Dictionary[String, StringName] = {}
 var selected_wave: HordeWave
 ## Tip -> boss ayarları (issue #159). Harita doldurur; boşsa tip sabit değerleriyle kalır.
 var boss_profiles: Dictionary[String, BossProfile] = {}
+## Tip -> normal düşmanın karakter kâğıdı (issue #168). Harita sunucuda da istemcide de doldurur; haritayla
+## birlikte silinir, başka haritaya geçmez.
+var minion_sheets: Dictionary[String, MinionSheet] = {}
 
 # --- Durum (sadece sunucuda dolar) ---
 ## Dalgalar wave_interval'da bir kendiliğinden geliyor mu?
@@ -118,6 +121,15 @@ func _physics_process(delta: float) -> void:
 	# Önceki dalga daha doğamadıysa (en fazla düşman sınırı) yenisi üstüne binmesin.
 	if _wave_timer <= 0.0 and _queue.is_empty():
 		send_wave()
+
+
+## Bu düğümün içinde olduğu haritanın yöneticisi. Harita HordeDirector kullanmıyorsa null.
+## Gruptaki ilk düğüm yetmez: harita değişirken eskisi henüz silinmemiş olabilir.
+static func find_for(node: Node) -> HordeDirector:
+	for candidate: Node in node.get_tree().get_nodes_in_group(GROUP):
+		if candidate.get_parent().is_ancestor_of(node):
+			return candidate as HordeDirector
+	return null
 
 
 # --- Dalga kontrolü (sunucu) ---
@@ -270,20 +282,23 @@ func describe_player_count() -> String:
 
 ## Verilen tipin değerleri. survival null ise şu anki F2 ayarlarıyla (seviye, oyuncu sayısı, çarpanlar,
 ## taraf). Doluysa o dalganın sabit değerleriyle: oyuncu seviye atlayınca yaşayan düşman güçlenmez.
+## Kâğıtlı düşmana (minion_sheets) seviye, oyuncu sayısı ve hayatta kalma çarpanı uygulanmaz.
 func create_archetype(archetype_id: String, affix: String = "", survival: SurvivalWave = null) -> EnemyArchetype:
-	var a: EnemyArchetype = EnemyArchetype.create(archetype_id, 1)
+	var sheet: MinionSheet = minion_sheets.get(archetype_id)
+	var a: EnemyArchetype = EnemyArchetype.create_from_sheet(sheet) if sheet != null else EnemyArchetype.create(archetype_id, 1)
 	if boss_profiles.has(archetype_id):
 		a.apply_boss_profile(boss_profiles[archetype_id])
-	var health: float
-	var damage: float
-	if survival != null:
+	var health: float = float(a.max_health)
+	var damage: float = float(a.damage)
+	if survival != null and sheet == null:
 		# Parti büyüklüğü bu çarpanların içindedir (SurvivalCurve.get_wave).
 		health = float(a.max_health) * (survival.boss_health_multiplier if a.is_miniboss else survival.health_multiplier)
 		damage = float(a.damage) * survival.damage_multiplier
 		# Zırh sınıfı, isabet ve kurtarmalar. Buradan gelen can ve hasar kullanılmaz.
 		a.apply_level(survival.enemy_level, 1)
-	else:
-		a.apply_level(get_enemy_level(), get_player_count())
+	elif survival == null:
+		if sheet == null:
+			a.apply_level(get_enemy_level(), get_player_count())
 		a.move_speed *= speed_multiplier
 		health = float(a.max_health) * health_multiplier
 		damage = float(a.damage) * damage_multiplier

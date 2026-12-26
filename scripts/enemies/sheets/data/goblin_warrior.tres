@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MinionSheet" format=3]
+
+[ext_resource type="Resource" path="res://scripts/enemies/sheets/data/goblin_class.tres" id="1_class"]
+[ext_resource type="Script" path="res://scripts/enemies/sheets/minion_sheet.gd" id="2_sheet"]
+
+[resource]
+script = ExtResource("2_sheet")
+display_name = "Goblin Savaşçı"
+base_archetype_id = "goblin"
+weapon_damage = 14
+ac_armor = 3
+threat_points = 3
+archetype_id = "goblin_warrior"
+level = 3
+stats = PackedInt32Array(14, 14, 12, 8, 10, 8)
+class_data = ExtResource("1_class")
+feats = Array[StringName]([&"agir_darbe"])
