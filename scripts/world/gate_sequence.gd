@@ -4,7 +4,7 @@ extends Node3D
 ##
 ## Geçitteki bütün noktalar bu düğümün altındadır (batıdan doğuya):
 ##   WestReturnPoint     geçit önü meydanında bir nokta: geçidin içinde kalan oyuncu buraya ışınlanır
-##   GateMouth           barikat ve asker yer tutucuları
+##   GateMouth           barikat ve askerler (görünüşleri human_model.gd)
 ##   SafeZone            güvenli bölgenin merkezi: sivil buraya girince kurtarılır (CivilianManager)
 ##   PlayerBlockZone     sadece oyuncuları durduran alan ve görünmez duvar (player_block_zone.gd)
 ##   RockfallTrigger     kaya hattı: Rocks (görünen kayalar), RockBody (kayaların çarpışması),
@@ -45,6 +45,8 @@ const HOLD_LINE: String = "Arkayı tutun!"
 ## Askerin sözü en fazla bu sıklıkla çıkar (saniye).
 const SPEECH_COOLDOWN: float = 3.0
 const SPEECH_TIME: float = 2.4
+## Söz, askerin ayağından bu kadar yukarıda çıkar (m).
+const SOLDIER_SPEECH_HEIGHT: float = 2.7
 const BANNER_TIME: float = 4.0
 ## Kapandıktan sonra kaya hattının doğusu bu sıklıkla kontrol edilir (saniye).
 const GUARD_INTERVAL: float = 0.25
@@ -66,7 +68,7 @@ const TELEPORT_SPACING: float = 1.6
 @export var rock_body: StaticBody3D
 ## Kaya hattı ve doğusu (RockfallTrigger/EastSide/CollisionShape3D, kutu).
 @export var east_side: CollisionShape3D
-## Asker yer tutucuları (GateMouth/Soldiers).
+## Askerler (GateMouth/Soldiers).
 @export var soldiers_root: Node3D
 @export var soldier_rally_point: Node3D
 ## Işınlanan oyuncunun gittiği yer (geçit önü meydanı).
@@ -605,7 +607,7 @@ func _soldier_speech_pos(near: Vector3 = Vector3.INF) -> Vector3:
 				best = s
 				best_d = d
 	if best != null:
-		return best.global_position + Vector3.UP * 1.8
+		return best.global_position + Vector3.UP * SOLDIER_SPEECH_HEIGHT
 	return (block_zone.global_position if block_zone != null else global_position) + Vector3.UP * 2.5
 
 
