@@ -37,6 +37,16 @@ const DITHER_SHADER: Shader = preload("res://scenes/shaders/occlusion_dither.gds
 ## Kaynak malzeme -> dither malzemesi (aynı renk için tek malzeme).
 static var _dither_cache: Dictionary = {}
 
+## Sinematikte açılır: hiçbir şey soldurulmaz, silüet kapanır (issue #169). Normalde kapalı.
+var is_suspended: bool = false:
+	set(value):
+		is_suspended = value
+		_timer = 0.0
+		if value:
+			_clear_all()
+			if _player != null and _player.has_method(&"set_silhouette_active"):
+				_player.call(&"set_silhouette_active", false)
+
 var _player: Node3D
 var _timer: float = 0.0
 ## ScatterLayer -> { kopya_no: true } şu an soluk olanlar.
@@ -54,7 +64,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	if _player == null:
+	if _player == null or is_suspended:
 		return
 	_timer -= delta
 	if _timer > 0.0:

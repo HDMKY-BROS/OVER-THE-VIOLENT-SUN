@@ -51,6 +51,8 @@
 [ext_resource type="Script" path="res://scripts/world/gate_sequence.gd" id="49_gateseq"]
 [ext_resource type="Script" path="res://scripts/world/player_block_zone.gd" id="50_pblock"]
 [ext_resource type="Script" path="res://scripts/levels/bridge_map.gd" id="51_bmap"]
+[ext_resource type="PackedScene" path="res://scenes/cinematics/cinematic_director.tscn" id="52_cine"]
+[ext_resource type="Script" path="res://scripts/cinematics/cinematic_shot.gd" id="53_shot"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_f43kd"]
 
@@ -4314,3 +4316,34 @@ editor_description = "Askerlerin çekildiği yer: kaya hattının doğusu"
 [node name="CivilianRallyPoint" type="Marker3D" parent="GecitDuzeni"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36, 0, 0)
 editor_description = "Toplanma noktası: kaya hattının doğusu, kurtarılan siviller burada bekler"
+
+[node name="Sinematik" parent="GecitDuzeni" node_paths=PackedStringArray("spawners", "hero_anchor", "debug_sequence") instance=ExtResource("52_cine")]
+editor_description = "Sinematik sahneler (issue #169): scripts/cinematics/cinematic_director.gd. Her sahne bir düğüm, çocukları sırayla oynayan planlar."
+spawners = [NodePath("../../HordeSpawner"), NodePath("../../GoblinSpawner")]
+hero_anchor = NodePath("KahramanYani")
+debug_sequence = NodePath("DenemeSahnesi")
+
+[node name="KahramanYani" type="Node3D" parent="GecitDuzeni/Sinematik"]
+editor_description = "Sahne başlayınca kahramanın yerine ve yönüne gelir. Altındaki işaretler kahramana göredir, kahramanın önü -Z."
+
+[node name="Bas" type="Marker3D" parent="GecitDuzeni/Sinematik/KahramanYani"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+editor_description = "Kahramanın başı: kamerayla arasına engel girerse kamera buraya yaklaşır"
+
+[node name="OmuzKamera" type="Marker3D" parent="GecitDuzeni/Sinematik/KahramanYani"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 2.2, 3)
+editor_description = "Kameranın yeri: kahramanın sağ omzunun arkası"
+
+[node name="OmuzBakis" type="Marker3D" parent="GecitDuzeni/Sinematik/KahramanYani"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, -8)
+editor_description = "Kameranın baktığı nokta: kahramanın önü"
+
+[node name="DenemeSahnesi" type="Node" parent="GecitDuzeni/Sinematik"]
+editor_description = "Debug sürümde L tuşu oynatır: kamera omza iner, bekler, geri yükselir."
+
+[node name="Omuz" type="Node" parent="GecitDuzeni/Sinematik/DenemeSahnesi" node_paths=PackedStringArray("camera_point", "look_at_point", "clear_from")]
+script = ExtResource("53_shot")
+camera_point = NodePath("../../KahramanYani/OmuzKamera")
+look_at_point = NodePath("../../KahramanYani/OmuzBakis")
+clear_from = NodePath("../../KahramanYani/Bas")
+duration = 4.0

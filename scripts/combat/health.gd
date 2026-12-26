@@ -38,6 +38,9 @@ var death_threshold: int = 0
 var current_shield: int = 0
 var _shield_timer: float = 0.0
 var invulnerable_timer: float = 0.0
+## Sinematik koruması: hasar sessizce yok sayılır, "KAÇINDI!" yazmaz (issue #169). Normalde kapalı.
+var _is_protected: bool = false
+var _protection_left: float = 0.0
 ## Son hasarın kalkana giden kısmı (tehdit hesabı, issue #87).
 var last_absorbed: int = 0
 
@@ -52,6 +55,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if invulnerable_timer > 0.0:
 		invulnerable_timer = maxf(invulnerable_timer - delta, 0.0)
+	if _protection_left > 0.0:
+		_protection_left -= delta
 	if _shield_timer > 0.0:
 		_shield_timer -= delta
 		if _shield_timer <= 0.0 and current_shield > 0:
@@ -63,6 +68,12 @@ func set_invulnerable(duration: float) -> void:
 	if not multiplayer.is_server():
 		return
 	invulnerable_timer = maxf(invulnerable_timer, duration)
+
+
+## Sunucu çağırır: sessiz korumayı açar ya da kapatır. linger: kapandıktan sonra kaç saniye daha sürsün.
+func set_protected(value: bool, linger: float = 0.0) -> void:
+	_is_protected = value
+	_protection_left = 0.0 if value else linger
 
 
 func is_dead() -> bool:
@@ -125,6 +136,8 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 	if not multiplayer.is_server():
 		return 0
 	if amount <= 0 or is_dead():
+		return 0
+	if _is_protected or _protection_left > 0.0:
 		return 0
 	if invulnerable_timer > 0.0:
 		var owner_3d := get_parent() as Node3D

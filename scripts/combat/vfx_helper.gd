@@ -263,11 +263,20 @@ static func _make_crescent_mesh(radius: float, color: Color, thickness: float) -
 	return st.commit()
 
 
+## Yüzen yazıların grubu (sinematik başlarken ekrandakiler gizlenir).
+const FLOATING_TEXT_GROUP: StringName = &"floating_texts"
+## Sinematikte yeni yüzen yazı (hasar, altın, XP) çıkmaz (CinematicDirector). Normalde kapalı.
+static var is_text_suppressed: bool = false
+
+
 static func spawn_floating_text(parent: Node, pos: Vector3, text: String, color: Color, big: bool = false) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
 	_relay(parent, &"spawn_floating_text", [pos, text, color, big])
+	if is_text_suppressed:
+		return
 	var label := Label3D.new()
+	label.add_to_group(FLOATING_TEXT_GROUP)
 	label.text = text
 	label.modulate = color
 	label.outline_modulate = Color(0.04, 0.04, 0.07, 0.96)

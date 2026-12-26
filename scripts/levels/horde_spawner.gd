@@ -48,6 +48,9 @@ extends Node3D
 ## Açıksa nüfusu kendisi tamamlar (eskisi gibi). Kapalıysa düşman sadece spawn_at ile doğar.
 @export var auto_fill: bool = true
 
+## Sinematikte açılır: yeni düşman doğmaz, bekleyen süreler durur (issue #169). Normalde kapalı.
+var is_held: bool = false
+
 ## Navmesh yüzeyi yerden bu kadar yukarıdadır (enemy.tscn > NavigationAgent3D.path_height_offset).
 const NAVMESH_HEIGHT: float = 0.5
 
@@ -71,7 +74,7 @@ func _ready() -> void:
 ## Sunucuda çalışır: bekleyen yeniden doğmaları sayar ve süresi dolanı doğurur.
 ## Grup: süresi dolan eksikler group_size kadar birikince birlikte doğar.
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server() or _respawn_timers.is_empty():
+	if not multiplayer.is_server() or is_held or _respawn_timers.is_empty():
 		return
 	var ready: int = 0
 	for i: int in range(_respawn_timers.size()):

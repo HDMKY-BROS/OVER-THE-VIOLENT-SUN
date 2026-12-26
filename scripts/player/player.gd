@@ -90,6 +90,9 @@ var greed_timer: float = 0.0
 var massacre_streak: int = 0
 var massacre_timer: float = 0.0
 var controls_locked: bool = false
+## Sinematik kilidi (issue #169): set_cinematic_lock ile değişir. controls_locked'dan ayrıdır, onu Arena
+## ve sefer bölümleri kullanıyor. Ölüm ve canlanma bunu değiştirmez.
+var is_cinematic_locked: bool = false
 ## Stat sistemi (issue #81). null: kapalı, kahraman eski değerleriyle oynanır.
 ## enable_stats() ile açılır. Şimdilik sadece combat_test_01 açıyor.
 var stat_block: StatBlock
@@ -484,7 +487,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 
 ## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
 func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
-	if not multiplayer.is_server() or controls_locked or health.is_dead() or is_down() or abilities.is_casting():
+	if not multiplayer.is_server() or is_input_locked() or health.is_dead() or is_down() or abilities.is_casting():
 		return false
 	if evade_charges <= 0:
 		return false
@@ -694,7 +697,7 @@ func is_locally_controlled() -> bool:
 
 ## Yetenek (HUD tıklaması veya kısayol) ile hedefleme/kullanım başlatır.
 func trigger_skill_slot(slot_index: int) -> void:
-	if controls_locked or health.is_dead() or is_lying() or not is_locally_controlled():
+	if is_input_locked() or health.is_dead() or is_lying() or not is_locally_controlled():
 		return
 	var skill: ArpgSkillData = abilities.get_skill(slot_index)
 	if skill == null or skill.target_type == ArpgSkillData.TargetType.PASSIVE:
@@ -733,7 +736,7 @@ func sync_navigation_after_dash(new_pos: Vector3) -> void:
 
 ## Girdi her bilgisayarda yerelde okunur. Sadece yetkili oyuncu sunucuya emir gönderir.
 func _unhandled_input(event: InputEvent) -> void:
-	if controls_locked or not is_locally_controlled():
+	if is_input_locked() or not is_locally_controlled():
 		return
 
 	# Test için 1-5 ile kahraman geçişi
@@ -910,7 +913,7 @@ func _send_interact_order(prop: InteractableProp) -> void:
 
 ## Yerelde çalışır: mini haritaya sağ tık. En yakın yürünebilir noktaya normal yürüme emri gönderir.
 func order_move_from_minimap(world_pos: Vector3) -> void:
-	if controls_locked or health.is_dead() or not is_locally_controlled():
+	if is_input_locked() or health.is_dead() or not is_locally_controlled():
 		return
 	var destination: Vector3 = get_ground_point(world_pos)
 	var nav_map: RID = get_world_3d().navigation_map
@@ -923,7 +926,7 @@ func order_move_from_minimap(world_pos: Vector3) -> void:
 
 ## Yerelde çalışır: ping isteğini sunucuya gönderir (Alt + sol tık, zeminde ya da mini haritada).
 func send_ping(world_pos: Vector3) -> void:
-	if controls_locked or health.is_dead() or not is_locally_controlled():
+	if is_input_locked() or health.is_dead() or not is_locally_controlled():
 		return
 	_request_ping.rpc_id(1, world_pos)
 
@@ -950,7 +953,7 @@ func _get_ping_point(screen_position: Vector2) -> Vector3:
 # --- Sunucu Yetkili RPC İşleyicileri ---
 
 func _is_valid_order_sender() -> bool:
-	if not multiplayer.is_server() or health.is_dead():
+	if not multiplayer.is_server() or is_cinematic_locked or health.is_dead():
 		return false
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	return sender_id == 0 or sender_id == get_multiplayer_authority()
@@ -1200,7 +1203,7 @@ func _process(delta: float) -> void:
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_hold_move_armed = false
 	# Diablo tarzı sol tık basılı tutarak akıcı yürüme (UI üstünde veya hedeflemede değilken)
-	if not controls_locked and is_locally_controlled() and not health.is_dead():
+	if not is_input_locked() and is_locally_controlled() and not health.is_dead():
 		if _aiming_skill_index == -1 and not _awaiting_attack_move_click and _pending_interactable == null and not _has_attack_target:
 			if _hold_move_armed:
 				var vp: Viewport = get_viewport()
@@ -1221,7 +1224,7 @@ func _process(delta: float) -> void:
 func _update_enemy_hover(delta: float) -> void:
 	if not is_locally_controlled():
 		return
-	if health.is_dead():
+	if health.is_dead() or is_cinematic_locked:
 		CursorManager.set_enemy_hovered(false)
 		return
 	_enemy_hover_timer -= delta
@@ -1652,6 +1655,26 @@ func halt() -> void:
 	_attack_move_active = false
 	_nav_agent.target_position = global_position
 	velocity = Vector3.ZERO
+
+
+func is_input_locked() -> bool:
+	return controls_locked or is_cinematic_locked
+
+
+## Her bilgisayarda çalışır (CinematicDirector). Açılınca bütün emirler, hedefleme ve yarım kalan
+## yetenek iptal olur; harcanan mana ve bekleme süresi geri gelmez.
+func set_cinematic_lock(value: bool) -> void:
+	is_cinematic_locked = value
+	var fader := get_node_or_null(^"OcclusionFader") as OcclusionFader
+	if fader != null:
+		fader.is_suspended = value
+	if not value:
+		return
+	_cancel_all_targeting()
+	_hold_move_armed = false
+	_cancel_swing()
+	_cancel_cast()
+	halt()
 
 
 ## DownedState çağırır (sunucuda ve istemcide): modeli yatırır ya da kaldırır.

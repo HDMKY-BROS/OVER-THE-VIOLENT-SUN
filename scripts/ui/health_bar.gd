@@ -18,6 +18,10 @@ const COLOR_STUNNED := Color("ffd94a")
 const COLOR_CHILLED := Color("9ed8ff")
 const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
+## Sinematikte bütün barlar gizlenir (CinematicDirector). Bar her karede kendini açtığı için dışarıdan
+## visible ile gizlenemez. İşlemesi durdurulmuş barlara dokunulmaz.
+static var is_suppressed: bool = false
+
 @export var health: Health
 @export_range(0.0, 5.0, 0.05, "suffix:m") var height: float = 2.35
 @export var fill_color: Color = Color(0.88, 0.20, 0.20)
@@ -46,7 +50,7 @@ func set_status_flags(flags: int) -> void:
 
 func _process(_delta: float) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
-	if health == null or _anchor == null or camera == null:
+	if is_suppressed or health == null or _anchor == null or camera == null:
 		visible = false
 		return
 

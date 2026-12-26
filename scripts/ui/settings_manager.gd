@@ -28,7 +28,7 @@ const REBINDABLE: Dictionary[StringName, String] = {
 	&"center_on_hero": "Karaktere odaklan",
 }
 ## InputMap'te olmayan ama kodda sabit kullanılan tuşlar (Esc ve test tuşları).
-const RESERVED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F2, KEY_F3, KEY_F4, KEY_J, KEY_K]
+const RESERVED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F2, KEY_F3, KEY_F4, KEY_J, KEY_K, KEY_L]
 
 var file_path: String = "user://settings.cfg"
 

@@ -92,6 +92,15 @@ var _mouse_inside_window: bool = false
 var diablo_follow_mode: bool = false
 ## true: kamera kahramana kilitli ve onu takip eder. false: serbest (MOBA) kamera.
 var is_camera_locked: bool = false
+## Sinematikte açılır: tuşlar, tekerlek ve kenar kaydırma çalışmaz, kamera yerinde bekler (issue #169).
+var is_cinematic_locked: bool = false:
+	set(value):
+		is_cinematic_locked = value
+		_end_drag()
+		_is_peeking = false
+		# Sahne Space ile atlandıysa aynı basış kamerayı kahramana kaydırmasın.
+		_ignores_focus_key = true
+var _ignores_focus_key: bool = false
 var _shake_trauma: float = 0.0
 var _shake_time: float = 0.0
 
@@ -126,6 +135,7 @@ func _ready() -> void:
 	is_camera_locked = SettingsManager.camera_locked
 	var hud := CameraHud.new()
 	hud.name = "CameraHud"
+	hud.add_to_group(CinematicDirector.HUD_GROUP)
 	hud.setup(self)
 	add_child(hud)
 	_target_distance = _clamp_distance(distance)
@@ -165,7 +175,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _is_menu_open():
+	if is_cinematic_locked or _is_menu_open():
 		return
 
 	if event.is_action_pressed(&"toggle_camera_lock"):
@@ -211,6 +221,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_cinematic_locked:
+		_advance_shake(delta)
+		_update_camera_offset()
+		return
 	if _is_menu_open():
 		_end_drag()
 		return
@@ -221,8 +235,11 @@ func _process(delta: float) -> void:
 	if _is_peeking and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_is_peeking = false
 
+	if _ignores_focus_key and not Input.is_action_pressed(&"center_on_hero"):
+		_ignores_focus_key = false
+	var is_focus_pressed: bool = Input.is_action_pressed(&"center_on_hero") and not _ignores_focus_key
 	# Kilitli modda kamera, Space basılı tutulmuş gibi kahramanı sürekli takip eder.
-	var holding_focus: bool = not _is_peeking and (Input.is_action_pressed(&"center_on_hero") or is_camera_locked)
+	var holding_focus: bool = not _is_peeking and (is_focus_pressed or is_camera_locked)
 	if holding_focus:
 		_end_drag()
 		# Tuş bırakılınca kamera olduğu yerde serbest kalsın.
@@ -252,9 +269,7 @@ func _process(delta: float) -> void:
 	_target_distance = _clamp_distance(_target_distance)
 	var zoom_weight: float = 1.0 - exp(-zoom_speed * delta)
 	_current_distance = lerpf(_current_distance, _target_distance, zoom_weight)
-	if _shake_trauma > 0.0:
-		_shake_trauma = maxf(_shake_trauma - delta * 2.5, 0.0)
-		_shake_time += delta * 46.0
+	_advance_shake(delta)
 	_update_camera_offset()
 
 
@@ -408,13 +423,26 @@ func _is_menu_open() -> bool:
 func _update_camera_offset() -> void:
 	var pitch: float = deg_to_rad(pitch_degrees)
 	var base_pos: Vector3 = Vector3(0.0, sin(pitch), cos(pitch)) * _current_distance
-	if _shake_trauma > 0.001:
-		var mag: float = _shake_trauma * _shake_trauma * 0.65
-		base_pos.x += sin(_shake_time * 1.13) * mag
-		base_pos.y += cos(_shake_time * 1.71) * mag * 0.7
-		base_pos.z += sin(_shake_time * 0.89 + 1.4) * mag * 0.5
-	_camera.position = base_pos
+	_camera.position = base_pos + get_shake_offset()
 	_camera.rotation = Vector3(-pitch, 0.0, 0.0)
+
+
+func _advance_shake(delta: float) -> void:
+	if _shake_trauma > 0.0:
+		_shake_trauma = maxf(_shake_trauma - delta * 2.5, 0.0)
+		_shake_time += delta * 46.0
+
+
+## O anki sarsıntının kaydırması. Sinematik kamera da bunu kullanır.
+func get_shake_offset() -> Vector3:
+	if _shake_trauma <= 0.001:
+		return Vector3.ZERO
+	var mag: float = _shake_trauma * _shake_trauma * 0.65
+	return Vector3(sin(_shake_time * 1.13), cos(_shake_time * 1.71) * 0.7, sin(_shake_time * 0.89 + 1.4) * 0.5) * mag
+
+
+func get_camera() -> Camera3D:
+	return _camera
 
 
 func _clamp_distance(value: float) -> float:
