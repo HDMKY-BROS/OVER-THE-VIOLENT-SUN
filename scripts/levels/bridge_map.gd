@@ -25,6 +25,8 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind(_player, null)
 	hud.use_map_layout()
+	hud.add_to_group(CinematicDirector.HUD_GROUP)
+	$CivilianManager/CivilianCounter.add_to_group(CinematicDirector.HUD_GROUP)
 	if multiplayer.is_server():
 		_enemies.child_entered_tree.connect(_on_enemy_added)
 

@@ -31,6 +31,9 @@ const HIDDEN_TRANSPARENCY: float = 0.82
 ## Fare düşmandan çekilince ad yazısı bu kadar sonra kaybolur. Player.ENEMY_HOVER_INTERVAL'dan uzun olmalı.
 const NAME_TAG_SECONDS: float = 0.15
 
+## Sinematikten sonra düşmanlar saldırıya en fazla bu kadar gecikmeyle başlar, hepsi aynı anda vurmaz.
+const HOLD_RELEASE_SPREAD: float = 1.0
+
 ## Düşmanın yürüme hızı.
 @export_range(0.5, 20.0, 0.1, "suffix:m/s") var move_speed: float = 3.5
 
@@ -62,6 +65,14 @@ var xp_reward: int = 20
 var sheet_level: int = 0
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
+## Sinematikte açılır (issue #169): yürümez, saldırmaz, hedef aramaz. Hedefini unutmaz, animasyonu,
+## yanması ve geri itilmesi sürer. Normalde kapalı, sadece sunucuda anlamlı.
+var is_held: bool = false:
+	set(value):
+		if is_held and not value:
+			_attack_delay = randf_range(0.0, HOLD_RELEASE_SPREAD)
+		is_held = value
+var _attack_delay: float = 0.0
 ## Sadece sunucuda dolar, set_behavior ile değişir.
 var behavior: EnemyBehavior
 
@@ -308,6 +319,17 @@ func _physics_process(delta: float) -> void:
 			_nav_agent.velocity = Vector3.ZERO
 		return
 
+	if is_held:
+		velocity = Vector3.ZERO
+		if _nav_agent.avoidance_enabled:
+			_nav_agent.velocity = Vector3.ZERO
+		# Beklerken ölüp silinen hedef kalmasın.
+		if not is_instance_valid(_target):
+			_target = null
+		return
+	if _attack_delay > 0.0:
+		_attack_delay -= delta
+
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
 		_repath_timer = repath_interval
@@ -371,7 +393,7 @@ func _physics_process(delta: float) -> void:
 	var desired_velocity: Vector3 = Vector3.ZERO
 	var in_range: bool = _target != null and _attack.is_in_range(self, _target)
 	var stands: bool = in_range and (behavior == null or behavior.holds_position(_target))
-	if in_range and (behavior == null or behavior.can_attack(_target)):
+	if in_range and _attack_delay <= 0.0 and (behavior == null or behavior.can_attack(_target)):
 		_face(_target.global_position - global_position, delta)
 		if is_ranged:
 			_try_ranged_attack(_target)
@@ -548,7 +570,7 @@ func _get_save_dc() -> int:
 
 ## Sunucuda çalışır: kaçınmadan gelen güvenli hızla düşmanı yürütür.
 func _on_velocity_computed(safe_velocity: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or is_held:
 		return
 	if status != null and (status.is_immobilized() or status.get_knockback_velocity().length_squared() > 0.05):
 		return

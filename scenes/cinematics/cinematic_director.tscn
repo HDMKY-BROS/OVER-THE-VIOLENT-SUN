@@ -1,0 +1,63 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/cinematics/cinematic_director.gd" id="1_dir"]
+[ext_resource type="Script" path="res://scripts/cinematics/cinematic_overlay.gd" id="2_ovl"]
+
+[node name="CinematicDirector" type="Node3D"]
+script = ExtResource("1_dir")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+layer = 25
+script = ExtResource("2_ovl")
+
+[node name="TopBar" type="ColorRect" parent="Overlay"]
+anchors_preset = -1
+anchor_right = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="BottomBar" type="ColorRect" parent="Overlay"]
+anchors_preset = -1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="SkipBox" type="VBoxContainer" parent="Overlay"]
+visible = false
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -170.0
+offset_top = -46.0
+offset_right = -20.0
+offset_bottom = -10.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="Overlay/SkipBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.85, 0.88, 1)
+theme_override_font_sizes/font_size = 15
+text = "Geç (Space)"
+horizontal_alignment = 1
+
+[node name="Progress" type="ProgressBar" parent="Overlay/SkipBox"]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="Fade" type="ColorRect" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
