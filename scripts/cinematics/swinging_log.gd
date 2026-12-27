@@ -1,10 +1,9 @@
 class_name SwingingLog
 extends Node3D
-## Ağaca iki halatla asılı kütük: gergi halatı kesilince savrulur, hedefe çarpar, sonra son yerine
-## uçup orada kalır (issue #170). Fizik simülasyonu değildir, her seferinde aynı yolu izler.
+## Ağaca iki halatla asılı kütük: gergi halatı kesilince savrulur, hedefe çarpar, yere düşüp seker,
+## dönerek son yerine yuvarlanır (issue #170). Fizik simülasyonu değildir, hep aynı yolu izler.
 ##
-## Son yeri (rest_point) oyuncunun zaten yürüyemediği, devrik arabanın üstüdür: çarpışma ve navmesh
-## değişmez. Ağ notu: sadece görüntüdür, her bilgisayarda yerelde çalışır.
+## Kütük haritadadır (CaravanWreck.ram_log), sahnedeki yeri son yeridir, çarpışma kutusu da oradadır. Ağ notu: sadece görüntüdür, her bilgisayarda yerelde çalışır.
 
 signal struck
 signal landed
@@ -13,26 +12,29 @@ enum State { RESTING, HELD, SWINGING, FLYING }
 
 const GRAVITY: float = 9.8
 
-## Kütük modeli. Önü -Z.
-@export var body: Node3D
 ## Asıldığı yer.
 @export var pivot: Node3D
 ## Çarpacağı yer. Savrulma bu yöne doğrudur.
 @export var target: Node3D
 ## Gergi halatının bağlandığı yer.
 @export var tie_point: Node3D
-## Sondaki yeri ve eğimi.
-@export var rest_point: Node3D
 @export_group("Ayarlar")
 @export_range(1.0, 10.0, 0.1, "suffix:m") var rope_length: float = 4.9
 @export_range(10.0, 85.0, 1.0, "suffix:°") var pull_angle: float = 60.0
 ## En alt noktayı bu kadar geçince çarpar.
 @export_range(0.0, 60.0, 1.0, "suffix:°") var strike_angle: float = 22.0
-@export_range(0.2, 4.0, 0.05, "suffix:s") var fly_time: float = 1.35
-@export_range(0.0, 6.0, 0.1, "suffix:m") var fly_height: float = 1.6
-@export_range(0.5, 5.0, 0.05, "suffix:m") var half_length: float = 1.5
+@export_range(0.2, 4.0, 0.05, "suffix:s") var fly_time: float = 1.15
+## Yere vurunca bu kadar seker.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var bounce_height: float = 0.28
+## Yerde kendi ekseninde kaç tam tur döner.
+@export_range(0, 3) var roll_turns: int = 1
+@export_range(0.5, 5.0, 0.05, "suffix:m") var half_length: float = 1.75
 @export var rope_material: Material
 
+## Kütük modeli, uzunluğu Z ekseninde.
+var body: Node3D
+
+var _rest: Transform3D
 var _state: State = State.RESTING
 var _angle: float = 0.0
 var _speed: float = 0.0
@@ -52,8 +54,14 @@ func _ready() -> void:
 		var rope := MeshInstance3D.new()
 		rope.mesh = mesh
 		add_child(rope)
+		rope.hide()
 		_ropes.append(rope)
-	settle()
+
+
+## log_model: haritadaki kütük, son yerindeyken.
+func setup(log_model: Node3D) -> void:
+	body = log_model
+	_rest = body.global_transform
 
 
 func hold() -> void:
@@ -72,7 +80,7 @@ func release() -> void:
 ## Hemen son yerine geçer.
 func settle() -> void:
 	_state = State.RESTING
-	body.global_transform = rest_point.global_transform
+	body.global_transform = _rest
 	for rope: MeshInstance3D in _ropes:
 		rope.hide()
 
@@ -117,11 +125,19 @@ func _place_on_ropes() -> void:
 
 
 func _place_in_air() -> void:
-	var to: Transform3D = rest_point.global_transform
-	var at: Vector3 = _from.origin.lerp(to.origin, _fly)
-	at.y += sin(_fly * PI) * fly_height
-	var turn: Quaternion = _from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), _fly)
-	body.global_transform = Transform3D(Basis(turn), at)
+	# Çarpma onu durdurur: önce olduğu yere düşer, sonra arabanın dibine yuvarlanır.
+	var weight: float = smoothstep(0.2, 1.0, _fly)
+	var at: Vector3 = _from.origin.lerp(_rest.origin, weight)
+	# Düşer, sonra giderek küçülen iki sekme.
+	if _fly < 0.4:
+		at.y = lerpf(_from.origin.y, _rest.origin.y, pow(_fly / 0.4, 2.0))
+	elif _fly < 0.75:
+		at.y = _rest.origin.y + sin((_fly - 0.4) / 0.35 * PI) * bounce_height
+	else:
+		at.y = _rest.origin.y + sin((_fly - 0.75) / 0.25 * PI) * bounce_height * 0.25
+	var turn: Quaternion = _from.basis.get_rotation_quaternion().slerp(_rest.basis.get_rotation_quaternion(), weight)
+	var roll := Quaternion(Vector3.BACK, TAU * roll_turns * ease(_fly, 0.5))
+	body.global_transform = Transform3D(Basis(turn * roll), at)
 
 
 func _stretch(rope: MeshInstance3D, from: Vector3, to: Vector3) -> void:

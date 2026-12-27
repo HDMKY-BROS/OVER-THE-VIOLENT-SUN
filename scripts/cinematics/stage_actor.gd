@@ -96,6 +96,11 @@ func is_moving() -> bool:
 	return _path_index < _path.size()
 
 
+## Yürüdüğü yön.
+func get_heading() -> Vector3:
+	return global_position.direction_to(_path[_path_index] * Vector3(1.0, 0.0, 1.0) + Vector3.UP * global_position.y) if is_moving() else Vector3.ZERO
+
+
 func face(point: Vector3) -> void:
 	_face_at = point
 
@@ -117,6 +122,16 @@ func strike() -> void:
 		_rig.trigger_attack_anim()
 	else:
 		_human.play_action(HumanModel.ATTACK_CLIP, 1.4)
+
+
+## Kahraman bir yeteneğinin hareketini yapar. Etkisi yoktur, sadece görüntü.
+func gesture(skill_id: String) -> void:
+	_rig.trigger_cast_anim(-1, skill_id)
+
+
+## Kahramanın silahı ve çemberi (HeroGear). Yoksa null.
+func get_gear() -> HeroGear:
+	return _rig.gear if _rig != null else null
 
 
 ## Yere yığılır ve öyle kalır (sadece insan).

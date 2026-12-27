@@ -200,15 +200,22 @@ const BURNED_CENTER := Vector2(-110, 60)
 const BURNED_RADII := Vector2(55, 40)
 
 # --- İşaret noktaları ---
-## Kahraman başlangıcı: kervanın ortası, Kral Yolu üstünde.
-const PLAYER_START := Vector2(-170.6, 101)
+## Kahraman başlangıcı: arabasının arkası, Kral Yolu'nun kenarı.
+const PLAYER_START := Vector2(-171.8, 100)
 ## HordeSpawner'ın kullandığı 3 krater (başlangıca yakın, A-B arası).
 const SPAWN_POINTS: Array[Vector2] = [Vector2(-150, 80), Vector2(-75, 55), Vector2(-120, -55)]
 ## Diğer yanık kraterler (ileride güneş yaratığı spawn'u, issue listesi 12).
 const CRATERS: Array[Vector2] = [Vector2(0, -35), Vector2(-30, 100), Vector2(75, -80), Vector2(98, 95)]
 const MONUMENT_POS := Vector2(8, -9)
-## Kervan arabaları: Kral Yolu üstündeki x ve yolun hangi yanında (+1/-1). İlki devrik.
-const CARAVAN_CARTS: Array[Vector2] = [Vector2(-212, 1), Vector2(-198, -1), Vector2(-176, 1), Vector2(-163, -1), Vector2(-150, 1)]
+## Kervan arabaları, önden arkaya: [ad, sahne, Kral Yolu üstündeki x, yola göre yana kayma (m, + güney),
+## yön sapması (derece)]. İlk ikisinin yeri açılış sahnesine bağlıdır (raid_cinematic.tscn).
+const CARAVAN_CARTS: Array[Array] = [
+	["OndekiAraba", "caravan_wreck", -160.6, -0.4, 0.0],
+	["BizimAraba", "caravan_wagon", -170.1, 0.8, 0.0],
+	["YukArabasi1", "caravan_cart", -181.9, -0.3, 0.0],
+	["KapaliAraba", "caravan_wagon", -192.4, 0.4, 2.0],
+	["YukArabasi2", "caravan_cart", -202.4, -0.4, -3.0],
+]
 const ANIMAL_SPOTS: Array[Vector2] = [Vector2(-226, -132), Vector2(-160, -146), Vector2(-30, -148), Vector2(-82, 12), Vector2(-130, 136), Vector2(-42, 62), Vector2(95, 115), Vector2(70, -40)]
 ## Bölge merkezleri (krokideki harfler): [ad, konum, açıklama].
 const REGIONS: Array = [
@@ -230,8 +237,8 @@ const REGIONS: Array = [
 ]
 ## Saklanan sivil grupları: [bölge, konum, kişi sayısı]. Toplam 20.
 const CIVILIAN_SPOTS: Array = [
-	["A", Vector2(-176, 94), 6], ["C", Vector2(-190, -22), 4], ["E", Vector2(10, -100), 3],
-	["G", Vector2(15, 125), 3], ["D", Vector2(-56, -24), 2], ["B", Vector2(-116, 42), 2],
+	["A", Vector2(-180.8, 102.9), 2], ["C", Vector2(-190, -22), 5], ["E", Vector2(10, -100), 4],
+	["G", Vector2(15, 125), 4], ["D", Vector2(-56, -24), 3], ["B", Vector2(-116, 42), 2],
 ]
 ## Loot / inceleme noktaları: [bölge, konum]. Dağdakiler en yakın patika/platforma çekilir.
 const LOOT_SPOTS: Array = [
@@ -1900,43 +1907,41 @@ func _road_at(x: float) -> Array:
 	return [Vector2(x, 0.0), Vector2.RIGHT]
 
 
-## Kervan (A): Kral Yolu'nun iki yanında arabalar; ilki devrik. Yol ortası açık kalır.
+## Kervan (A): Kral Yolu'nun ortasında, köprüye dönük beş araba. Öndeki, açılış sahnesinde (issue #170)
+## kütüğün devirdiği arabadır ve haritada hep enkaz hâlindedir; yanından en az 4 m geçit kalır.
+## Çarpışma kutuları arabaların kendi sahnelerindedir.
 func _build_caravan() -> void:
 	var props: Node3D = _ensure_node("Level/Props")
 	var caravan := Node3D.new()
 	caravan.name = "Caravan"
 	_own(caravan, props)
-	for i: int in CARAVAN_CARTS.size():
-		var spec: Vector2 = CARAVAN_CARTS[i]
-		var road: Array = _road_at(spec.x)
+	for spec: Array in CARAVAN_CARTS:
+		var road: Array = _road_at(spec[2])
 		var dir: Vector2 = road[1]
-		var nrm := Vector2(-dir.y, dir.x) * spec.y
-		var p: Vector2 = (road[0] as Vector2) + nrm * 6.0
-		var yaw: float = rad_to_deg(atan2(-dir.y, dir.x)) + _rng.randf_range(-25.0, 25.0)
-		_build_cart(caravan, "Cart%d" % (i + 1), p, yaw, i == 0 or i == 3, nrm)
+		var p: Vector2 = (road[0] as Vector2) + Vector2(-dir.y, dir.x) * float(spec[3])
+		var vehicle := (load("res://scenes/props/%s.tscn" % spec[1]) as PackedScene).instantiate() as Node3D
+		vehicle.name = spec[0]
+		vehicle.position = Vector3(p.x, 0.0, p.y)
+		# Arabanın önü -Z.
+		vehicle.rotation_degrees.y = rad_to_deg(atan2(-dir.x, -dir.y)) + float(spec[4])
+		_own_instance(vehicle, caravan)
+	_skip_old_caravan_rng()
 
 
-func _build_cart(parent: Node3D, cart_name: String, pos: Vector2, yaw: float, overturned: bool, outward: Vector2) -> void:
-	var cart := Node3D.new()
-	cart.name = cart_name
-	cart.position = Vector3(pos.x, 0.0, pos.y)
-	cart.rotation_degrees.y = yaw
-	_own(cart, parent)
-	if overturned:
-		_place_glb(cart, M + "props/Cart.glb", Vector3(0.0, 0.85, 0.0), Vector3(0.0, 0.0, 78.0), Vector3.ONE * 3.6, "CartModel")
-		_box_body(cart, "CartBody", Vector3(0.0, 0.9, 0.0), 0.0, Vector3(2.9, 1.8, 3.4))
-	else:
-		_place_glb(cart, M + "props/Cart.glb", Vector3.ZERO, Vector3.ZERO, Vector3.ONE * 3.6, "CartModel")
-		_box_body(cart, "CartBody", Vector3(0.0, 0.9, 0.0), 0.0, Vector3(2.4, 1.8, 3.6))
-	# Dökülen yük: yolun dış tarafına.
-	var out_local: Vector3 = cart.transform.basis.inverse() * Vector3(outward.x, 0.0, outward.y)
-	_place_glb(cart, M + "props/Barrel.glb", out_local * 2.4 + Vector3(0.0, 0.45, 0.8), Vector3(90.0, 0.0, 30.0), Vector3.ONE * 0.85, "BarrelFallen")
-	for k: int in _rng.randi_range(1, 3):
-		var p: Vector3 = out_local * _rng.randf_range(2.2, 3.4) + Vector3(_rng.randf_range(-1.6, 1.6), 0.0, _rng.randf_range(-1.6, 1.6)).slide(out_local.normalized())
-		_place_glb(cart, M + "village/Crate.glb", p, Vector3(0.0, _rng.randf() * 90.0, 0.0), Vector3.ONE * 5.6, "Crate%d" % (k + 1))
-		_box_body(cart, "CrateBody%d" % (k + 1), p + Vector3(0, 0.45, 0), 0.0, Vector3(0.85, 0.9, 0.85))
-	if overturned:
-		_place_glb(cart, M + "props/Coin_Pile.glb", out_local * 1.5 + Vector3(0.0, 0.0, -1.9), Vector3.ZERO, Vector3.ONE * 2.0, "SpilledCoins")
+## Sahne örneğinin içi haritaya yazılmasın: sadece kökün sahibi haritadır.
+func _own_instance(n: Node, parent: Node) -> void:
+	parent.add_child(n, true)
+	n.owner = _root
+
+
+## Eski kervan (issue #170'ten önce) bu kadar rastgele sayı harcıyordu. Aynısı harcanır ki sonraki
+## dağılım (ağaç, çalı, kaya) yerinden oynamasın.
+func _skip_old_caravan_rng() -> void:
+	for i: int in 5:
+		_rng.randf_range(-25.0, 25.0)
+		for k: int in _rng.randi_range(1, 3):
+			for j: int in 4:
+				_rng.randf()
 
 
 func _build_monument() -> void:

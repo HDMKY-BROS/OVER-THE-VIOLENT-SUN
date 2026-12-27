@@ -3,11 +3,12 @@ extends Node3D
 ## Kervan baskını: büyük haritanın açılış sahnesi (issue #170).
 ##
 ## Bakışlar, süreler ve yerler raid_cinematic.tscn'deki planlarda ve işaretlerdedir. Planın event'i
-## gelince burası kütüğü (SwingingLog), arabayı (TumblingCart), görüntü oyuncularını (RaidStage) ve
+## gelince burası kütüğü (SwingingLog), kervanı (CaravanVehicle, CaravanWreck), görüntü oyuncularını (RaidStage) ve
 ## altyazıyı (CinematicSubtitles) yönetir. Sahnenin başına yeni plan eklemek kodu değiştirmez.
 ##
 ## Harita açılınca open() çağrılır. Sahne oyun açık kaldıkça bir kez oynar. Oynamazsa ya da
-## atlanırsa harita aynı son hâlde açılır: araba devrik, kütük yerde, üç goblin yaklaşıyor.
+## atlanırsa harita aynı son hâlde açılır: öndeki araba yolda devrik, kütük dibinde, atlar kaçmış, üç goblin
+## yaklaşıyor. Bu son hâl haritanın kendi hâlidir, sahne sadece başta onu geri alır.
 ##
 ## Ağ notu: sahneyi ve üç gerçek goblini sadece sunucu başlatır (multiplayer.is_server()).
 ## Görüntü her bilgisayarda yereldir.
@@ -25,13 +26,12 @@ static var _has_played: bool = false
 @export var spawner: HordeSpawner
 ## Kahramanın başı (CinematicDirector.hero_anchor'ın altında).
 @export var hero_head: Marker3D
-## Haritadaki devrik araba (Cart4).
-@export var caravan_cart: Node3D
-## Kütüğün ve arabanın geçtiği yerde kalkan çalılar: katman -> kopya numaraları. Harita verisi değişmez.
+## Haritadaki arabalar (CaravanVehicle), yoldaki sırayla. İlki kütüğün devirdiğidir (CaravanWreck).
+@export var caravan: Node3D
+## Arabaların ve kütüğün geçtiği yerde kalkan çalılar: katman -> kopya numaraları. Harita verisi değişmez.
 @export var cleared_bushes: Dictionary[NodePath, PackedInt32Array] = {}
 @export var stage: RaidStage
 @export var swinging_log: SwingingLog
-@export var cart: TumblingCart
 @export var subtitles: CinematicSubtitles
 
 @export_group("İşaretler")
@@ -39,6 +39,10 @@ static var _has_played: bool = false
 ## Gözün yeri, sahne sırasında kasadan yere taşınır.
 @export var eye: Marker3D
 @export var cart_eye: Marker3D
+## Atlarken geçilen yer: arabanın açık arkası.
+@export var cart_exit: Marker3D
+## Solarion'un atladığı arka basamak.
+@export var cart_step: Marker3D
 ## Atı, devrilen arabayı, konuşan askeri ve Solarion'u takip eden bakış noktaları.
 @export var horse_look: Marker3D
 @export var cart_look: Marker3D
@@ -47,19 +51,21 @@ static var _has_played: bool = false
 @export var behind_speaker: Marker3D
 ## Askerin konuşurken baktığı yer: gözün biraz yanı.
 @export var speaker_gaze: Marker3D
-## Atı arabaya bağlayan oklar ve halat. Kütük çarpınca kopar.
-@export var harness: Node3D
 
 @export_group("Ayarlar")
 ## Halatın kesilmesi, plan başladıktan sonra.
 @export_range(0.0, 2.0, 0.05, "suffix:s") var cut_delay: float = 0.45
 @export_range(0.2, 3.0, 0.05, "suffix:s") var jump_time: float = 0.95
+## Barok kılıcını çeker, kamera yükselmeye başladıktan sonra.
+@export_range(0.0, 2.0, 0.05, "suffix:s") var draw_delay: float = 0.55
 @export_range(0.0, 2.0, 0.05, "suffix:m") var jump_height: float = 0.3
 ## Hazırlık bundan uzun sürerse harita sahnesiz başlar.
 @export_range(0.5, 10.0, 0.5, "suffix:s") var max_prepare_time: float = 4.0
 @export_range(1.0, 15.0, 0.5, "suffix:s") var mission_time: float = 6.0
 
 var _is_running: bool = false
+var _vehicles: Array[CaravanVehicle] = []
+var _wreck: CaravanWreck
 var _tweens: Array[Tween] = []
 var _mission_tween: Tween
 ## Sunucuda: sahnenin sonunda ortaya çıkan gerçek goblinler.
@@ -73,8 +79,10 @@ func _ready() -> void:
 	director.starting.connect(_on_starting)
 	director.shot_started.connect(_on_shot_started)
 	director.ended.connect(_on_ended)
-	cart.setup(caravan_cart)
-	harness.hide()
+	for vehicle: Node in caravan.get_children():
+		_vehicles.append(vehicle as CaravanVehicle)
+	_wreck = _vehicles[0] as CaravanWreck
+	swinging_log.setup(_wreck.ram_log)
 	_mission.hide()
 	_black.visible = not _has_played and multiplayer.is_server()
 
@@ -96,7 +104,7 @@ func open() -> void:
 func _prepare_and_play() -> bool:
 	var started_at: int = Time.get_ticks_msec()
 	_black.show()
-	stage.begin(player.global_position)
+	stage.begin(player, _vehicles)
 	_spawn_first_goblins()
 	# Fizik ve navmesh haritayı görsün, modeller ekran kartına yüklensin.
 	for i: int in 3:
@@ -125,13 +133,15 @@ func _on_starting(started: Node) -> void:
 	_is_running = true
 	if stage.speaker == null:
 		# İstemcide hazırlık yok, oyuncular burada kurulur.
-		stage.begin(player.global_position)
+		stage.begin(player, _vehicles)
 	_black.show()
 	_mission.hide()
 	player.hide()
-	cart.stand()
+	var gear: HeroGear = _get_player_gear()
+	if gear != null:
+		gear.stow_weapon()
+	_wreck.stand()
 	swinging_log.hold()
-	harness.show()
 	eye.global_position = cart_eye.global_position
 	director.eye_point = eye
 	director.wait_condition = func() -> bool: return not subtitles.is_playing()
@@ -169,6 +179,7 @@ func _on_shot_started(_sequence: Node, shot: CinematicShot) -> void:
 			# Kamera başın içinden çıkarken model görünmesin.
 			player.hide()
 			_later(0.35, player.show)
+			_later(draw_delay, _draw_player_weapon.bind(true))
 			_show_mission()
 
 
@@ -176,7 +187,7 @@ func _process(_delta: float) -> void:
 	if not _is_running:
 		return
 	horse_look.global_position = stage.get_horse_position() + Vector3.UP * 1.5
-	cart_look.global_position = cart.get_center()
+	cart_look.global_position = _wreck.get_center()
 	speaker_look.global_position = stage.speaker.global_position + Vector3.UP * 1.3
 	solarion_look.global_position = stage.solarion.global_position + Vector3.UP * 1.55
 
@@ -189,10 +200,11 @@ func _cut_rope() -> void:
 
 
 func _on_log_struck() -> void:
-	var at: Vector3 = cart.get_center()
-	cart.knock()
-	harness.hide()
-	stage.scare_horse(at)
+	var at: Vector3 = _wreck.get_center()
+	_wreck.knock()
+	stage.scare_horses()
+	for vehicle: CaravanVehicle in _vehicles:
+		vehicle.shake(0.5)
 	stage.raid()
 	RockfallDust.puff(self, at, 1.6)
 	RockfallDust.chips(self, at, 14, 6.0)
@@ -202,20 +214,24 @@ func _on_log_struck() -> void:
 
 
 func _on_log_landed() -> void:
-	RockfallDust.puff(self, swinging_log.rest_point.global_position, 1.2)
+	RockfallDust.puff(self, swinging_log.body.global_position, 1.0)
 	TopDownCamera.shake_active(0.3)
-	AudioManager.play_sfx_at(self, "slam", swinging_log.rest_point.global_position, 0.0, 0.7, 30.0)
+	AudioManager.play_sfx_at(self, "slam", swinging_log.body.global_position, 0.0, 0.7, 30.0)
 
 
-## Göz kasadan başlangıç noktasındaki kahramanın başına iner. Solarion hemen arkadan atlar.
+## Göz arabanın açık arkasından çıkıp başlangıç noktasındaki kahramanın başına iner. Solarion hemen
+## arkadan, basamaktan atlar.
 func _jump() -> void:
 	var from: Vector3 = eye.global_position
 	var move: Callable = func(weight: float) -> void:
-		eye.global_position = from.lerp(hero_head.global_position, weight) + Vector3.UP * sin(weight * PI) * jump_height
+		var out: Vector3 = from.lerp(cart_exit.global_position, weight)
+		out = out.lerp(cart_exit.global_position.lerp(hero_head.global_position, weight), weight)
+		eye.global_position = out + Vector3.UP * sin(weight * PI) * jump_height
 	var tween: Tween = _track(create_tween())
 	tween.tween_method(move, 0.0, 1.0, jump_time)
 	tween.tween_callback(_land)
-	_later(jump_time * 0.8, stage.drop_solarion.bind(cart_eye.global_position + Vector3.DOWN * 1.2, 0.6))
+	_later(jump_time * 0.8, stage.drop_solarion.bind(cart_step.global_position, 0.5))
+	_later(jump_time * 0.4, _vehicles[1].shake.bind(0.8))
 
 
 func _land() -> void:
@@ -239,15 +255,28 @@ func _on_ended(_sequence: Node, reason: CinematicDirector.EndReason) -> void:
 			landing.disconnect(connection["callable"])
 	subtitles.stop()
 	_black.hide()
-	harness.hide()
-	cart.settle()
+	_wreck.settle()
 	swinging_log.settle()
 	stage.clear(reason == CinematicDirector.EndReason.FINISHED)
 	player.show()
+	if reason != CinematicDirector.EndReason.FINISHED:
+		_draw_player_weapon(false)
 	if multiplayer.is_server():
 		_reveal_first_goblins()
 	if not _mission.visible:
 		_show_mission()
+
+
+func _draw_player_weapon(animated: bool) -> void:
+	var gear: HeroGear = _get_player_gear()
+	if gear != null:
+		gear.draw_weapon(animated)
+
+
+## Sadece silahı sırta asılabilen kahramanlarda vardır (Barok, Solarion).
+func _get_player_gear() -> HeroGear:
+	var rig := player.get_node_or_null(^"HeroVisuals") as StylizedRig
+	return rig.gear if rig != null else null
 
 
 # --- İlk dövüş ---

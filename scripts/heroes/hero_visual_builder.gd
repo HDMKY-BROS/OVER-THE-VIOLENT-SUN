@@ -49,6 +49,14 @@ const BAROK_COMBO: Array[Dictionary] = [
 	# Yukarıdan aşağı ağır indirme.
 	{"clip": "skill_r", "start": 0.63, "impact": 0.712, "end": 0.84, "yaw": 4.0, "lunge": 0.26},
 ]
+## Silahı sırttan alma hareketleri ve sırttaki yerleri (HeroGear).
+const BACK_BONE: StringName = &"mixamorig_Spine2"
+const BAROK_DRAW: Dictionary = {"clip": "attack", "start": 0.1, "impact": 0.29, "end": 0.46, "windup": 0.45, "recovery": 0.5}
+const BAROK_BACK_ROTATION: Vector3 = Vector3(0.0, 0.0, -150.0)
+const BAROK_BACK_OFFSET: Vector3 = Vector3(-0.24, 0.42, -0.26)
+const SOLARION_DRAW: Dictionary = {"clip": "skill_r", "start": 0.06, "impact": 0.14, "end": 0.18, "windup": 0.4, "recovery": 0.4}
+const SOLARION_BACK_ROTATION: Vector3 = Vector3(0.0, 0.0, 24.0)
+const SOLARION_BACK_OFFSET: Vector3 = Vector3(0.0, -0.1, -0.28)
 const KORGATH_COMBO: Array[Dictionary] = [
 	# Sağ kroşe.
 	{"clip": "attack", "start": 0.15, "impact": 0.25, "end": 0.6, "yaw": 8.0, "lunge": 0.2},
@@ -208,7 +216,9 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				_load_mixamo_clips(BAROK_MODEL_DIR),
 				BAROK_TIMING
 			) != null:
-				rig.set_wrist_item(rig.attach_to_bone(&"mixamorig_RightHand", SwordModel.new(), BAROK_SWORD_ROTATION, HAND_GRIP_OFFSET))
+				var sword: Node3D = rig.attach_to_bone(&"mixamorig_RightHand", SwordModel.new(), BAROK_SWORD_ROTATION, HAND_GRIP_OFFSET)
+				rig.set_wrist_item(sword)
+				_add_gear(rig, sword, BAROK_DRAW, BAROK_BACK_ROTATION, BAROK_BACK_OFFSET)
 				rig.set_attack_combo(BAROK_COMBO)
 				rig.attach_to_bone(&"mixamorig_LeftForeArm", ShieldModel.new(), Vector3(0.0, 180.0, -90.0), Vector3(0.0, 0.14, 0.0))
 			else:
@@ -255,6 +265,7 @@ static func apply_hero_visuals(player: Node3D, body_mesh: MeshInstance3D, hero: 
 				var solarion_staff: Node3D = rig.attach_to_bone(&"mixamorig_RightHand", StaffModel.new(), Vector3(0.0, 0.0, -90.0), HAND_GRIP_OFFSET)
 				rig.set_wrist_item(solarion_staff)
 				rig.set_glow_item(solarion_staff)
+				_add_gear(rig, solarion_staff, SOLARION_DRAW, SOLARION_BACK_ROTATION, SOLARION_BACK_OFFSET)
 			else:
 				rig.bind_glb_model(
 					WIZARD_SCENE,
@@ -360,6 +371,13 @@ static func _load_named_clips(model_dir: String, files: Dictionary) -> Dictionar
 		if ResourceLoader.exists(path):
 			clips[role] = load(path)
 	return clips
+
+
+static func _add_gear(rig: StylizedRig, weapon: Node3D, draw_step: Dictionary, rotation_deg: Vector3, offset: Vector3) -> void:
+	rig.gear = HeroGear.new()
+	rig.gear.name = "Gear"
+	rig.add_child(rig.gear)
+	rig.gear.setup(rig, weapon, draw_step, BACK_BONE, rotation_deg, offset)
 
 
 static func _add_solar_halo(rig: StylizedRig) -> void:
