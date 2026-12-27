@@ -13,8 +13,13 @@ extends Node3D
 ##   serit  giderken yolun ne kadar yanından koşar (m, + sağ): kalabalık tek sıra olmasın
 ##   silah  elinde satır taşır (halatı kesen goblin)
 ##   erken  goblin asker gelmeden ormana döner (bkz. withdraw_early)
-## Atların işaretleri arabalarla aynı sıradadır, gerideki arabalarda at yoktur: ilk çocuk ok ucunun önü, gerisi kaçtığı yol. "gec"
+## Atların işaretleri arabalarla aynı sıradadır: ilk çocuk ok ucunun önü, gerisi kaçtığı yol. "gec"
 ## kütük çarptıktan kaç saniye sonra koşumu kopardığıdır.
+##
+##   yuru   baskından önce kervanla yürüdüğü yer: Vector3(araba sırası, arabanın sağına, arkasına). Yoksa
+##          yolculukta görünmez. yuru_<olay>: sadece o planda geçerli yeri
+##   kolla  yürürken yol kenarını kollar: Vector2(ilk bakıştan önceki süre, ilk yan: 1 sağ, -1 sol)
+## Sürücülerin işaretleri de arabalarla aynı sıradadır, yeri sıradan atlayıp indiği yerdir.
 ##
 ## Ağ notu: hepsi her bilgisayarda yereldir, gruba, sayaca ve ödüle karışmaz.
 
@@ -47,6 +52,8 @@ const ROPE_CUT: Dictionary = {"clip": "1H_Melee_Attack_Jump_Chop", "start": 0.15
 const TAUNT: Dictionary = {"clip": "Taunt", "start": 0.0, "impact": 0.5, "end": 1.0, "windup": 0.8, "recovery": 0.8}
 ## Dövüşenler bundan uzaktaki rakibe vurmaz (m).
 const FIGHT_REACH: float = 2.2
+## Sürücünün sıradan yere atlaması (s).
+const DRIVER_HOP: float = 0.5
 const HORSE_COLORS: Array[Color] = [Color(0.85, 0.72, 0.6), Color(0.45, 0.4, 0.38), Color(0.95, 0.8, 0.62), Color(0.62, 0.5, 0.42), Color(0.75, 0.68, 0.62)]
 
 @export var goblins: Node3D
@@ -57,6 +64,7 @@ const HORSE_COLORS: Array[Color] = [Color(0.85, 0.72, 0.6), Color(0.45, 0.4, 0.3
 ## Sahnenin sonunda ormandan çıkıp Solarion'un yaktığı goblinler: sadece görüntü.
 @export var second_wave: Node3D
 @export var horse_paths: Node3D
+@export var drivers: Node3D
 ## Çekilenlerin gittiği yer (köprü yönü). Çocukları yolda sırayla geçtikleri yerlerdir.
 @export var retreat_exit: Node3D
 ## Halatı kesen goblin (goblins altında).
@@ -83,6 +91,10 @@ var _hidden: Array[Node3D] = []
 var _tweens: Array[Tween] = []
 var _arrows: Array[Node3D] = []
 var _horses: Array[StageActor] = []
+## Kaçtığı yolun sonuna varan atlar, kadrajdan çıkınca gizlenir.
+var _strays: Array[StageActor] = []
+## Baskından önce gizlenen gerçek siviller: yanlarından yürüyen kervan geçer.
+var _waiting: Array[Node3D] = []
 ## Ormana dönenler, kadrajdan çıkınca gizlenir.
 var _withdrawn: Array[StageActor] = []
 ## Görünmek için kadrajın başka yöne bakmasını bekleyenler.
@@ -99,14 +111,14 @@ func begin(player: Node3D, vehicles: Array[CaravanVehicle]) -> void:
 	_is_active = true
 	var center: Vector3 = player.global_position
 	_obstacles = [player]
-	for root: Node3D in [goblins, people, first_fight, second_wave]:
+	for root: Node3D in [goblins, people, drivers, first_fight, second_wave]:
 		for spot: Node3D in _spots(root):
 			_actors[spot] = _add(_create(spot), spot)
 			_actors[spot].visible = root != first_fight and root != second_wave
 	_vehicles = vehicles
 	for i: int in mini(vehicles.size(), _spots(horse_paths).size()):
 		_horses.append(_add(StageActor.create_horse(HORSE_COLORS[i % HORSE_COLORS.size()]), vehicles[i].horse_spot))
-		vehicles[i].hitch(_horses[i])
+		vehicles[i].hitch(_horses[i], _actors[_spots(drivers)[i]].sit_and_drive())
 	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
 		var enemy := node as Enemy
 		if enemy != null and enemy.visible and enemy.global_position.distance_to(center) < hide_enemies_within:
@@ -115,6 +127,8 @@ func begin(player: Node3D, vehicles: Array[CaravanVehicle]) -> void:
 	for node: Node in get_tree().get_nodes_in_group(&"civilians"):
 		if (node as Node3D).global_position.distance_to(center) < cower_within:
 			_cowering[node] = randf_range(0.0, 1.5)
+			_waiting.append(node as Node3D)
+			(node as Node3D).hide()
 			_obstacles.append(node as Node3D)
 
 
@@ -134,6 +148,62 @@ func get_first_fight_spots() -> Array[Node3D]:
 	for spot: Node3D in _spots(first_fight):
 		out.append(spot.get_child(-1) as Node3D)
 	return out
+
+
+## Atları, sürücüleri ve yayaları kervana verir.
+func join(convoy: CaravanConvoy) -> void:
+	var seated: Array[StageActor] = []
+	for spot: Node3D in _spots(drivers):
+		seated.append(_actors[spot])
+	var walking: Dictionary[StageActor, Node3D] = {}
+	for spot: Node3D in _spots(people):
+		walking[_actors[spot]] = spot
+	convoy.board(_horses, seated, walking)
+
+
+## Yolculuk sürerken pusudakiler görünmez, araba yanlarından geçer.
+func hide_ambush() -> void:
+	for spot: Node3D in _spots(goblins):
+		_actors[spot].hide()
+
+
+## Yayaların yolculuktaki yerleri (bkz. "yuru"). event: planın olayı.
+func get_formation(event: StringName) -> Dictionary[StageActor, Vector3]:
+	var out: Dictionary[StageActor, Vector3] = {}
+	for spot: Node3D in _spots(people):
+		if spot.has_meta(&"yuru"):
+			out[_actors[spot]] = spot.get_meta("yuru_" + event, spot.get_meta(&"yuru"))
+	return out
+
+
+## Askerler yürürken ormanı kollar, her biri kendi zamanında (bkz. "kolla").
+func keep_watch() -> void:
+	for spot: Node3D in _spots(people):
+		if spot.has_meta(&"kolla"):
+			var watch: Vector2 = spot.get_meta(&"kolla")
+			_actors[spot].keep_watch(watch.x, watch.y)
+
+
+## Baskın yerindeki gerçek siviller ve pusudaki goblinler ortaya çıkar. Kesmenin arkasında çağrılır.
+func show_waiting() -> void:
+	for spot: Node3D in _spots(goblins):
+		if _actors.has(spot):
+			_actors[spot].show()
+	for node: Node3D in _waiting:
+		if is_instance_valid(node):
+			node.show()
+	_waiting.clear()
+
+
+## Sürücüler arabalarından atlayıp kaçar. until_strike: çarpmaya kalan süre. "gec" çarpmaya göredir,
+## öndekinin eksidir: kütüğü görünce son anda atlar.
+func drop_drivers(convoy: CaravanConvoy, until_strike: float) -> void:
+	var spots: Array[Node3D] = _spots(drivers)
+	for i: int in spots.size():
+		var jump: Callable = func() -> void:
+			convoy.drop_driver(i)
+			_actors[spots[i]].hop_down(spots[i].global_position, DRIVER_HOP, _enter.bind(spots[i]))
+		_later(until_strike + float(spots[i].get_meta(&"gec", 0.5)), jump)
 
 
 ## Goblin silahını kaldırıp halata indirir. on_hit: silah halata değdiği an. Sonra bir adım geri
@@ -210,7 +280,7 @@ func burn(goblin: StageActor, seconds: float) -> void:
 
 ## Askerler ve siviller köprü yönüne koşar, goblinler ağaçlara çekilir.
 func retreat() -> void:
-	for spot: Node3D in _spots(people):
+	for spot: Node3D in _spots(people) + _spots(drivers):
 		if spot.has_meta(&"gidis"):
 			_later(spot.get_meta(&"gidis"), send_away.bind(_actors[spot], spot.get_meta(&"gidis_hizi", 4.2), spot.get_meta(&"serit", 0.0)))
 	_leave_left = MAX_LEAVE_TIME
@@ -261,8 +331,10 @@ func clear(keep_leaving: bool = false) -> void:
 	for enemy: Variant in _hidden:
 		if is_instance_valid(enemy):
 			(enemy as Node3D).show()
+	show_waiting()
 	_actors.clear()
 	_horses.clear()
+	_strays.clear()
 	_arrows.clear()
 	_hidden.clear()
 	_shooters.clear()
@@ -298,6 +370,9 @@ func _process(delta: float) -> void:
 		if not is_in_frame(actor):
 			actor.show()
 			_unseen.erase(actor)
+	for horse: StageActor in _strays:
+		if horse.visible and not is_in_frame(horse):
+			horse.hide()
 	for goblin: StageActor in _withdrawn:
 		if goblin.is_visible_in_tree() and goblin.is_moving() and not is_in_frame(goblin):
 			goblin.hide()
@@ -473,14 +548,14 @@ func _fall_back(spot: Node3D) -> void:
 	goblin.move_along(path, randf_range(5.6, 5.9))
 
 
-## Koşumu koparır, işaretin çocuklarından geçerek uzaklaşır, yolun sonunda gizlenir.
+## Koşumu koparır, işaretin çocuklarından geçerek uzaklaşır, yolun sonunda kadrajdan çıkınca gizlenir.
 func _run_away(index: int, spot: Node3D) -> void:
 	var horse: StageActor = _horses[index]
 	_vehicles[index].release()
 	var path := PackedVector3Array()
 	for point: Node3D in _spots(spot):
 		path.append(point.global_position)
-	horse.arrived.connect(horse.hide, CONNECT_ONE_SHOT)
+	horse.arrived.connect(_strays.append.bind(horse), CONNECT_ONE_SHOT)
 	horse.move_along(path, HORSE_SPEED)
 	var pitch: float = 0.92 + 0.07 * index
 	sounds.play_on(&"neigh", horse, 0.0, pitch, 9.0)

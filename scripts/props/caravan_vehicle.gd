@@ -25,6 +25,8 @@ const MAX_SWAY: float = 0.16
 @export var trace_points: Array[Marker3D] = []
 ## Dizginlerin arabada bağlandığı yerler (sol, sağ).
 @export var rein_points: Array[Marker3D] = []
+## Sürücünün ayaklarını bastığı yer, sıranın önünde. Önü -Z.
+@export var driver_spot: Marker3D
 @export var strap_material: Material
 ## Atsız arabada kalan kopuk koşum.
 @export var torn_straps: Node3D
@@ -37,6 +39,7 @@ var _horse: StageActor
 var _loops: Node3D
 ## Arabaya bağlı kayışlar: koparken silinir.
 var _cart_straps: Array[StretchedStrap] = []
+var _reins: Array[StretchedStrap] = []
 var _sway: float = 0.0
 var _sway_speed: float = 0.0
 
@@ -65,8 +68,9 @@ func shake(strength: float) -> void:
 
 
 ## Atı oklara koşar: koşumu kemiklerine takar, çekme kayışlarını ve dizginleri bağlar.
-## At arabanın çocuğu olmaz, sahibi onu silebilir.
-func hitch(horse: StageActor) -> void:
+## At arabanın çocuğu olmaz, sahibi onu silebilir. hands: dizginleri tutan eller (sol, sağ), boşsa
+## dizginler arabaya bağlıdır.
+func hitch(horse: StageActor, hands: Array[Node3D] = []) -> void:
 	_horse = horse
 	horse.global_transform = horse_spot.global_transform
 	torn_straps.hide()
@@ -88,20 +92,33 @@ func hitch(horse: StageActor) -> void:
 		var bit: Node3D = _pin(skeleton, "Head", Vector3(sign_x * 0.19, 1.86, -1.43))
 		_cart_straps.append(_tie(collar, trace_points[side], 0.016))
 		_tie(bit, ring, 0.009)
-		_cart_straps.append(_tie(ring, rein_points[side], 0.009))
+		_reins.append(_tie(ring, rein_points[side] if hands.is_empty() else hands[side], 0.009))
 
 
 ## Koşum kopar: at serbest kalır, ok halkaları ve kayış artıkları arabada kalır.
 func release() -> void:
-	for strap: StretchedStrap in _cart_straps:
+	for strap: Variant in _cart_straps + _reins:
 		if is_instance_valid(strap):
-			strap.queue_free()
+			(strap as Node).queue_free()
 	_cart_straps.clear()
+	_reins.clear()
 	if is_instance_valid(_loops):
 		_loops.hide()
 	_loops = null
 	_horse = null
 	torn_straps.show()
+
+
+func show_reins(is_shown: bool) -> void:
+	for rein: Variant in _reins:
+		if is_instance_valid(rein):
+			(rein as Node3D).visible = is_shown
+
+
+## Yolda giderken çarpışmaz: gerçek karakterleri itmesin, ışınlara takılmasın.
+func set_solid(is_solid: bool) -> void:
+	for shape: Node in $Collision.get_children():
+		(shape as CollisionShape3D).disabled = not is_solid
 
 
 func _process(delta: float) -> void:

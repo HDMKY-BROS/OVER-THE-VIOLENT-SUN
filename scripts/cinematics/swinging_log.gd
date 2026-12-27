@@ -90,11 +90,26 @@ func setup(log_model: Node3D) -> void:
 
 
 func hold() -> void:
+	# Haritada arabanın çocuğudur: yürüyen arabayla birlikte gitmesin.
+	body.top_level = true
 	_state = State.HELD
 	_angle = -deg_to_rad(pull_angle)
 	_speed = 0.0
 	_strands.clear()
 	_place_on_ropes()
+
+
+## Halat koptuktan sonra çarpmaya kadar geçecek süre (s).
+func get_strike_time() -> float:
+	const STEP: float = 1.0 / 60.0
+	var angle: float = -deg_to_rad(pull_angle)
+	var angular: float = 0.0
+	var time: float = loose_time
+	while angle < deg_to_rad(strike_angle):
+		angular += -GRAVITY / rope_length * sin(angle) * STEP
+		angle += angular * STEP
+		time += STEP
+	return time
 
 
 ## Gergi halatı koptu.
@@ -108,6 +123,7 @@ func release() -> void:
 ## Hemen son yerine geçer. Sahne atlandıysa kopuk uçlar da durulmuş görünür.
 func settle() -> void:
 	_state = State.RESTING
+	body.top_level = false
 	body.global_transform = _rest
 	if _strands.is_empty():
 		_break_ropes(false)

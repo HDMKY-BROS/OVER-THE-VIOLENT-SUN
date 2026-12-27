@@ -17,8 +17,15 @@ const LEAN_SPEED: float = 2.6
 const FIGHT_ANGLE: float = deg_to_rad(40.0)
 const HORSE_SCENE: PackedScene = preload("res://assets/models/animals/Horse.glb")
 const HORSE_HEIGHT: float = 2.35
+const WALK_CLIP: StringName = &"Walk"
+## Yürüme klibinde ayağın yerdeki hızı (m/s): atta bu boyda, insanda modelin ölçeği 1 iken.
+const HORSE_STRIDE: float = 1.25
+const HUMAN_STRIDE: float = 1.8
 const GOBLIN_HAND: StringName = &"handslot.r"
 const HERO_IDLE: StringName = &"idle"
+const HORSE_IDLE: StringName = &"Idle"
+const SITTING: String = "sitting"
+const SITTING_PATH: String = "res://assets/heroes/%s/model/sitting.res"
 ## Bekleme klibinin başında kahraman tam karşıya bakar, sonra çevresine bakınır (bkz. set_steady).
 const STEADY_RATE: float = 0.25
 const GOBLIN_DEATH: StringName = &"Death_A"
@@ -27,6 +34,14 @@ const GOBLIN_STRIDE: float = 2.35
 ## Savrulan gövde yerde bu yükseklikteki eksende yuvarlanır (m).
 const ROLL_HEIGHT: float = 0.17
 const LAUNCH_HOP: float = 0.45
+## Yürürken yol kenarını kollayan askerin baktığı yer: yanına, yukarı, önüne (m).
+const WATCH_POINT: Vector3 = Vector3(6.0, 1.9, 1.8)
+## Yana bakma ve arada önüne bakma süresi (s). Herkeste aynıdır: farklı anda başlayanlar hiç aynı ana düşmez.
+const WATCH_ASIDE: float = 1.7
+const WATCH_AHEAD: float = 1.15
+const WATCH_PACE: float = 5.0
+## Sürücü sıradan atlarken bu kadar yükselir (m).
+const HOP_HEIGHT: float = 0.5
 
 ## Yürüme hızı (m/s).
 var speed: float = 5.0
@@ -35,6 +50,14 @@ var _human: HumanModel
 ## Goblin, kahraman ya da at.
 var _rig: StylizedRig
 var _is_goblin: bool = false
+## Kervanla yürüyor: yerini CaravanConvoy verir (bkz. march).
+var _is_marching: bool = false
+var _driver: DriverPose
+var _gaze: GazeBend
+## Yol kenarını kollarken baktığı nokta (bkz. keep_watch).
+var _watch_point: Marker3D
+var _watch: Tween
+var _hero_id: String = ""
 var _knees: KneeBend
 var _is_dead: bool = false
 var _path: PackedVector3Array = PackedVector3Array()
@@ -88,6 +111,7 @@ static func create_human(kind: HumanModel.Kind, look_name: String) -> StageActor
 ## Kahraman modeli ve kendi animasyonları. Yerdeki seçim halkası gösterilmez.
 static func create_hero(hero: ArpgHeroData) -> StageActor:
 	var actor := StageActor.new()
+	actor._hero_id = hero.id
 	actor._rig = HeroVisualBuilder.apply_hero_visuals(actor, null, hero)
 	for part: Node in actor._rig.get_children():
 		if part is MeshInstance3D and (part as MeshInstance3D).mesh is PlaneMesh:
@@ -109,6 +133,7 @@ func is_goblin() -> bool:
 
 
 func move_along(path: PackedVector3Array, new_speed: float) -> void:
+	halt()
 	stop_fighting()
 	_path = path
 	_path_index = 0
@@ -126,6 +151,83 @@ func is_moving() -> bool:
 ## Yürüdüğü yön.
 func get_heading() -> Vector3:
 	return global_position.direction_to(_path[_path_index] * Vector3(1.0, 0.0, 1.0) + Vector3.UP * global_position.y) if is_moving() else Vector3.ZERO
+
+
+## Dışarıdan taşınır: yeri ve yönü verilir (önü -Z).
+func carry(to: Transform3D) -> void:
+	global_position = to.origin
+	global_rotation.y = to.basis.get_euler().y + (PI if _human != null else 0.0)
+	_face_at = to.origin - to.basis.z * 5.0
+
+
+## Taşınırken yürür: adımları march_speed'e uyar, ayakları kaymaz. phase: herkes aynı adımda olmasın.
+func march(march_speed: float, phase: float) -> void:
+	_is_marching = true
+	if _human != null:
+		_human.set_physics_process(false)
+	else:
+		_rig.set_process(false)
+	var player: AnimationPlayer = _get_walk_player()
+	player.get_animation(WALK_CLIP).loop_mode = Animation.LOOP_LINEAR
+	player.play(WALK_CLIP, 0.0)
+	player.seek(fposmod(phase, 1.0) * player.current_animation_length, true)
+	set_march_speed(march_speed)
+
+
+func set_march_speed(march_speed: float) -> void:
+	if _is_marching:
+		_get_walk_player().speed_scale = march_speed / (HORSE_STRIDE if _human == null else HUMAN_STRIDE * (_human.get_child(0) as Node3D).scale.x)
+
+
+## Durur: kendi animasyonlarına döner.
+func halt() -> void:
+	if not _is_marching:
+		return
+	_is_marching = false
+	if _watch != null:
+		_watch.kill()
+		_gaze.target = null
+	if _human != null:
+		_human.set_physics_process(true)
+		return
+	_rig.set_process(true)
+	_get_walk_player().play(HORSE_IDLE, 0.3, 1.0)
+	_get_walk_player().speed_scale = 1.0
+
+
+## Asker yürürken yol kenarını kollar: başını bir o yana bir bu yana, ağaçlara çevirir.
+## delay: ilk bakıştan önceki süre (s), side: ilk bakacağı yan (1 sağ, -1 sol). Durunca bırakır.
+func keep_watch(delay: float, side: float) -> void:
+	if _watch_point == null:
+		_watch_point = Marker3D.new()
+		add_child(_watch_point)
+	get_gaze().target = null
+	_gaze.pace = WATCH_PACE
+	_wait_watch(delay, _look_aside.bind(side))
+
+
+func _look_aside(side: float) -> void:
+	# HumanModel'in önü +Z, sağı -X.
+	_watch_point.position = WATCH_POINT * Vector3(-side, 1.0, 1.0)
+	_gaze.target = _watch_point
+	_wait_watch(WATCH_ASIDE, _look_ahead.bind(-side))
+
+
+func _look_ahead(next_side: float) -> void:
+	_gaze.target = null
+	_wait_watch(WATCH_AHEAD, _look_aside.bind(next_side))
+
+
+func _wait_watch(seconds: float, next: Callable) -> void:
+	if _watch != null:
+		_watch.kill()
+	_watch = create_tween()
+	_watch.tween_interval(seconds)
+	_watch.tween_callback(next)
+
+
+func _get_walk_player() -> AnimationPlayer:
+	return find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 
 
 func face(point: Vector3) -> void:
@@ -188,6 +290,71 @@ func bend_knees(depth: float) -> void:
 		_knees = KneeBend.new()
 		_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(_knees)
 	_knees.depth = depth
+
+
+## Kahraman oturur: yeri kalçasının altındaki tabandır (scripts/tools/sitting_clip_builder.gd).
+## clip: "sit_idle" ya da "sit_talk". blend: önceki klipten geçiş süresi (s).
+func sit(clip: StringName, blend: float = 0.4) -> void:
+	var player := _rig.find_child("MixamoAnimations", true, false) as AnimationPlayer
+	if not player.has_animation_library(SITTING):
+		player.add_animation_library(SITTING, load(SITTING_PATH % _hero_id) as AnimationLibrary)
+	# StylizedRig bekleme klibini geri açmasın.
+	_rig.set_process(false)
+	player.speed_scale = 1.0
+	player.play(SITTING + "/" + clip, blend)
+	set_process(false)
+
+
+## Oturmadan önceki hâline döner. Kesmenin arkasında çağrılır, geçişi yoktur.
+func stand() -> void:
+	set_process(true)
+	_rig.set_process(true)
+	var player := _rig.find_child("MixamoAnimations", true, false) as AnimationPlayer
+	player.play(HERO_IDLE, 0.0, 1.0)
+	if _gaze != null:
+		_gaze.queue_free()
+		_gaze = null
+
+
+## Başı ve üst gövdesi (GazeBend). İlk çağrıda kurulur.
+func get_gaze() -> GazeBend:
+	if _gaze == null:
+		_gaze = GazeBend.new()
+		_gaze.is_human = _human != null
+		find_children("*", "Skeleton3D", true, false)[0].add_child(_gaze)
+	return _gaze
+
+
+## İnsan sürücü sırasına oturur, dizginleri tutar. Dizginlerin bağlanacağı ellerini verir (sol, sağ).
+func sit_and_drive() -> Array[Node3D]:
+	var skeleton := _human.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	_driver = DriverPose.new()
+	skeleton.add_child(_driver)
+	var hands: Array[Node3D] = []
+	for bone: StringName in DriverPose.HANDS:
+		var hand := BoneAttachment3D.new()
+		hand.bone_name = bone
+		skeleton.add_child(hand)
+		hands.append(hand)
+	return hands
+
+
+## Sürücü sıradan yere atlar, inerken doğrulur. on_ground: ayağı yere değince.
+func hop_down(landing: Vector3, seconds: float, on_ground: Callable) -> void:
+	var from: Vector3 = global_position
+	var to: Vector3 = snap_to_ground(get_world_3d(), landing)
+	face(to + from.direction_to(to) * 4.0)
+	# Havadayken yer değiştirmesi koşu sayılmasın.
+	_human.is_planted = true
+	var fly: Callable = func(weight: float) -> void:
+		global_position = from.lerp(to, weight) + Vector3.UP * sin(weight * PI) * HOP_HEIGHT
+		_driver.weight = 1.0 - smoothstep(0.0, 0.55, weight)
+	var land: Callable = func() -> void:
+		_human.is_planted = false
+		on_ground.call()
+	var tween: Tween = create_tween()
+	tween.tween_method(fly, 0.0, 1.0, seconds)
+	tween.tween_callback(land)
 
 
 ## Kahraman bir yeteneğinin hareketini yapar. Etkisi yoktur, sadece görüntü.

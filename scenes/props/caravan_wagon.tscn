@@ -13,12 +13,13 @@ size = Vector3(2.7, 3.2, 4.4)
 [sub_resource type="BoxShape3D" id="Box1"]
 size = Vector3(1.05, 1.2, 2.68)
 
-[node name="CaravanWagon" type="Node3D" node_paths=PackedStringArray("wheels", "horse_spot", "trace_points", "rein_points", "torn_straps", "curtains")]
+[node name="CaravanWagon" type="Node3D" node_paths=PackedStringArray("wheels", "horse_spot", "trace_points", "rein_points", "driver_spot", "torn_straps", "curtains")]
 script = ExtResource("1")
 wheels = [NodePath("Model/WheelFrontLeft"), NodePath("Model/WheelFrontRight"), NodePath("Model/WheelRearLeft"), NodePath("Model/WheelRearRight")]
 horse_spot = NodePath("HorseSpot")
 trace_points = [NodePath("TraceLeft"), NodePath("TraceRight")]
 rein_points = [NodePath("ReinLeft"), NodePath("ReinRight")]
+driver_spot = NodePath("Surucu")
 strap_material = SubResource("Leather")
 torn_straps = NodePath("Model/TornStraps")
 curtains = [NodePath("Model/CurtainLeft"), NodePath("Model/CurtainRight")]
@@ -39,6 +40,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 1.43, -1.9)
 
 [node name="ReinRight" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.43, -1.9)
+
+[node name="Surucu" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.97, -2.05)
+editor_description = "Sürücünün ayaklarını bastığı yer"
 
 [node name="Collision" type="StaticBody3D" parent="."]
 

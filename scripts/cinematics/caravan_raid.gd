@@ -4,7 +4,7 @@ extends Node3D
 ## ve ilk dövüş. Kimin gözünden anlatıldığını bilmez.
 ##
 ## Anlatan, bir kahramanın açılış sahnesidir (şimdilik BarokOpening). Baskını adım adım o yürütür:
-## prepare() -> hold() -> cut_rope() -> retreat() -> bring_first_fight() -> finish(). Kendi oyuncularını
+## prepare() -> hold() -> travel() -> cut_rope() -> retreat() -> bring_first_fight() -> finish(). Kendi oyuncularını
 ## (konuşan asker, Solarion) stage.add_guest ile ekler. Sahne yoksa start_quietly() haritayı aynı son
 ## hâlde açar: öndeki araba yolda devrik, kütük dibinde, atlar kaçmış, üç goblin yaklaşıyor.
 ##
@@ -25,6 +25,7 @@ signal struck
 @export var stage: RaidStage
 @export var swinging_log: SwingingLog
 @export var sounds: RaidSounds
+@export var convoy: CaravanConvoy
 @export_group("Ayarlar")
 ## Kahramanların bindiği araba (caravan altındaki sırası, 0'dan).
 @export_range(0, 20) var hero_vehicle: int = 2
@@ -45,6 +46,7 @@ func _ready() -> void:
 		_vehicles.append(vehicle as CaravanVehicle)
 	_wreck = _vehicles[0] as CaravanWreck
 	swinging_log.setup(_wreck.ram_log)
+	convoy.setup(_vehicles, [0, hero_vehicle])
 	_mission.hide()
 
 
@@ -59,6 +61,7 @@ func clear_bushes() -> void:
 ## Oyuncular yerlerine geçer, atlar koşulur, gerçek goblinler gizli doğar.
 func prepare() -> void:
 	stage.begin(player, _vehicles)
+	stage.join(convoy)
 	if multiplayer.is_server():
 		_spawn_first_goblins()
 
@@ -70,14 +73,28 @@ func hold() -> void:
 	swinging_log.hold()
 
 
+## Kervan yolda yürür. distance: baskın yerine kalan yol (m). Her kesmede yeniden çağrılabilir.
+## event: planın olayı, bazı yayaların o plandaki yeri başkadır (RaidStage "yuru_<olay>").
+func travel(distance: float, event: StringName) -> void:
+	stage.hide_ambush()
+	convoy.place(distance, stage.get_formation(event))
+	stage.keep_watch()
+
+
 ## Goblin silahını kaldırıp halata indirir, kütük salınır, arabaya çarpınca baskın başlar.
 func cut_rope() -> void:
 	sounds.play(&"rope_creak", swinging_log.tie_point.global_position, 8.0, 1.0, 12.0)
 	stage.cut_rope(_snap_rope)
+	# Öndeki araba, kütük oraya vardığı anda çarpılacağı yerdedir.
+	var time: float = float(RaidStage.ROPE_CUT["windup"]) + swinging_log.get_strike_time()
+	convoy.place(convoy.speed * time)
+	stage.show_waiting()
+	stage.drop_drivers(convoy, time)
 
 
 ## Sahnesiz ya da sahne kurulamadan başlangıç.
 func start_quietly() -> void:
+	convoy.settle()
 	stage.clear()
 	sounds.stop_all()
 	if multiplayer.is_server():
@@ -92,6 +109,7 @@ func finish(keep_leaving: bool) -> void:
 	for landing: Signal in [swinging_log.struck, swinging_log.landed]:
 		for connection: Dictionary in landing.get_connections():
 			landing.disconnect(connection["callable"])
+	convoy.settle()
 	_wreck.settle()
 	swinging_log.settle()
 	stage.clear(keep_leaving)
@@ -156,6 +174,7 @@ func _snap_rope() -> void:
 
 func _on_log_struck() -> void:
 	var at: Vector3 = _wreck.get_center()
+	convoy.brake()
 	_wreck.knock()
 	stage.scare_horses()
 	for vehicle: CaravanVehicle in _vehicles:

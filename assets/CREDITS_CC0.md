@@ -20,3 +20,7 @@ Kervan baskını sesleri (`assets/audio/sfx/raid/`), hepsi CC0:
 - **StarNinjas** (`opengameart.org/content/20-sword-sound-effects-attacks-and-clashes`): sword_clash 1, 4 ve 7 (`blade_clash_1..3.ogg`).
 - **themightyglider** (`opengameart.org/content/catching-fire`): `Catching fire` (`fire_ignite.ogg`). Kaynağı: qubodup, `freesound.org/people/qubodup/sounds/159725`.
 - **Spring Spring** (`opengameart.org/content/synthesized-fire-sound-effect`): `Synthesized fire sound effect` (`fire_burn.mp3`).
+
+Oturma animasyonları (`assets/heroes/barok/model/sitting.res`, `assets/heroes/solarion/model/sitting.res`), CC0:
+
+- **Quaternius** (`quaternius.com`): `Universal Animation Library [Standard]` içinden sadece `Sitting_Idle_Loop` ve `Sitting_Talking_Loop`, `scripts/tools/sitting_clip_builder.gd` ile kahramanların iskeletine uyarlandı. Paketin kendisi depoda değil.

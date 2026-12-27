@@ -59,6 +59,13 @@ func stand() -> void:
 		part.transform = Transform3D(Basis(), _get_home(part))
 
 
+## Sağlamken tekerlekleri döner, son yerlerini settle() geri verir.
+func roll(distance: float) -> void:
+	for part: Node3D in _rest:
+		if part.name == TOP_WHEEL or part.name == &"WheelLeft":
+			part.rotate_object_local(Vector3.RIGHT, -distance / WHEEL_RADIUS)
+
+
 ## Kütük çarptı.
 func knock() -> void:
 	_time = 0.0

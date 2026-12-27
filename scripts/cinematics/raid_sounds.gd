@@ -3,8 +3,9 @@ extends Node3D
 ## Kervan baskınının sesleri (issue #170): araba, halat, ahşap, ok, at, asa, alev ve uzaktaki kılıçlar.
 ## Kaynakları ve lisansları assets/CREDITS_CC0.md'dedir.
 ##
+## Yolculukta kervanın gıcırtısı ve nalları döner, arabanın içindeyken boğuk duyulur (set_muffled).
 ## Hepsi bir yerden gelir, uzaktaki kısık duyulur. Konuşma sürerken savaş sesi kısılır (set_ducked).
-## Düğüm duraklatılabilir: durdurma menüsünde sesler de durur. Hiçbiri döngüde değildir, sahne
+## Düğüm duraklatılabilir: durdurma menüsünde sesler de durur. Sahne
 ## bitince stop_all ya da fade_all hepsini keser.
 ##
 ## Ağ notu: sadece sestir, her bilgisayarda yerelde çalışır.
@@ -33,6 +34,11 @@ const SILENT_DB: float = -80.0
 ## Kameranın dibindeki ses bile bunu geçemez: üst üste binen sesler cızırdamasın.
 const LOUDEST_DB: float = -5.0
 const DUCK_SPEED: float = 24.0
+## Araba içinde: dış seslerin geçtiği yol, tizleri kesilir.
+const MUFFLED_BUS: StringName = &"ArabaIci"
+const MUFFLED_CUTOFF: float = 900.0
+## Yolculukta dönen sesler: x ses seviyesi (dB), y hızı.
+const JOURNEY: Dictionary[StringName, Vector2] = {&"cart": Vector2(-9.0, 1.0), &"gallop": Vector2(-15.0, 0.55)}
 
 ## Konuşma sürerken savaş sesi bu kadar kısılır.
 @export_range(-30.0, 0.0, 0.5, "suffix:dB") var ducked_db: float = -9.0
@@ -71,6 +77,27 @@ func play_on(id: StringName, target: Node3D, volume_db: float = 0.0, pitch: floa
 	var player: AudioStreamPlayer3D = play(id, target.global_position, volume_db, pitch, near)
 	_followed[player] = target
 	return player
+
+
+## Yolculuğun sesleri: her yandan gelir, bitince yeniden başlar.
+func start_journey() -> void:
+	for id: StringName in JOURNEY:
+		var player: AudioStreamPlayer3D = play(id, global_position, JOURNEY[id].x, JOURNEY[id].y, 0.0)
+		player.finished.disconnect(_remove.bind(player))
+		player.finished.connect(player.play)
+
+
+## Kamera arabanın içinde mi? Çalan bütün seslere uygulanır, yenilerine değil.
+func set_muffled(value: bool) -> void:
+	if value and AudioServer.get_bus_index(MUFFLED_BUS) < 0:
+		AudioServer.add_bus()
+		var index: int = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, MUFFLED_BUS)
+		var filter := AudioEffectLowPassFilter.new()
+		filter.cutoff_hz = MUFFLED_CUTOFF
+		AudioServer.add_bus_effect(index, filter)
+	for player: AudioStreamPlayer3D in _levels:
+		player.bus = MUFFLED_BUS if value else &"Master"
 
 
 func fade_out(player: AudioStreamPlayer3D, seconds: float) -> void:
