@@ -63,6 +63,8 @@ const TELEPORT_SPEED: float = 30.0
 
 ## Beklerken animasyonun hızı. Sinematikte nefes nefese duran asker için artar.
 var idle_rate: float = 1.0
+## Ayakları yerinde: gövdesi kaysa da yürüme klibi oynamaz.
+var is_planted: bool = false
 
 var _anim: AnimationPlayer
 var _speed: float = 0.0
@@ -157,7 +159,7 @@ func _physics_process(delta: float) -> void:
 	var measured: float = step.length() / delta
 	if measured > TELEPORT_SPEED:
 		measured = 0.0
-	_speed = lerpf(_speed, measured, minf(SPEED_SMOOTHING * delta, 1.0))
+	_speed = 0.0 if is_planted else lerpf(_speed, measured, minf(SPEED_SMOOTHING * delta, 1.0))
 	_action_left -= delta
 	if _action_left <= 0.0:
 		_update_clip()

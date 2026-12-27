@@ -1,5 +1,5 @@
 extends SceneTree
-## Kervan arabalarını, enkazı, kütüğü ve at koşumunu modeller (issue #170): tahta, tekerlek parmağı,
+## Kervan arabalarını, enkazı, kütüğü, asıldığı dalı ve at koşumunu modeller (issue #170): tahta, tekerlek parmağı,
 ## dingil, ok, kayış, perde.
 ## Sonuç assets/models/caravan/ altındaki .glb dosyalarıdır, oyun sadece onları kullanır.
 ##
@@ -37,6 +37,10 @@ const COLORS: Dictionary[StringName, Color] = {
 	&"RingLight": Color(0.420, 0.250, 0.115),
 	&"RingDark": Color(0.255, 0.130, 0.052),
 	&"Moss": Color(0.048, 0.056, 0.018),
+	# Haritadaki çamların gövdesi ve iğneleri (PineTree_2.glb).
+	&"PineBark": Color(0.122, 0.056, 0.048),
+	&"PineBarkDark": Color(0.092, 0.041, 0.034),
+	&"PineNeedle": Color(0.070, 0.122, 0.048),
 }
 
 ## Depodaki modellerin malzeme adı -> buradaki renk.
@@ -70,6 +74,7 @@ func _run() -> void:
 	# Aynı arabaların başka yüklüsü: konvoy kopya gibi durmasın.
 	_save(_build_wagon(true), "caravan_wagon_b")
 	_save(_build_cart(true), "caravan_cart_b")
+	_save(_build_trap_branch(), "trap_branch")
 	quit()
 
 
@@ -404,8 +409,57 @@ func _build_log() -> Node3D:
 		var to: Vector3 = ray * (LOG_RADIUS + knot[2] * 0.5) + Vector3(0.0, 0.0, knot[1] + 0.05)
 		_cone(&"BarkDark", from, to, 0.105, 0.065, 8)
 		_cone(&"RingLight", to, to + from.direction_to(to) * 0.008, 0.052, 0.050, 8)
+	# Askı halatları (iki sarım) ve gergi halatı (SwingingLog.HANG_TIE, TAIL_TIE).
+	for z: float in [-1.22, 1.22]:
+		_rope_wrap(Vector3(0.0, 0.0, z), Vector3.BACK, LOG_RADIUS + 0.02, Vector3.UP)
+	_rope_wrap(Vector3(0.0, 0.0, 1.55), Vector3.BACK, LOG_RADIUS + 0.01, Vector3.DOWN)
 	_commit(root, "Log")
 	return root
+
+
+## Üç tur sarılmış halat ve düğümü. knot: düğümün olduğu yan.
+func _rope_wrap(at: Vector3, axis: Vector3, radius: float, knot: Vector3) -> void:
+	const TURN_SIDES: int = 12
+	var side: Vector3 = axis.cross(knot).normalized()
+	for turn: int in 3:
+		var center: Vector3 = at + axis * (turn - 1) * 0.075
+		for i: int in TURN_SIDES:
+			var a: Vector3 = knot.rotated(axis, TAU * i / TURN_SIDES) * radius
+			var b: Vector3 = knot.rotated(axis, TAU * (i + 1.08) / TURN_SIDES) * radius
+			_tube(&"Rope", center + a, center + b, 0.04, 6)
+	# Düğüm: iki kat sarılı topak ve kısa artık uç.
+	var bulge: Vector3 = at + knot * (radius + 0.03)
+	_cone(&"Rope", bulge - side * 0.11, bulge, 0.045, 0.08, 7)
+	_cone(&"Rope", bulge, bulge + side * 0.11, 0.08, 0.045, 7)
+	_tube(&"Rope", bulge + side * 0.09, bulge + side * 0.24 + axis * 0.09 + Vector3.DOWN * 0.1, 0.028, 6)
+
+
+# --- Kütüğün asıldığı dal ---
+
+## Gövdeden yarı boyda çıkıp yükselen kalın çam dalı. Sıfır noktası iki düğümün ortası, gövde +Z'de.
+func _build_trap_branch() -> Node3D:
+	var root := Node3D.new()
+	root.name = "TrapBranch"
+	var points: Array[Vector3] = [Vector3(0.0, -2.75, 4.2), Vector3(-0.07, -1.75, 3.35), Vector3(0.06, -0.75, 2.2), Vector3(0.0, -0.1, 1.0), Vector3(0.0, 0.0, 0.45), Vector3(0.0, 0.0, -0.45), Vector3(0.08, 0.12, -1.2), Vector3(-0.06, 0.5, -1.95)]
+	var radii: Array[float] = [0.27, 0.23, 0.205, 0.185, 0.175, 0.16, 0.12, 0.05]
+	for i: int in points.size() - 1:
+		_cone(&"PineBark" if i % 2 == 0 else &"PineBarkDark", points[i], points[i + 1], radii[i], radii[i + 1], 8)
+	# Yan dallar: kökü, ucu.
+	for twig: Array in [[2, Vector3(1.0, -0.2, 1.75)], [3, Vector3(-0.95, 0.45, 0.75)], [6, Vector3(0.85, 0.4, -1.75)], [6, Vector3(-0.75, 0.1, -1.65)]]:
+		_cone(&"PineBarkDark", points[twig[0]], twig[1], 0.07, 0.03, 6)
+		_needles(twig[1], points[twig[0]].direction_to(twig[1]), 0.42)
+	_needles(points[-1], points[-2].direction_to(points[-1]), 0.5)
+	for z: float in [-0.45, 0.45]:
+		_rope_wrap(Vector3(0.0, 0.0, z), Vector3.BACK, 0.19, Vector3.DOWN)
+	_commit(root, "Branch")
+	return root
+
+
+## Çam iğnesi öbeği: üst üste iki basık koni.
+func _needles(at: Vector3, along: Vector3, size: float) -> void:
+	for step: int in 2:
+		var base: Vector3 = at + along * size * (step * 0.7 - 0.6)
+		_cone(&"PineNeedle", base, base + along * size * 1.1, size * (0.8 - step * 0.25), 0.02, 7)
 
 
 ## Kesit: iç içe yaş halkaları, dışa hafif bombeli.

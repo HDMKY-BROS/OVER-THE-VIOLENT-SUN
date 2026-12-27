@@ -87,6 +87,44 @@ static func blast(parent: Node, at: Vector3) -> void:
 	smoke._start(parent, at)
 
 
+## Tutuşan birinin üstündeki küçük alevler. Çağıran onun altına ekler, stop_after ile biter.
+static func flames(parent: Node, at: Vector3) -> RockfallDust:
+	var fire := _create(26, 0.5, FIRE, 0.9)
+	# Işık saçar: arkasındakinin üstüne eklenir. Dibi sarı, ucu kızıl.
+	var glow := QuadMesh.new()
+	var material := get_shared_mesh().material.duplicate() as StandardMaterial3D
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.material = material
+	fire.mesh = glow
+	fire.color_ramp.colors = PackedColorArray([Color(1.0, 0.75, 0.3, 0.0), Color(1.0, 0.62, 0.2, 0.9), Color(1.0, 0.32, 0.08, 0.7), Color(0.6, 0.08, 0.02, 0.0)])
+	fire.emission_shape = EMISSION_SHAPE_SPHERE
+	fire.emission_sphere_radius = 0.32
+	fire.direction = Vector3.UP
+	fire.spread = 25.0
+	fire.initial_velocity_min = 0.6
+	fire.initial_velocity_max = 1.6
+	fire.gravity = Vector3.UP * 2.0
+	fire.scale_amount_min = 0.45
+	fire.scale_amount_max = 0.95
+	fire._start(parent, at)
+	return fire
+
+
+## Yanıktan tüten ince duman. stop_after çağrılana kadar sürer.
+static func smolder(parent: Node, at: Vector3) -> RockfallDust:
+	var smoke := _create(9, 1.8, SMOKE.lightened(0.25), 0.4)
+	smoke.emission_shape = EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = 0.22
+	smoke.direction = Vector3.UP
+	smoke.spread = 12.0
+	smoke.initial_velocity_min = 0.35
+	smoke.initial_velocity_max = 0.7
+	smoke.scale_amount_min = 0.4
+	smoke.scale_amount_max = 0.9
+	smoke._start(parent, at)
+	return smoke
+
+
 ## Kopan dağ kenarını bir anda örten toz. size: kapladığı kutu.
 static func burst(parent: Node, at: Vector3, size: Vector3) -> void:
 	var dust := _create(46, 2.2, DUST.darkened(0.35), 1.0)

@@ -34,6 +34,10 @@ const HORSE_SPEED: float = 9.0
 const FAR_AWAY: float = 22.0
 ## Goblinin halata inen vuruşu (StylizedRig.play_step): ağır kalkar, hızla iner.
 const ROPE_CUT: Dictionary = {"clip": "1H_Melee_Attack_Jump_Chop", "start": 0.15, "impact": 0.58, "end": 0.95, "windup": 1.0, "recovery": 0.7, "ease": 1.3}
+## Rakibi olmayan goblin silahını sallamaz, meydan okur.
+const TAUNT: Dictionary = {"clip": "Taunt", "start": 0.0, "impact": 0.5, "end": 1.0, "windup": 0.8, "recovery": 0.8}
+## Dövüşenler bundan uzaktaki rakibe vurmaz (m).
+const FIGHT_REACH: float = 2.2
 const HORSE_COLORS: Array[Color] = [Color(0.85, 0.72, 0.6), Color(0.45, 0.4, 0.38), Color(0.95, 0.8, 0.62), Color(0.62, 0.5, 0.42), Color(0.75, 0.68, 0.62)]
 
 @export var goblins: Node3D
@@ -80,6 +84,7 @@ func begin(player: Node3D, vehicles: Array[CaravanVehicle]) -> void:
 	for root: Node3D in [goblins, people, first_fight]:
 		for spot: Node3D in _spots(root):
 			_actors[spot] = _add(_create(spot), spot)
+			_actors[spot].visible = root != first_fight
 	_vehicles = vehicles
 	for i: int in mini(vehicles.size(), _spots(horse_paths).size()):
 		_horses.append(_add(StageActor.create_horse(HORSE_COLORS[i % HORSE_COLORS.size()]), vehicles[i].horse_spot))
@@ -158,7 +163,14 @@ func retreat() -> void:
 			order += 1
 
 
+## Son üç goblin ağaçların arkasında belirir, henüz koşmaz.
+func show_first_fight() -> void:
+	for spot: Node3D in _spots(first_fight):
+		_actors[spot].show()
+
+
 func bring_first_fight() -> void:
+	show_first_fight()
 	for spot: Node3D in _spots(first_fight):
 		_later(spot.get_meta(&"gec", 0.0), _enter.bind(spot))
 
@@ -199,7 +211,7 @@ func _process(delta: float) -> void:
 		_leave_left -= delta
 		for actor: StageActor in _leaving.duplicate():
 			var is_far: bool = _is_active and actor.global_position.distance_to(_obstacles[0].global_position) > FAR_AWAY
-			if _leave_left <= 0.0 or ((is_far or not _is_active) and not _is_in_frame(actor)):
+			if _leave_left <= 0.0 or ((is_far or not _is_active) and not is_in_frame(actor)):
 				_leaving.erase(actor)
 				# Sahne sürerken silinmez, clear() siler: bakış noktaları onu izliyor olabilir.
 				if _is_active:
@@ -217,8 +229,8 @@ func _process(delta: float) -> void:
 	for goblin: StageActor in _idlers:
 		_idlers[goblin] -= delta
 		if _idlers[goblin] <= 0.0 and not goblin.is_moving():
-			_idlers[goblin] = randf_range(0.8, 1.7)
-			goblin.strike()
+			_idlers[goblin] = randf_range(2.6, 4.5)
+			goblin.perform(TAUNT)
 	for node: Variant in _cowering:
 		if not is_instance_valid(node):
 			continue
@@ -281,9 +293,9 @@ func _on_arrived(spot: Node3D) -> void:
 	match String(spot.get_meta(&"son", "")):
 		"dovus":
 			var foe: StageActor = _actors.get(people.get_node(spot.get_meta(&"rakip") as String) as Node3D)
-			actor.fight(foe, randf_range(0.0, 0.4))
-			foe.stop()
-			foe.fight(actor, randf_range(0.3, 0.8))
+			actor.fight(foe, randf_range(0.0, 0.4), FIGHT_REACH)
+			if not foe.is_moving():
+				foe.fight(actor, randf_range(0.3, 0.8), FIGHT_REACH)
 		"ok":
 			actor.face(people.global_position)
 			_shooters[actor] = randf_range(0.1, 0.8)
@@ -294,7 +306,13 @@ func _on_arrived(spot: Node3D) -> void:
 		_:
 			if actor.is_goblin():
 				actor.face(_obstacles[0].global_position)
-				_idlers[actor] = randf_range(0.2, 1.0)
+				if spot.get_parent() != first_fight:
+					_idlers[actor] = randf_range(0.2, 1.0)
+			else:
+				# Rakibi önce varmışsa onu bekliyordur.
+				for goblin: StageActor in _actors.values():
+					if goblin.get_foe() == actor:
+						actor.fight(goblin, randf_range(0.2, 0.6), FIGHT_REACH)
 
 
 ## Köprü yönüne koşar, kadrajdan çıkınca kaybolur. lane: bkz. "serit".
@@ -320,8 +338,20 @@ func _fall_back(spot: Node3D) -> void:
 	var goblin: StageActor = _actors[spot]
 	_shooters.erase(goblin)
 	_idlers.erase(goblin)
+	if goblin.get_foe() != null:
+		goblin.get_foe().stop_fighting()
 	var back: Vector3 = _obstacles[0].global_position.direction_to(spot.global_position) * FALL_BACK_EXTRA
-	goblin.move_along(find_path(goblin.global_position, spot.global_position + back), randf_range(5.6, 5.9))
+	# Geldiği açık yoldan döner, çalılara dalmaz.
+	var stops: Array[Vector3] = []
+	for point: Node3D in _spots(spot).slice(0, -1):
+		stops.push_front(point.global_position)
+	stops.append(spot.global_position + back)
+	var path := PackedVector3Array()
+	var from: Vector3 = goblin.global_position
+	for stop: Vector3 in stops:
+		path.append_array(find_path(from, stop))
+		from = stop
+	goblin.move_along(path, randf_range(5.6, 5.9))
 
 
 ## Koşumu koparır, işaretin çocuklarından geçerek uzaklaşır, yolun sonunda gizlenir.
@@ -422,6 +452,6 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	return path if not path.is_empty() else PackedVector3Array([to])
 
 
-func _is_in_frame(node: Node3D) -> bool:
+func is_in_frame(node: Node3D) -> bool:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	return camera != null and camera.is_position_in_frustum(node.global_position + CHEST)

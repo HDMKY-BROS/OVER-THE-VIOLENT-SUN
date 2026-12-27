@@ -20,6 +20,9 @@ const ROLL_PACE: float = 7.0
 const FLINCH_PITCH: float = 2.6
 const FLINCH_ROLL: float = 1.0
 const FLINCH_DROP: float = 1.6
+## Baş sallama: iki küçük eğilme, ikincisi daha hafif.
+const NOD_TIME: float = 0.9
+const NOD_PITCH: float = 0.1
 ## Yorgun -> panik (energy 0 -> 1).
 const BREATH_RATE: Vector2 = Vector2(0.55, 1.0)
 const BREATH_HEIGHT: Vector2 = Vector2(0.085, 0.06)
@@ -36,6 +39,8 @@ var amount: float = 1.0
 var max_turn_speed: float = deg_to_rad(340.0)
 
 var _look: CinematicLook
+## Bu plana bakalı geçen süre.
+var _look_time: float = 0.0
 var _yaw: float = 0.0
 var _pitch: float = 0.0
 var _yaw_speed: float = 0.0
@@ -66,6 +71,7 @@ func start(look: CinematicLook, home: Vector3) -> void:
 
 func set_look(look: CinematicLook, home: Vector3) -> void:
 	_look = look
+	_look_time = 0.0
 	# Sendeleme dünyada sabit bir yöne olsun, baş dönünce beden de dönmesin.
 	var yaw: float = _get_angles(home, look).x
 	_step_target = look.step.rotated(-yaw)
@@ -96,6 +102,7 @@ func advance(delta: float, home: Vector3) -> Transform3D:
 		_roll_speed += (-ROLL_PACE * ROLL_PACE * _roll - 1.4 * ROLL_PACE * _roll_speed) * dt
 		_roll += _roll_speed * dt
 
+	_look_time += delta
 	_energy = move_toward(_energy, _look.energy, delta * 1.5)
 	_breath += delta * TAU * lerpf(BREATH_RATE.x, BREATH_RATE.y, _energy)
 	_sway_time += delta * lerpf(SWAY_RATE.x, SWAY_RATE.y, _energy)
@@ -111,9 +118,16 @@ func advance(delta: float, home: Vector3) -> Transform3D:
 	offset.y -= minf(_step_speed.length() * 0.06, 0.08) + _drop
 	var yaw: float = _yaw + _noise.get_noise_2d(_sway_time, 0.0) * sway * 2.0
 	var pitch: float = _pitch + _noise.get_noise_2d(_sway_time, 50.0) * sway * 2.0
-	pitch += breath * lerpf(BREATH_PITCH.x, BREATH_PITCH.y, _energy) * amount
+	pitch += breath * lerpf(BREATH_PITCH.x, BREATH_PITCH.y, _energy) * amount - _get_nod()
 	var basis := Basis.from_euler(Vector3(clampf(pitch, -MAX_PITCH, MAX_PITCH), yaw, clampf(_roll, -MAX_ROLL, MAX_ROLL)))
 	return Transform3D(basis, home + offset.normalized() * MAX_OFFSET * tanh(offset.length() / MAX_OFFSET))
+
+
+func _get_nod() -> float:
+	var weight: float = (_look_time - _look.nod_delay) / NOD_TIME
+	if _look.nod_delay <= 0.0 or weight <= 0.0 or weight >= 1.0:
+		return 0.0
+	return absf(sin(weight * TAU)) * NOD_PITCH * (1.0 if weight < 0.5 else 0.5)
 
 
 ## x: sağa-sola (yaw), y: yukarı-aşağı (pitch).

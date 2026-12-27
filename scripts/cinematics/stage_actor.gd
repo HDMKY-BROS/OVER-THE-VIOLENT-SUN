@@ -12,9 +12,16 @@ const TURN_SPEED: float = 9.0
 const ARRIVE_DISTANCE: float = 0.35
 const GROUND_RAY: float = 6.0
 const FIGHT_LUNGE: float = 0.55
+## Hamlede gövde bu hızla öne kayar (m/s, bkz. fight).
+const LEAN_SPEED: float = 2.6
+const FIGHT_ANGLE: float = deg_to_rad(40.0)
 const HORSE_SCENE: PackedScene = preload("res://assets/models/animals/Horse.glb")
 const HORSE_HEIGHT: float = 2.35
 const GOBLIN_HAND: StringName = &"handslot.r"
+const HERO_IDLE: StringName = &"idle"
+## Bekleme klibinin başında kahraman tam karşıya bakar, sonra çevresine bakınır (bkz. set_steady).
+const STEADY_RATE: float = 0.25
+const GOBLIN_DEATH: StringName = &"Death_A"
 
 ## Yürüme hızı (m/s).
 var speed: float = 5.0
@@ -34,6 +41,10 @@ var _foe: StageActor
 var _strike_left: float = 0.0
 var _fight_origin: Vector3
 var _lunge: float = 0.0
+## Rakip bu kadar yakınında ve önünde değilse vurmaz (m).
+var _reach: float = INF
+## Hamlede gövdenin öne kaydığı uzaklık.
+var _lean: float = 0.0
 ## Bu süre boyunca yerinde donar kalır (irkilme).
 var _freeze_left: float = 0.0
 
@@ -108,15 +119,27 @@ func face(point: Vector3) -> void:
 
 
 ## Karşısındakiyle vuruşur: aralıklı hamle yapar. delay: ilk vuruştan önceki bekleme.
-func fight(foe: StageActor, delay: float) -> void:
+## reach verilirse sadece rakip bu uzaklıkta, önünde ve ayaktayken vurur, ayakları yerinde kalır.
+func fight(foe: StageActor, delay: float, reach: float = INF) -> void:
 	_foe = foe
+	_reach = reach
 	_strike_left = delay
 	_fight_origin = global_position
 
 
 func stop_fighting() -> void:
+	if _is_goblin and _foe != null and _reach != INF:
+		_rig.cancel_attack_anim()
 	_foe = null
 	_lunge = 0.0
+
+
+func get_foe() -> StageActor:
+	return _foe
+
+
+func is_dead() -> bool:
+	return _is_dead
 
 
 func strike() -> void:
@@ -158,18 +181,39 @@ func gesture(skill_id: String) -> void:
 	_rig.trigger_cast_anim(-1, skill_id)
 
 
+## Kahraman bakınmayı bırakır, gözü karşısındakindedir. Sadece dururken.
+func set_steady(is_steady: bool) -> void:
+	var player: AnimationPlayer
+	for node: Node in _rig.find_children("*", "AnimationPlayer", true, false):
+		if (node as AnimationPlayer).has_animation(HERO_IDLE):
+			player = node as AnimationPlayer
+	if player == null:
+		return
+	_rig.set_process(not is_steady)
+	player.speed_scale = STEADY_RATE if is_steady else 1.0
+	if is_steady and (player.current_animation != HERO_IDLE or player.current_animation_position > 0.8):
+		player.stop(true)
+		player.play(HERO_IDLE, 0.25)
+
+
 ## Kahramanın silahı ve çemberi (HeroGear). Yoksa null.
 func get_gear() -> HeroGear:
 	return _rig.gear if _rig != null else null
 
 
-## Yere yığılır ve öyle kalır (sadece insan).
+## Yere yığılır ve öyle kalır (sadece insan ve goblin).
 func die() -> void:
 	stop_fighting()
 	stop()
 	_is_dead = true
 	if _human != null:
 		_human.play_death()
+	elif _is_goblin:
+		# StylizedRig'in goblin için ölüm klibi yok, klip doğrudan oynar.
+		_rig.set_process(false)
+		var player := _rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+		player.speed_scale = 1.0
+		player.play(GOBLIN_DEATH, 0.1)
 
 
 ## Eğilip korkar. time: ne kadar sürer.
@@ -198,6 +242,7 @@ func startle(time: float, from: Vector3) -> void:
 func _process(delta: float) -> void:
 	if _is_dead:
 		return
+	_lean_body(delta)
 	if _freeze_left > 0.0:
 		_freeze_left -= delta
 		_turn_to(_face_at, delta)
@@ -228,15 +273,40 @@ func _walk(delta: float) -> void:
 func _fight(delta: float) -> void:
 	_face_at = _foe.global_position
 	_strike_left -= delta
-	if _strike_left <= 0.0:
+	if _strike_left <= 0.0 and _can_reach():
 		_strike_left = randf_range(0.7, 1.2)
 		_lunge = FIGHT_LUNGE
 		strike()
 	# Hamlede öne atılır, sonra geri çekilir.
 	_lunge = move_toward(_lunge, 0.0, delta * 1.1)
+	if _reach != INF:
+		return
 	var toward: Vector3 = _fight_origin.direction_to(_foe._fight_origin)
 	var goal: Vector3 = _fight_origin + toward * sin(_lunge / FIGHT_LUNGE * PI) * FIGHT_LUNGE
 	global_position = snap_to_ground(get_world_3d(), global_position.lerp(goal, minf(delta * 9.0, 1.0)))
+
+
+func _can_reach() -> bool:
+	if _reach == INF:
+		return true
+	if _foe._is_dead or _foe.is_moving() or not _foe.is_visible_in_tree():
+		return false
+	var to: Vector3 = (_foe.global_position - global_position) * Vector3(1.0, 0.0, 1.0)
+	var front: Vector3 = global_basis.z if _human != null else -global_basis.z
+	return to.length() < _reach and front.angle_to(to) < FIGHT_ANGLE
+
+
+## Ayakları yerinde hamle: model öne kayar, yürüme animasyonu başlamaz.
+func _lean_body(delta: float) -> void:
+	if _reach == INF:
+		return
+	var goal: float = sin(_lunge / FIGHT_LUNGE * PI) * FIGHT_LUNGE * 0.6 if is_instance_valid(_foe) else 0.0
+	_lean = move_toward(_lean, goal, delta * LEAN_SPEED)
+	if _human != null:
+		_human.position.z = _lean
+		_human.is_planted = not is_moving()
+	else:
+		_rig.position.z = -_lean
 
 
 func _turn_to(point: Vector3, delta: float) -> void:
