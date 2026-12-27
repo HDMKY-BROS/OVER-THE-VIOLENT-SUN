@@ -6,3 +6,6 @@ Bu prototip dalında kullanılan tüm harici 3D modeller, PBR dokular ve sesler 
 - **KayKit / Kay Lousberg** (`kaylousberg.itch.io` — CC0): İskelet Düşmanlar (`Skeleton_Minion`, `Skeleton_Warrior`, `Skeleton_Rogue`, `Skeleton_Mage`).
 - **Poly Haven** (`polyhaven.com` — CC0): `cobblestone_floor_04` ve `stone_brick_wall_001` 1K PBR (Diffuse / Normal / Roughness) dokuları.
 - **Cairnfall Public CC0 Audio/Texture Pack** (`euuuuuuan/cairnfall-public` — CC0): Yosun PBR dokuları, gotik arka plan müzikleri (`dread.ogg`, `boss.ogg`) ve savaş ses efektleri.
+- **Joth** (`opengameart.org/content/chunky-explosion` — CC0): `Chunky Explosion` patlama sesi (`explosion.mp3`).
+- **themightyglider** (`opengameart.org/content/simple-fuse-sound` — CC0): `Simple Fuse Sound` fitil sesi (`fuse.ogg`). Kaynağı: j1987, `freesound.org/people/j1987/sounds/111325` (CC0).
+- **artisticdude** (`opengameart.org/content/goblins-sound-pack` — CC0): `Goblins Sound Pack` içinden goblin-3, goblin-4, goblin-12 ve goblin-9 (`goblin_shout_1..4.wav`).

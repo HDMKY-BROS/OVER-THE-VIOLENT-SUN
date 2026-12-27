@@ -22,6 +22,9 @@ enum EndReason { FINISHED, SKIPPED, HERO_DIED, LEFT_MAP, TIMED_OUT }
 ## Her bilgisayarda, kontrol oyuncuya dönmeden hemen önce yayılır. Sahnenin son hâli burada uygulanır
 ## (atlanınca ekran o anda karanlıktır).
 signal ended(sequence: Node, reason: EndReason)
+## Her bilgisayarda, ilk plandan hemen önce. Sahnenin kodu eye_point'i ve işaretleri burada hazırlar.
+signal starting(sequence: Node)
+signal shot_started(sequence: Node, shot: CinematicShot)
 
 ## Sahne sürerken gizlenen arayüz katmanlarının (CanvasLayer) grubu.
 const HUD_GROUP: StringName = &"gameplay_hud"
@@ -31,6 +34,10 @@ const DEBUG_KEY: Key = KEY_L
 const OBSTACLE_MARGIN: float = 0.35
 ## Kamera ışını en fazla bu kadar karakterin içinden geçer.
 const MAX_RAY_HITS: int = 8
+## Gözdeyken kahramanın modeli bu katmana alınır, sinematik kamera bu katmanı görmez. Gölgesi kalır.
+const HIDDEN_HERO_LAYER: int = 1 << 19
+## Kamera kahramanın başına bu kadar yaklaşınca modeli gizlenir (m).
+const HERO_HIDE_DISTANCE: float = 1.1
 
 @export_group("Bağlantılar")
 ## Sahne sürerken bekleyen düşman doğurucular.
@@ -41,6 +48,12 @@ const MAX_RAY_HITS: int = 8
 ## Debug sürümde L tuşunun oynattığı sahne.
 @export var debug_sequence: Node
 
+@export_group("Göz kamerası")
+## Hareket miktarı: nefes, sallanma, sendeleme ve hedefi geçme. 0: hiç yok, 1: belirgin, 1.8: çok.
+@export_range(0.0, 2.0, 0.05) var motion_amount: float = 1.0
+## Kafanın en yüksek dönüş hızı.
+@export_range(60.0, 720.0, 10.0, "suffix:°/s") var max_turn_speed: float = 340.0
+
 @export_group("Süreler")
 ## Kameranın oyun kamerasına dönme süresi.
 @export_range(0.1, 10.0, 0.1, "suffix:s") var return_time: float = 1.5
@@ -50,8 +63,15 @@ const MAX_RAY_HITS: int = 8
 @export_range(0.0, 2.0, 0.05, "suffix:s") var skip_fade_time: float = 0.25
 ## Sahne bittikten sonra kahraman bu kadar daha hasar almaz.
 @export_range(0.0, 5.0, 0.1, "suffix:s") var protection_after: float = 1.0
+## Oyun kamerası bundan uzaksa dönüşte uçmak yerine ekran kararıp açılır.
+@export_range(5.0, 200.0, 1.0, "suffix:m") var max_return_distance: float = 45.0
 ## Emniyet: sahne beklenen süresini bu kadar aşarsa temizlik zorla çalışır, oyuncu kilitli kalmaz.
 @export_range(1.0, 30.0, 0.5, "suffix:s") var timeout_margin: float = 5.0
+
+## Göz planlarında başın durduğu yer. starting sinyalinde ayarlanır.
+var eye_point: Node3D
+## Sunucuda: max_wait'i olan plan bu true dönene kadar uzar. starting sinyalinde ayarlanır.
+var wait_condition: Callable
 
 var _state: State = State.IDLE
 var _is_server: bool = false
@@ -71,7 +91,17 @@ var _from_pose: Transform3D
 var _to_pose: Transform3D
 var _pose: Transform3D
 
+var _fov: float = 0.0
+var _from_fov: float = 0.0
+var _eye: CinematicEye
+## İstemcide: sunucu bekleyen planı bitirdi.
+var _wait_released: bool = false
+## Karartma bitince sahne bu nedenle biter.
+var _fade_reason: EndReason = EndReason.SKIPPED
+
 # Temizlikte geri alınacaklar.
+## Kahramanın görünen parçası -> eski katmanı. Doluysa model gizli.
+var _hidden_hero_parts: Dictionary[VisualInstance3D, int] = {}
 var _local_hero: Player
 var _locked_players: Array[Player] = []
 var _protected: Array[Health] = []
@@ -121,7 +151,7 @@ func _begin(sequence: Node) -> bool:
 	for child: Node in sequence.get_children():
 		if child is CinematicShot:
 			shots.append(child as CinematicShot)
-	var hero: Player = _find_local_hero()
+	var hero: Player = find_local_hero()
 	var game_camera: TopDownCamera = TopDownCamera.active_camera
 	if shots.is_empty() or hero == null or not is_instance_valid(game_camera):
 		return false
@@ -136,7 +166,7 @@ func _begin(sequence: Node) -> bool:
 	_can_hold_skip = false
 	_time_limit = return_time + skip_fade_time + timeout_margin
 	for shot: CinematicShot in shots:
-		_time_limit += shot.duration
+		_time_limit += shot.duration + shot.max_wait
 
 	hero.died.connect(_on_hero_died)
 	_lock_players()
@@ -150,13 +180,21 @@ func _begin(sequence: Node) -> bool:
 
 	if hero_anchor != null:
 		hero_anchor.global_transform = Transform3D(Basis(Vector3.UP, hero.global_rotation.y), hero.global_position)
+	eye_point = null
+	wait_condition = Callable()
+	_eye = null
+	starting.emit(sequence)
 	_state = State.SHOTS
+	# İlk plan kesmeyle başlıyorsa ekran karanlıktan açılır.
+	if shots[0].move_time <= 0.0:
+		_overlay.fade_to(1.0, 0.0)
+		_overlay.fade_to(0.0, skip_fade_time)
 	_start_shot(0)
 	return true
 
 
 ## Bu bilgisayarın ayaktaki kahramanı. Ölü kahraman "players" grubunda değildir.
-func _find_local_hero() -> Player:
+func find_local_hero() -> Player:
 	for node: Node in get_tree().get_nodes_in_group(&"players"):
 		var player := node as Player
 		if player != null and player.is_locally_controlled() and not player.health.is_dead() and not player.is_down():
@@ -214,7 +252,8 @@ func _take_camera() -> void:
 	_camera.fov = source.fov
 	_camera.near = source.near
 	_camera.far = source.far
-	_camera.cull_mask = source.cull_mask
+	_camera.cull_mask = source.cull_mask & ~HIDDEN_HERO_LAYER
+	_fov = source.fov
 	_pose = _get_game_pose()
 	_apply_pose()
 	_camera.make_current()
@@ -235,19 +274,27 @@ func _process(delta: float) -> void:
 	match _state:
 		State.SHOTS:
 			var shot: CinematicShot = _shots[_shot_index]
-			_move_camera(shot.move_time)
-			if _step_time >= shot.duration:
+			_update_fov(shot.fov, shot.fov_delay, shot.fov_time)
+			if shot is CinematicLook:
+				_update_look(shot as CinematicLook, delta)
+			else:
+				_move_camera(shot.move_time)
+			if _is_shot_over(shot):
 				_advance_shot()
 		State.RETURNING:
 			# Oyun kamerasının yeri her karede okunur, devrederken sıçrama olmaz.
 			_to_pose = _get_game_pose()
+			_update_fov(0.0, 0.0, return_time)
 			_move_camera(return_time)
 			if _step_time >= return_time:
 				_end(EndReason.FINISHED)
 		State.FADING_OUT:
 			_apply_pose()
 			if _step_time >= skip_fade_time:
-				_end(EndReason.SKIPPED)
+				_end(_fade_reason)
+	if not is_playing():
+		return
+	_update_hero_visibility()
 	if _state == State.SHOTS or _state == State.RETURNING:
 		_update_skip(delta)
 
@@ -255,17 +302,51 @@ func _process(delta: float) -> void:
 func _start_shot(index: int) -> void:
 	_shot_index = index
 	_step_time = 0.0
+	_wait_released = false
 	_from_pose = _pose
-	_to_pose = _get_shot_pose(_shots[index])
+	_from_fov = _fov
+	var shot: CinematicShot = _shots[index]
+	shot_started.emit(_sequence, shot)
+	if not shot is CinematicLook:
+		_eye = null
+		_to_pose = _get_shot_pose(shot)
+		return
+	var look := shot as CinematicLook
+	if _eye != null:
+		_eye.set_look(look, eye_point.global_position)
+		return
+	_eye = CinematicEye.new()
+	_eye.amount = motion_amount
+	_eye.max_turn_speed = deg_to_rad(max_turn_speed)
+	_eye.start(look, eye_point.global_position)
+
+
+## Bekleyen planı sunucu bitirir. İstemci haberi bekler, gelmezse emniyet payıyla kendisi geçer.
+func _is_shot_over(shot: CinematicShot) -> bool:
+	if _step_time < shot.duration:
+		return false
+	if shot.max_wait <= 0.0:
+		return true
+	if not _is_server:
+		return _wait_released or _step_time >= shot.duration + shot.max_wait + 1.0
+	if wait_condition.is_valid() and not wait_condition.call() and _step_time < shot.duration + shot.max_wait:
+		return false
+	for peer_id: int in _ready_peers:
+		_remote_release_wait.rpc_id(peer_id)
+	return true
 
 
 func _advance_shot() -> void:
 	if _shot_index + 1 < _shots.size():
 		_start_shot(_shot_index + 1)
 		return
+	if _pose.origin.distance_to(_get_game_pose().origin) > max_return_distance:
+		_fade_out(EndReason.FINISHED)
+		return
 	_state = State.RETURNING
 	_step_time = 0.0
 	_from_pose = _pose
+	_from_fov = _fov
 	_overlay.hide_bars(false)
 
 
@@ -273,6 +354,56 @@ func _move_camera(move_time: float) -> void:
 	var weight: float = 1.0 if move_time <= 0.0 else smoothstep(0.0, 1.0, _step_time / move_time)
 	_pose = _from_pose.interpolate_with(_to_pose, weight)
 	_apply_pose()
+
+
+## Göz planı: ilk planda kamera eski yerinden, varsa via_point'in (omuz) yanından geçerek göze iner.
+func _update_look(look: CinematicLook, delta: float) -> void:
+	var home: Vector3 = eye_point.global_position
+	var pose: Transform3D = _eye.advance(delta, home)
+	pose.origin = _pull_out_of_obstacle(home, pose.origin)
+	if _step_time < look.move_time:
+		var weight: float = smoothstep(0.0, 1.0, _step_time / look.move_time)
+		var origin: Vector3 = _from_pose.origin.lerp(pose.origin, weight)
+		if look.camera_point != null:
+			var via: Vector3 = _pull_out_of_obstacle(home, look.camera_point.global_position)
+			origin = _from_pose.origin.lerp(via, weight).lerp(via.lerp(pose.origin, weight), weight)
+		pose = Transform3D(_from_pose.basis.slerp(pose.basis, weight), origin)
+	_pose = pose
+	_apply_pose()
+
+
+## target 0: oyun kamerasının açısı.
+func _update_fov(target: float, delay: float, time: float) -> void:
+	var to: float = target if target > 0.0 else _game_camera.get_camera().fov
+	var weight: float = 1.0 if time <= 0.0 else smoothstep(0.0, 1.0, (_step_time - delay) / time)
+	_fov = lerpf(_from_fov, to, weight if _step_time >= delay else 0.0)
+	_camera.fov = _fov
+
+
+## Kamera başın içindeyken kahramanın modeli kadraja girmez.
+func _update_hero_visibility() -> void:
+	if not is_instance_valid(_local_hero) or hero_anchor == null:
+		return
+	var head: Vector3 = hero_anchor.global_position
+	head.y = _pose.origin.y
+	var is_inside: bool = _eye != null and _pose.origin.distance_to(head) < HERO_HIDE_DISTANCE \
+			and absf(_pose.origin.y - hero_anchor.global_position.y) < 2.6
+	if is_inside == _hidden_hero_parts.is_empty():
+		_set_hero_hidden(is_inside)
+
+
+func _set_hero_hidden(value: bool) -> void:
+	if value:
+		for node: Node in _local_hero.find_children("*", "VisualInstance3D", true, false):
+			var part := node as VisualInstance3D
+			if not part is Light3D:
+				_hidden_hero_parts[part] = part.layers
+				part.layers = HIDDEN_HERO_LAYER
+		return
+	for part: Variant in _hidden_hero_parts:
+		if is_instance_valid(part):
+			(part as VisualInstance3D).layers = _hidden_hero_parts[part]
+	_hidden_hero_parts.clear()
 
 
 ## Sarsıntı oyun kamerasından okunur: TopDownCamera.shake_active çağıran herkes burada da görünür.
@@ -297,22 +428,26 @@ func _get_shot_pose(shot: CinematicShot) -> Transform3D:
 	return Transform3D(Basis.looking_at(direction), eye)
 
 
-## from ile eye arasında sabit bir engel varsa kamerayı engelin önüne alır. Karakterler engel sayılmaz.
+## from ile eye arasında sabit bir engel varsa kamerayı engelin önüne alır.
 func _pull_out_of_obstacle(from: Vector3, eye: Vector3) -> Vector3:
-	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var direction: Vector3 = from.direction_to(eye)
-	var query := PhysicsRayQueryParameters3D.create(from, eye + direction * OBSTACLE_MARGIN)
+	var distance: float = find_obstacle(from, eye + direction * OBSTACLE_MARGIN)
+	return eye if distance < 0.0 else from + direction * maxf(distance - OBSTACLE_MARGIN, 0.0)
+
+
+## İki nokta arasındaki ilk sabit engelin from'a uzaklığı, engel yoksa -1. Karakterler engel sayılmaz.
+func find_obstacle(from: Vector3, to: Vector3) -> float:
+	var query := PhysicsRayQueryParameters3D.create(from, to)
 	var exclude: Array[RID] = []
 	for i: int in MAX_RAY_HITS:
 		query.exclude = exclude
-		var hit: Dictionary = space.intersect_ray(query)
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty():
-			return eye
+			return -1.0
 		if not hit["collider"] is CharacterBody3D:
-			var distance: float = from.distance_to(hit["position"]) - OBSTACLE_MARGIN
-			return from + direction * maxf(distance, 0.0)
+			return from.distance_to(hit["position"])
 		exclude.append(hit["rid"])
-	return eye
+	return -1.0
 
 
 # --- Girdi ---
@@ -344,9 +479,10 @@ func _update_skip(delta: float) -> void:
 		_remote_fade_out.rpc_id(peer_id)
 
 
-## Her bilgisayarda çalışır.
-func _fade_out() -> void:
+## Her bilgisayarda çalışır: ekran kararır, sonra sahne bu nedenle biter.
+func _fade_out(reason: EndReason = EndReason.SKIPPED) -> void:
 	_state = State.FADING_OUT
+	_fade_reason = reason
 	_step_time = 0.0
 	_overlay.fade_to(1.0, skip_fade_time)
 
@@ -376,6 +512,7 @@ func _end(reason: EndReason) -> void:
 func _cleanup(reason: EndReason) -> void:
 	if not is_playing():
 		return
+	var state_before: State = _state
 	_state = State.IDLE
 	ended.emit(_sequence, reason)
 
@@ -386,6 +523,7 @@ func _cleanup(reason: EndReason) -> void:
 	for layer: Variant in _hidden_huds:
 		if is_instance_valid(layer):
 			(layer as CanvasLayer).show()
+	_set_hero_hidden(false)
 	HealthBar.is_suppressed = false
 	VfxHelper.is_text_suppressed = false
 
@@ -409,11 +547,13 @@ func _cleanup(reason: EndReason) -> void:
 	_game_camera = null
 	_sequence = null
 	_shots = []
+	_eye = null
 
 	if reason == EndReason.LEFT_MAP:
 		return
-	_overlay.hide_bars(reason != EndReason.FINISHED)
-	_overlay.fade_to(0.0, skip_fade_time if reason == EndReason.SKIPPED else 0.0)
+	var is_dark: bool = reason == EndReason.SKIPPED or state_before == State.FADING_OUT
+	_overlay.hide_bars(is_dark or reason != EndReason.FINISHED)
+	_overlay.fade_to(0.0, skip_fade_time if is_dark else 0.0)
 
 
 # --- Ağ ---
@@ -440,6 +580,11 @@ func _remote_begin(sequence_path: NodePath) -> void:
 func _remote_fade_out() -> void:
 	if is_playing():
 		_fade_out()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _remote_release_wait() -> void:
+	_wait_released = true
 
 
 @rpc("authority", "call_remote", "reliable")

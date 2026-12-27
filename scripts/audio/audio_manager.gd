@@ -24,6 +24,12 @@ const SFX_PATHS: Dictionary = {
 	"minion_die": "res://assets/audio/sfx/minion_die.wav",
 	"victory_sting": "res://assets/audio/sfx/victory_sting.wav",
 	"ui_click": "res://assets/audio/sfx/ui_click.wav",
+	"explosion": "res://assets/audio/sfx/explosion.mp3",
+	"fuse": "res://assets/audio/sfx/fuse.ogg",
+	"goblin_shout_1": "res://assets/audio/sfx/goblin_shout_1.wav",
+	"goblin_shout_2": "res://assets/audio/sfx/goblin_shout_2.wav",
+	"goblin_shout_3": "res://assets/audio/sfx/goblin_shout_3.wav",
+	"goblin_shout_4": "res://assets/audio/sfx/goblin_shout_4.wav",
 }
 
 static var _instance: AudioManager = null
@@ -120,6 +126,28 @@ static func play_sfx(sfx_id: String, volume_db: float = -6.0, pitch_base: float 
 	player.volume_db = volume_db + linear_to_db(sfx_volume)
 	player.pitch_scale = pitch_base * randf_range(0.94, 1.07)
 	player.play()
+
+
+## Bir noktadan gelen (yönlü) efekt. parent silinince ses de susar. Bitince kendini siler.
+## hearing_size: sesin kısılmadan duyulduğu uzaklık (metre). Çalınamazsa null döner.
+static func play_sfx_at(parent: Node, sfx_id: String, at: Vector3, volume_db: float = 0.0, pitch_base: float = 1.0, hearing_size: float = 18.0) -> AudioStreamPlayer3D:
+	var sfx_volume: float = SettingsManager.sfx_volume
+	var mgr: AudioManager = _ensure()
+	var path: String = SFX_PATHS.get(sfx_id, "")
+	if sfx_volume <= MUTE_THRESHOLD or mgr == null or path.is_empty() or not ResourceLoader.exists(path):
+		return null
+	var player := AudioStreamPlayer3D.new()
+	player.stream = mgr._load_stream(path)
+	player.bus = &"Master"
+	player.volume_db = volume_db + linear_to_db(sfx_volume)
+	player.pitch_scale = pitch_base * randf_range(0.9, 1.12)
+	player.unit_size = hearing_size
+	player.max_db = 6.0
+	parent.add_child(player)
+	player.global_position = at
+	player.finished.connect(player.queue_free)
+	player.play()
+	return player
 
 
 func _load_stream(path: String) -> AudioStream:

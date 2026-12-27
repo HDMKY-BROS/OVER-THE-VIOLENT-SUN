@@ -19,6 +19,10 @@ const IDLE_CLIPS: Dictionary[Kind, StringName] = {Kind.CIVILIAN: &"Idle", Kind.S
 const RUN_CLIPS: Dictionary[Kind, StringName] = {Kind.CIVILIAN: &"Run", Kind.SOLDIER: &"Run_Weapon"}
 const WALK_CLIP: StringName = &"Walk"
 const DEATH_CLIP: StringName = &"Death"
+## play_action ile oynatılanlar (sinematik).
+const ATTACK_CLIP: StringName = &"Sword_Attack"
+const FLINCH_CLIP: StringName = &"RecieveHit"
+const DUCK_CLIP: StringName = &"PickUp"
 ## Gizlenen parçalar: köylünün asası ve sivri omuzluğu olmasın.
 const HIDDEN_PARTS: Array[StringName] = [&"Cleric_Staff", &"ShoulderPads"]
 ## Boy ölçülürken sayılmayan parça.
@@ -60,6 +64,8 @@ var _speed: float = 0.0
 var _last_pos: Vector3
 var _rest_yaw: float = 0.0
 var _is_dead: bool = false
+## Bu süre boyunca yürüme animasyonu play_action'ın klibini kesmez.
+var _action_left: float = 0.0
 
 
 func _ready() -> void:
@@ -76,6 +82,16 @@ func play_death() -> void:
 	if _anim != null:
 		_anim.speed_scale = 1.0
 		_anim.play(DEATH_CLIP, BLEND_TIME)
+
+
+## Bir hareketi bir kez oynatır. rate: oynatma hızı. Yarıda kesmek için time verilir (s).
+func play_action(clip: StringName, rate: float = 1.0, time: float = 0.0) -> void:
+	if _is_dead or _anim == null:
+		return
+	_action_left = time if time > 0.0 else _anim.get_animation(clip).length / rate
+	_anim.speed_scale = rate
+	_anim.stop(true)
+	_anim.play(clip, 0.1)
 
 
 func _build() -> void:
@@ -137,7 +153,9 @@ func _physics_process(delta: float) -> void:
 	if measured > TELEPORT_SPEED:
 		measured = 0.0
 	_speed = lerpf(_speed, measured, minf(SPEED_SMOOTHING * delta, 1.0))
-	_update_clip()
+	_action_left -= delta
+	if _action_left <= 0.0:
+		_update_clip()
 	if turns_to_movement:
 		var yaw: float = atan2(step.x, step.z) if _speed > WALK_SPEED and step.length_squared() > 0.000001 else _rest_yaw
 		global_rotation.y = lerp_angle(global_rotation.y, yaw, minf(TURN_SMOOTHING * delta, 1.0))
