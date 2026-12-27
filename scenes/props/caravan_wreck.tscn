@@ -23,7 +23,7 @@ size = Vector3(1.1, 0.8, 1.1)
 [sub_resource type="BoxShape3D" id="Box4"]
 size = Vector3(2.1, 0.8, 2.6)
 
-[node name="CaravanWreck" type="Node3D" node_paths=PackedStringArray("wheels", "horse_spot", "trace_points", "rein_points", "torn_straps", "curtains", "model", "ram_log")]
+[node name="CaravanWreck" type="Node3D" node_paths=PackedStringArray("wheels", "horse_spot", "trace_points", "rein_points", "driver_spot", "torn_straps", "curtains", "model", "ram_log")]
 script = ExtResource("1")
 pieces = Dictionary[StringName, Vector3]({
 &"WheelLeft": Vector3(0.3, 1.1, 0.3),
@@ -43,6 +43,7 @@ wheels = []
 horse_spot = NodePath("HorseSpot")
 trace_points = [NodePath("TraceLeft"), NodePath("TraceRight")]
 rein_points = [NodePath("ReinLeft"), NodePath("ReinRight")]
+driver_spot = NodePath("Surucu")
 strap_material = SubResource("Leather")
 torn_straps = NodePath("Model/TornStraps")
 curtains = []
@@ -106,6 +107,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 1.4, -1.42)
 [node name="Kutuk" parent="." instance=ExtResource("3")]
 editor_description = "Arabayı deviren kütük, son yerinde. Açılış sahnesinde SwingingLog oynatır."
 transform = Transform3D(-0.62877715, 0.22885616, 0.7431448, 0.34202012, 0.9396926, 0, -0.6983277, 0.25417048, -0.6691307, 0.21883664, 0.41674897, 0.2209202)
+
+[node name="Surucu" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.97, -1.3)
+editor_description = "Sürücünün ayaklarını bastığı yer"
 
 [node name="Collision" type="StaticBody3D" parent="."]
 

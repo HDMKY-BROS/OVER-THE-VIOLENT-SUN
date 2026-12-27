@@ -10,6 +10,10 @@ extends Node
 @export var camera_point: Marker3D
 ## Kameranın baktığı nokta.
 @export var look_at_point: Marker3D
+## Doluysa kamera burada başlar, move_time içinde camera_point'e kayar. Boşsa önceki planın yerinden gelir.
+@export var start_point: Marker3D
+## Doluysa kamera bu düğümle birlikte gider (yürüyen araba). İşaretler onun çocuğu olmalı.
+@export var carrier: Node3D
 ## Doluysa bu noktayla kamera arasına kaya, ağaç ya da duvar girince kamera bu noktaya yaklaşır
 ## (ör. kahramanın başı). Boşsa kamera tam işaretin yerindedir.
 @export var clear_from: Marker3D

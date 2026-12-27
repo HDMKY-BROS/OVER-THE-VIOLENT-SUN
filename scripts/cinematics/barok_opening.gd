@@ -1,8 +1,9 @@
 class_name BarokOpening
 extends Node3D
-## Barok'un açılış sahnesi: kervan baskını onun gözünden (issue #170).
+## Barok'un açılış sahnesi (issue #170): önce yürüyen kervan ve araba içindeki konuşma, dışarıdan bakan
+## kamerayla. Kütük çarpınca kervan baskını onun gözünden.
 ##
-## Baskının kendisi (kütük, konvoy, goblinler, kaza yeri) CaravanRaid'dedir. Burada sadece Barok'a
+## Baskının kendisi (kütük, yürüyen konvoy, goblinler, kaza yeri) CaravanRaid'dedir. Burada sadece Barok'a
 ## özel olan vardır: planlar, göz, altyazı, Solarion ve ona seslenen asker. Başka bir kahramanın
 ## açılışı aynı CaravanRaid'i kendi planlarıyla anlatır.
 ##
@@ -78,6 +79,27 @@ static var _has_played: bool = false
 ## Güneş Patlaması'nın indiği yer.
 @export var blast_spot: Marker3D
 
+@export_group("Yolculuk")
+## Kahramanların arabasıyla birlikte giden düğüm: içindeki işaretler ve kameralar arabaya göredir.
+@export var ride: Node3D
+@export var barok_seat: Marker3D
+@export var solarion_seat: Marker3D
+## Oturdukları sürece silahların ve kalkanın dayandığı yerler.
+@export var sword_spot: Marker3D
+@export var shield_spot: Marker3D
+@export var staff_spot: Marker3D
+## Konuşurken baktıkları yerler.
+@export var barok_face: Marker3D
+@export var solarion_face: Marker3D
+@export var outside: Marker3D
+@export var floor_look: Marker3D
+@export var ride_light: OmniLight3D
+## Kütük çarpınca gözün oturduğu yer: buradan ayağa kalkar.
+@export var seated_eye: Marker3D
+## Planın olayı -> kervanın baskın yerine kalan yolu (m).
+@export var distances: Dictionary[StringName, float] = {}
+@export_range(0.0, 3.0, 0.1, "suffix:s") var fade_in_time: float = 1.0
+@export_range(0.1, 2.0, 0.05, "suffix:s") var stand_time: float = 0.5
 @export_group("Ayarlar")
 @export_range(0.2, 3.0, 0.05, "suffix:s") var jump_time: float = 0.95
 ## Solarion basamaktan atlar, Barok başını ona çevirmeye başladıktan sonra.
@@ -104,6 +126,11 @@ static var _has_played: bool = false
 var _is_running: bool = false
 var _speaker: StageActor
 var _solarion: StageActor
+## Sadece yolculukta oturan Barok. Baskın başlayınca gizlenir, yerini göz ve gerçek kahraman alır.
+var _barok: StageActor
+var _shield: Node3D
+var _solarion_rest: Transform3D
+var _is_riding: bool = false
 var _attacker: StageActor
 ## Goblin düşeli geçen süre. Düşmediyse -1.
 var _body_time: float = -1.0
@@ -111,11 +138,11 @@ var _is_solarion_watching: bool = false
 var _tweens: Array[Tween] = []
 ## Göz Solarion'un neresine bakar (m): atlarken bütün boyu kadrajda kalsın diye beline.
 var _solarion_look_height: float = SOLARION_FACE
-var _cart_sound: AudioStreamPlayer3D
 ## Sahnenin efektleri burada durur, sahne bitince silinir.
 var _effects: Node3D
 
 @onready var _black: CanvasLayer = $Siyah
+@onready var _black_screen: ColorRect = $Siyah/Ekran
 
 
 func _ready() -> void:
@@ -123,6 +150,8 @@ func _ready() -> void:
 	director.shot_started.connect(_on_shot_started)
 	director.ended.connect(_on_ended)
 	raid.struck.connect(_on_raid_struck)
+	raid.convoy.moved.connect(_on_convoy_moved)
+	subtitles.line_shown.connect(_on_line_shown)
 	_effects = Node3D.new()
 	add_child(_effects)
 	_black.visible = not _has_played and multiplayer.is_server()
@@ -144,7 +173,7 @@ func open() -> void:
 ## Siyah ekranın altında oyuncuları kurar ve sahneyi başlatır.
 func _prepare_and_play() -> bool:
 	var started_at: int = Time.get_ticks_msec()
-	_black.show()
+	_cover()
 	_prepare()
 	# Fizik ve navmesh haritayı görsün, modeller ekran kartına yüklensin.
 	for i: int in 3:
@@ -164,6 +193,9 @@ func _prepare() -> void:
 	_solarion.get_gear().stow_weapon()
 	_solarion.get_gear().set_halo(false)
 	_solarion.hide()
+	_solarion_rest = _solarion.global_transform
+	_barok = raid.stage.add_guest(StageActor.create_hero(HeroCatalog.create_barok()), solarion_spot)
+	_barok.hide()
 	_attacker = raid.stage.add_guest(StageActor.create_goblin("goblin"), attacker_spot)
 	_attacker.hold_cleaver()
 	_attacker.hide()
@@ -185,7 +217,7 @@ func _on_starting(started: Node) -> void:
 	if not is_instance_valid(_speaker):
 		# İstemcide hazırlık yok, oyuncular burada kurulur.
 		_prepare()
-	_black.show()
+	_cover()
 	raid.player.hide()
 	var gear: HeroGear = _get_player_gear()
 	if gear != null:
@@ -201,15 +233,17 @@ func _on_shot_started(_sequence: Node, shot: CinematicShot) -> void:
 		return
 	_solarion_look_height = SOLARION_WAIST if shot.event == &"solarion_jump" else SOLARION_FACE
 	match shot.event:
-		&"intro":
-			subtitles.play(&"intro")
-			# Göz arabanın içinde, ses her yandan.
-			_cart_sound = raid.sounds.play(&"cart", get_viewport().get_camera_3d().global_position, -5.0, 1.0, 0.0)
+		&"convoy", &"roadside", &"ride":
+			_travel(shot.event)
+		&"ride_talk":
+			_talk()
+		&"listen":
+			_barok.get_gaze().target = outside
+			_barok.get_gaze().pace = 5.0
 		&"cut":
-			_black.hide()
-			raid.sounds.fade_out(_cart_sound, 1.2)
-			subtitles.stop()
-			raid.cut_rope()
+			_cut()
+		&"shock":
+			_stand_up()
 		&"jump":
 			_jump()
 		&"solarion_jump":
@@ -298,6 +332,152 @@ func _land() -> void:
 	_solarion.global_position = cart_step.global_position
 	_solarion.bend_knees(0.3)
 	_solarion.show()
+
+
+# --- Yolculuk ---
+
+## Ekranı hemen siyahla örter.
+func _cover() -> void:
+	_black_screen.color.a = 1.0
+	_black.show()
+
+
+## Kamera yeni plana bir sonraki karede geçer: kesmede değişenler de onunla aynı karede değişsin.
+func _after_cut() -> bool:
+	await get_tree().process_frame
+	return _is_running
+
+
+## Kervan yolda yürür, içeride ikisi oturur.
+func _travel(event: StringName) -> void:
+	if not await _after_cut():
+		return
+	raid.travel(distances[event])
+	ride_light.visible = event == &"ride"
+	if _is_riding:
+		return
+	_is_riding = true
+	_seat(_barok, &"sit_idle", floor_look)
+	_seat(_solarion, &"sit_talk", barok_face)
+	_barok.get_gear().lean_weapon(sword_spot)
+	_solarion.get_gear().lean_weapon(staff_spot)
+	_shield = _barok.find_children("*", "ShieldModel", true, false)[0] as Node3D
+	_shield.reparent(shield_spot, false)
+	_shield.transform = Transform3D.IDENTITY
+	raid.sounds.start_journey()
+	_track(create_tween()).tween_property(_black_screen, ^"color:a", 0.0, fade_in_time)
+
+
+func _seat(actor: StageActor, clip: StringName, gaze: Node3D) -> void:
+	actor.show()
+	actor.sit(clip, 0.0)
+	actor.get_gaze().target = gaze
+	actor.get_gaze().snap()
+
+
+func _on_convoy_moved() -> void:
+	if not _is_riding:
+		return
+	# Kamera sallantının yarısını alır: gövdeler ve perde hafifçe oynar, görüntü mide bulandırmaz.
+	var cart: Transform3D = raid.get_hero_vehicle().global_transform
+	ride.global_transform = raid.convoy.get_still_transform(raid.hero_vehicle).interpolate_with(cart, 0.5)
+	_barok.global_transform = cart * barok_seat.transform
+	_solarion.global_transform = cart * solarion_seat.transform
+
+
+## Kamera içeride: sürücü ve dizginler arkasında kalır, dışarısı boğuk duyulur.
+func _talk() -> void:
+	if not await _after_cut():
+		return
+	raid.convoy.hide_driver(raid.hero_vehicle, true)
+	raid.sounds.set_muffled(true)
+	subtitles.play(&"journey")
+
+
+## Konuşanın beden dili. Solarion rahattır, öne eğilir. Barok az hareket eder, kısa bakar.
+func _on_line_shown(line: SubtitleLine) -> void:
+	if not _is_riding:
+		return
+	var barok: GazeBend = _barok.get_gaze()
+	var solarion: GazeBend = _solarion.get_gaze()
+	match line.event:
+		&"ease":
+			solarion.lean = 0.16
+			_later(0.5, _glance.bind(1.3))
+		&"tease":
+			solarion.lean = 0.10
+			_later(1.6, _glance.bind(0.9))
+		&"hush":
+			# Açık arkadan dışarı, yürüyen sivillere bakar.
+			barok.target = outside
+			solarion.lean = 0.02
+			_solarion.sit(&"sit_idle")
+		&"order":
+			barok.target = solarion_face
+			barok.lean = 0.07
+			solarion.target = outside
+			_later(2.4, func() -> void: solarion.target = barok_face)
+		&"doubt":
+			barok.lean = 0.0
+			barok.target = floor_look
+			solarion.lean = 0.14
+			_solarion.sit(&"sit_talk")
+		&"whip":
+			barok.target = solarion_face
+			solarion.lean = 0.0
+			_solarion.sit(&"sit_idle")
+		&"mate":
+			barok.target = floor_look
+			solarion.lean = 0.12
+			_solarion.sit(&"sit_talk")
+		&"cold":
+			# Solarion'a bakmaz.
+			barok.target = floor_look
+			solarion.lean = 0.04
+			_solarion.sit(&"sit_idle")
+		&"offer":
+			solarion.lean = 0.18
+			_solarion.sit(&"sit_talk", 0.25)
+
+
+## Barok kısaca Solarion'a bakar, sonra gözünü yine önüne indirir.
+func _glance(seconds: float) -> void:
+	_barok.get_gaze().target = solarion_face
+	_later(seconds, func() -> void: _barok.get_gaze().target = floor_look)
+
+
+## Cümle yarıda kalır: bütün sesler kesilir, sadece gerilen halat duyulur.
+func _cut() -> void:
+	if not await _after_cut():
+		return
+	_leave_cart()
+	_black.hide()
+	subtitles.stop()
+	raid.sounds.stop_all()
+	raid.convoy.hide_driver(raid.hero_vehicle, false)
+	raid.cut_rope()
+
+
+## İkisi de artık arabada değil, silahlar sırtlarında, arabada bir şey kalmaz.
+func _leave_cart() -> void:
+	if not _is_riding:
+		return
+	_is_riding = false
+	ride_light.hide()
+	_barok.get_gear().stow_weapon()
+	_barok.hide()
+	_shield.queue_free()
+	_solarion.get_gear().stow_weapon()
+	_solarion.stand()
+	_solarion.hide()
+	_solarion.global_transform = _solarion_rest
+
+
+## Sarsıntıyla oturduğu yerden fırlar.
+func _stand_up() -> void:
+	eye.global_position = seated_eye.global_position
+	_track(create_tween()).tween_property(eye, ^"global_position", cart_eye.global_position, stand_time) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # --- Solarion ---
@@ -438,6 +618,7 @@ func _on_ended(_sequence: Node, reason: CinematicDirector.EndReason) -> void:
 		return
 	subtitles.stop()
 	_black.hide()
+	_leave_cart()
 	for effect: Node in _effects.get_children():
 		effect.queue_free()
 	raid.finish(reason == CinematicDirector.EndReason.FINISHED)

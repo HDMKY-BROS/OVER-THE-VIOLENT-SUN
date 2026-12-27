@@ -3,21 +3,107 @@
 [ext_resource type="Script" path="res://scripts/cinematics/subtitle_line.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/cinematics/subtitle_track.gd" id="2"]
 
-[sub_resource type="Resource" id="satir1"]
+[sub_resource type="Resource" id="yol1"]
 script = ExtResource("1")
-cue = &"intro"
+cue = &"journey"
+speaker = "Solarion"
+speaker_color = Color(1, 0.85, 0.35, 1)
+text = "Generalin dediklerini unut.
+Bahsettiği yer burnumuzun dibinde."
+duration = 3.7
+pause_after = 0.1
+event = &"ease"
+
+[sub_resource type="Resource" id="yol2"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Solarion"
+speaker_color = Color(1, 0.85, 0.35, 1)
+text = "Kimse orada böyle bir işe kalkışacak kadar deli değil."
+duration = 3.3
+pause_after = 0.25
+event = &"tease"
+
+[sub_resource type="Resource" id="yol3"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Barok"
+speaker_color = Color(0.95, 0.62, 0.35, 1)
+text = "Sesini alçalt."
+duration = 1.4
+pause_after = 0.7
+event = &"hush"
+
+[sub_resource type="Resource" id="yol4"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Barok"
+speaker_color = Color(0.95, 0.62, 0.35, 1)
+text = "Görevi yorumlayalım diye vermediler, yapalım diye verdiler.
+Emrime karşı gelirsen şehre hiç dönme."
+duration = 5.7
+pause_after = 0.2
+event = &"order"
+
+[sub_resource type="Resource" id="yol5"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Solarion"
+speaker_color = Color(1, 0.85, 0.35, 1)
+text = "Haklılarsa zaten dönemeyiz."
+duration = 2.1
+pause_after = 0.1
+event = &"doubt"
+
+[sub_resource type="Resource" id="yol6"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Solarion"
+speaker_color = Color(1, 0.85, 0.35, 1)
+text = "Bu görev değil, ceza.
+İnatçı büyücünün bana armağanı."
+duration = 3.4
+pause_after = 0.2
+
+[sub_resource type="Resource" id="yol7"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Barok"
+speaker_color = Color(0.95, 0.62, 0.35, 1)
+text = "Ceza olsaydı elimde kırbaç olurdu.
+Hem ben suç işlemedim, yine de seni dinliyorum."
+duration = 5.0
+pause_after = 0.3
+event = &"whip"
+
+[sub_resource type="Resource" id="yol8"]
+script = ExtResource("1")
+cue = &"journey"
+speaker = "Solarion"
+speaker_color = Color(1, 0.85, 0.35, 1)
+text = "Sen de gördüğüm en iyi yol arkadaşı değilsin."
+duration = 2.9
+pause_after = 0.1
+event = &"mate"
+
+[sub_resource type="Resource" id="yol9"]
+script = ExtResource("1")
+cue = &"journey"
 speaker = "Barok"
 speaker_color = Color(0.95, 0.62, 0.35, 1)
 text = "Arkadaşın değilim."
-duration = 2.0
+duration = 1.7
+pause_after = 0.65
+event = &"cold"
 
-[sub_resource type="Resource" id="satir2"]
+[sub_resource type="Resource" id="yol10"]
 script = ExtResource("1")
-cue = &"intro"
+cue = &"journey"
 speaker = "Solarion"
 speaker_color = Color(1, 0.85, 0.35, 1)
 text = "Bak, bir konuda anlaş..."
-duration = 2.3
+duration = 1.9
+event = &"offer"
 
 [sub_resource type="Resource" id="satir3"]
 script = ExtResource("1")
@@ -78,4 +164,4 @@ duration = 2.0
 
 [resource]
 script = ExtResource("2")
-lines = Array[ExtResource("1")]([SubResource("satir1"), SubResource("satir2"), SubResource("satir9"), SubResource("satir3"), SubResource("satir4"), SubResource("satir5"), SubResource("satir6"), SubResource("satir7"), SubResource("satir8")])
+lines = Array[ExtResource("1")]([SubResource("yol1"), SubResource("yol2"), SubResource("yol3"), SubResource("yol4"), SubResource("yol5"), SubResource("yol6"), SubResource("yol7"), SubResource("yol8"), SubResource("yol9"), SubResource("yol10"), SubResource("satir9"), SubResource("satir3"), SubResource("satir4"), SubResource("satir5"), SubResource("satir6"), SubResource("satir7"), SubResource("satir8")])

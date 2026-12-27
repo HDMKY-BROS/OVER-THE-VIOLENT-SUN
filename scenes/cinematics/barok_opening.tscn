@@ -6,8 +6,20 @@
 [ext_resource type="PackedScene" path="res://scenes/cinematics/cinematic_subtitles.tscn" id="8"]
 [ext_resource type="Resource" path="res://scenes/cinematics/barok_subtitles.tres" id="9"]
 
-[node name="BarokAcilisi" type="Node3D" node_paths=PackedStringArray("subtitles", "sequence", "eye", "cart_eye", "cart_exit", "cart_step", "horse_look", "cart_look", "speaker_look", "solarion_look", "behind_speaker", "speaker_gaze", "speaker_spot", "solarion_spot", "solarion_exit", "attacker_spot", "attacker_look", "rescue_spot", "blast_spot", "solarion_glances")]
+[node name="BarokAcilisi" type="Node3D" node_paths=PackedStringArray("ride", "sword_spot", "shield_spot", "staff_spot", "barok_seat", "solarion_seat", "barok_face", "solarion_face", "outside", "floor_look", "seated_eye", "ride_light", "subtitles", "sequence", "eye", "cart_eye", "cart_exit", "cart_step", "horse_look", "cart_look", "speaker_look", "solarion_look", "behind_speaker", "speaker_gaze", "speaker_spot", "solarion_spot", "solarion_exit", "attacker_spot", "attacker_look", "rescue_spot", "blast_spot", "solarion_glances")]
 script = ExtResource("1")
+ride = NodePath("Isaretler/Araba")
+sword_spot = NodePath("Isaretler/Araba/Kilic")
+shield_spot = NodePath("Isaretler/Araba/Kalkan")
+staff_spot = NodePath("Isaretler/Araba/Asa")
+barok_seat = NodePath("Isaretler/Araba/BarokYeri")
+solarion_seat = NodePath("Isaretler/Araba/SolarionYeri")
+barok_face = NodePath("Isaretler/Araba/BarokYuzu")
+solarion_face = NodePath("Isaretler/Araba/SolarionYuzu")
+outside = NodePath("Isaretler/Araba/Disari")
+floor_look = NodePath("Isaretler/Araba/Taban")
+seated_eye = NodePath("Isaretler/OturanGoz")
+ride_light = NodePath("Isaretler/Araba/Isik")
 subtitles = NodePath("Altyazi")
 sequence = NodePath("Planlar")
 eye = NodePath("Isaretler/Goz")
@@ -27,6 +39,7 @@ attacker_spot = NodePath("Saldirgan")
 attacker_look = NodePath("Isaretler/SaldirganTakip")
 rescue_spot = NodePath("Isaretler/SolarionVurus")
 blast_spot = NodePath("Isaretler/Patlama")
+distances = Dictionary[StringName, float]({&"convoy": 50.0, &"roadside": 20.5, &"ride": 55.5})
 solarion_glances = [NodePath("Isaretler/SolarionSol"), NodePath("Isaretler/SolarionSag"), NodePath("Isaretler/Kuzey")]
 
 [node name="Isaretler" type="Node3D" parent="."]
@@ -142,6 +155,138 @@ editor_description = "Kahramanın arkasından yükselir"
 [node name="YukariBakis" type="Marker3D" parent="Isaretler"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -173.35, 0, 97.42)
 
+[node name="OturanGoz" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -176.44, 1.95, 99.4)
+editor_description = "Kütük çarpınca göz buradan ayağa kalkar"
+
+[node name="GenisBas" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -186, 10.5, 106.27)
+editor_description = "Yolculuk: kamera yüksekten başlar"
+
+[node name="GenisSon" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -190.17, 4.6, 107.74)
+editor_description = "Alçalıp durduğu yer"
+
+[node name="GenisBakis" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -213, 1.2, 112.37)
+
+[node name="YolKenari" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -188.57, 0.6, 108.33)
+editor_description = "Yol kenarı: tekerlek, atın ayakları, asker"
+
+[node name="YolKenariBakis" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -193.52, 0.95, 105.97)
+
+[node name="Araba" type="Node3D" parent="Isaretler"]
+transform = Transform3D(0.41576, 0, -0.90947, 0, 1, 0, 0.90947, 0, 0.41576, -175.92582, 0, 98.69853)
+editor_description = "Oyunda kahramanların arabasıyla birlikte gider. Çocukları arabaya göredir (önü -Z)."
+
+[node name="BarokYeri" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.66, 0.98, 0.72)
+editor_description = "Barok'un kalçasının altındaki taban"
+
+[node name="SolarionYeri" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.66, 0.98, 0.1)
+
+[node name="BarokYuzu" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 2.2, 0.72)
+editor_description = "Solarion konuşurken buraya bakar"
+
+[node name="SolarionYuzu" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 2.3, 0.1)
+
+[node name="Disari" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 1.75, 9)
+editor_description = "Açık arkadan dışarısı"
+
+[node name="Taban" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 1.35, 1.15)
+editor_description = "Barok'un konuşmazken baktığı yer"
+
+[node name="PerdeBas" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 2.35, 5.4)
+editor_description = "Kamera arkadan, perdelerin arasından girer"
+
+[node name="PerdeSon" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 2.25)
+
+[node name="IcSon" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.36, -1.25)
+editor_description = "Girişin bütün hâlinde kamera ikisinin arasından geçip burada döner"
+
+[node name="IleriBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -3.2)
+
+[node name="GeriBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 1.85, 0.6)
+
+[node name="SurucuKamera" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.78, 2.78, -0.78)
+editor_description = "Sürücünün omzundan atlar ve yol"
+
+[node name="SurucuBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 1.75, -6)
+
+[node name="IkiliBas" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.16, -2.85)
+editor_description = "İkisi yandan"
+
+[node name="Ikili" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.12, -2.55)
+
+[node name="IkiliBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.93, 0.5)
+
+[node name="BarokOmzu" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.32, 2.42, -0.12)
+editor_description = "Pencereden, Barok'un omzunun üstünden"
+
+[node name="BarokOmzuBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.66, 2.04, 0.24)
+
+[node name="SolarionOmzuBas" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.94, 2.47, -1)
+editor_description = "Solarion'un omzunun üstünden"
+
+[node name="SolarionOmzu" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 2.45, -0.88)
+
+[node name="SolarionOmzuBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 2.02, 0.52)
+
+[node name="BarokOrta" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 2.2, -0.9)
+
+[node name="BarokOrtaBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 2, 0.75)
+
+[node name="Ic" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 2.3, -1.35)
+editor_description = "İkisi içeriden, arkada yol"
+
+[node name="IcBakis" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.97, 0.6)
+
+[node name="Kilic" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(-0.99786, -0.06542, -0.00107, 0.06543, -0.99772, -0.01632, 0, -0.01636, 0.99987, 0.93131, 2.06752, 1.45783)
+editor_description = "Barok otururken kılıcı burada dayalı"
+
+[node name="Kalkan" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(-1, 0, 0, 0, 0.98723, -0.15932, 0, -0.15932, -0.98723, 0.5, 1.43, 1.5)
+editor_description = "Kalkanı"
+
+[node name="Asa" type="Marker3D" parent="Isaretler/Araba"]
+transform = Transform3D(0.98953, -0.14429, -0.00223, 0.14431, 0.98941, 0.0153, 0, -0.01546, 0.99988, -0.69235, 1.61323, -1.47989)
+editor_description = "Solarion'un asası"
+
+[node name="Isik" type="OmniLight3D" parent="Isaretler/Araba"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0.3)
+editor_description = "Araba içindeki planlarda yanar, gölgesizdir"
+visible = false
+light_color = Color(1, 0.82, 0.6, 1)
+light_energy = 0.9
+omni_range = 3.6
+
 [node name="KonusanAsker" type="Marker3D" parent="."]
 transform = Transform3D(-0.2916, 0, 0.95654, 0, 1, 0, -0.95654, 0, -0.2916, -165.87, 0, 98.63)
 
@@ -161,19 +306,166 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8.10432)
 transform = Transform3D(-0.95924, 0, -0.28259, 0, 1, 0, 0.28259, 0, -0.95924, -181.5, 0, 64)
 
 [node name="Planlar" type="Node" parent="."]
-editor_description = "Planlar sırayla. 2. işteki yürüyen kervan buranın başına yeni planlar olarak eklenir. Süre, çabukluk (pace), sendeleme (step) ve görüş açısı burada."
+editor_description = "Planlar sırayla. Araba içindeki planlar altyazının (barok_subtitles.tres) süresine göre dizilidir. Süre, çabukluk (pace), sendeleme (step) ve görüş açısı burada."
 
-[node name="01_Siyah" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
+[node name="01_Kervan" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "start_point")]
 script = ExtResource("6")
-camera_point = NodePath("../../Isaretler/HalatKamera")
-look_at_point = NodePath("../../Isaretler/HalatBakis")
-duration = 5.0
-fov = 50.0
+camera_point = NodePath("../../Isaretler/GenisSon")
+look_at_point = NodePath("../../Isaretler/GenisBakis")
+duration = 3.5
+fov = 48.0
 fov_time = 0.0
-event = &"intro"
+start_point = NodePath("../../Isaretler/GenisBas")
+move_time = 3.5
+event = &"convoy"
+
+[node name="02_YolKenari" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/YolKenari")
+look_at_point = NodePath("../../Isaretler/YolKenariBakis")
+duration = 2.2
+fov = 46.0
+fov_time = 0.0
+event = &"roadside"
 move_time = 0.0
 
-[node name="02_Halat" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
+[node name="03_Perde" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "start_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/PerdeSon")
+look_at_point = NodePath("../../Isaretler/Araba/IleriBakis")
+duration = 2.0
+fov = 52.0
+fov_time = 0.0
+start_point = NodePath("../../Isaretler/Araba/PerdeBas")
+move_time = 2.6
+event = &"ride"
+carrier = NodePath("../../Isaretler/Araba")
+
+[node name="04_Surucu" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/SurucuKamera")
+look_at_point = NodePath("../../Isaretler/Araba/SurucuBakis")
+duration = 1.2
+fov = 58.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="05_Ikili" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "start_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/Ikili")
+look_at_point = NodePath("../../Isaretler/Araba/IkiliBakis")
+duration = 3.9
+fov = 38.0
+fov_time = 0.0
+start_point = NodePath("../../Isaretler/Araba/IkiliBas")
+move_time = 3.9
+event = &"ride_talk"
+carrier = NodePath("../../Isaretler/Araba")
+
+[node name="06_SolarionKonusur" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/BarokOmzu")
+look_at_point = NodePath("../../Isaretler/Araba/BarokOmzuBakis")
+duration = 3.55
+fov = 50.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="07_SesiniAlcalt" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/BarokOrta")
+look_at_point = NodePath("../../Isaretler/Araba/BarokOrtaBakis")
+duration = 2.4
+fov = 46.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="08_Emir" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/SolarionOmzu")
+look_at_point = NodePath("../../Isaretler/Araba/SolarionOmzuBakis")
+duration = 3.1
+fov = 52.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="09_EmirYakin" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/BarokOrta")
+look_at_point = NodePath("../../Isaretler/Araba/BarokOrtaBakis")
+duration = 2.95
+fov = 42.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="10_Donemeyiz" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/Ic")
+look_at_point = NodePath("../../Isaretler/Araba/IcBakis")
+duration = 2.35
+fov = 66.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="11_Ceza" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/BarokOmzu")
+look_at_point = NodePath("../../Isaretler/Araba/BarokOmzuBakis")
+duration = 3.7
+fov = 48.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="12_Kirbac" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "start_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/SolarionOmzu")
+look_at_point = NodePath("../../Isaretler/Araba/SolarionOmzuBakis")
+duration = 5.45
+fov = 50.0
+fov_time = 0.0
+start_point = NodePath("../../Isaretler/Araba/SolarionOmzuBas")
+move_time = 5.4
+carrier = NodePath("../../Isaretler/Araba")
+
+[node name="13_YolArkadasi" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/Ikili")
+look_at_point = NodePath("../../Isaretler/Araba/IkiliBakis")
+duration = 3.15
+fov = 38.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="14_ArkadasinDegilim" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/BarokOrta")
+look_at_point = NodePath("../../Isaretler/Araba/BarokOrtaBakis")
+duration = 2.35
+fov = 44.0
+fov_time = 0.0
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="15_Anlas" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point", "carrier")]
+script = ExtResource("6")
+camera_point = NodePath("../../Isaretler/Araba/Ic")
+look_at_point = NodePath("../../Isaretler/Araba/IcBakis")
+duration = 2.0
+fov = 62.0
+fov_time = 0.0
+event = &"listen"
+carrier = NodePath("../../Isaretler/Araba")
+move_time = 0.0
+
+[node name="16_Halat" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
 script = ExtResource("6")
 camera_point = NodePath("../../Isaretler/HalatKamera")
 look_at_point = NodePath("../../Isaretler/HalatBakis")
@@ -183,7 +475,7 @@ fov_time = 0.0
 event = &"cut"
 move_time = 0.0
 
-[node name="03_Kutuk" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
+[node name="17_Kutuk" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
 script = ExtResource("6")
 camera_point = NodePath("../../Isaretler/KutukKamera")
 look_at_point = NodePath("../../Isaretler/KutukBakis")
@@ -192,7 +484,7 @@ fov = 68.0
 fov_time = 0.0
 move_time = 0.0
 
-[node name="04_Kasa" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="18_Kasa" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/ArabaTakip")
 duration = 0.8
@@ -202,9 +494,10 @@ pace = 9.0
 energy = 0.8
 flinch = true
 crouch = 0.1
+event = &"shock"
 move_time = 0.0
 
-[node name="05_KacanAt" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="19_KacanAt" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/AtTakip")
 duration = 0.6
@@ -213,7 +506,7 @@ pace = 9.0
 energy = 0.9
 move_time = 0.0
 
-[node name="06_Atlama" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="20_Atlama" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/InisYer")
 duration = 1.05
@@ -224,7 +517,7 @@ energy = 1.0
 event = &"jump"
 move_time = 0.0
 
-[node name="07_Dogrulma" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="21_Dogrulma" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Dogrulus")
 duration = 0.85
@@ -236,7 +529,7 @@ step = Vector2(0.2, 0.25)
 flinch = true
 move_time = 0.0
 
-[node name="08_Atlayis" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="22_Atlayis" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/SolarionTakip")
 duration = 2.2
@@ -247,7 +540,7 @@ energy = 0.8
 event = &"solarion_jump"
 move_time = 0.0
 
-[node name="09_Arkada" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="23_Arkada" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/SaldirganTakip")
 duration = 2.35
@@ -257,7 +550,7 @@ pace = 11.0
 energy = 1.0
 move_time = 0.0
 
-[node name="10_GozGoze" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="24_GozGoze" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/SolarionTakip")
 duration = 2.1
@@ -269,7 +562,7 @@ nod_delay = 1.1
 event = &"rescue_talk"
 move_time = 0.0
 
-[node name="11_Kuzey" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="25_Kuzey" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Kuzey")
 duration = 1.6
@@ -280,7 +573,7 @@ step = Vector2(-0.1, 0.3)
 event = &"lookout"
 move_time = 0.0
 
-[node name="12_Dogu" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="26_Dogu" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Dogu")
 duration = 1.1
@@ -291,7 +584,7 @@ energy = 1.0
 step = Vector2(0.15, 0.1)
 move_time = 0.0
 
-[node name="13_Bati" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="27_Bati" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Bati")
 duration = 0.95
@@ -302,7 +595,7 @@ energy = 1.0
 step = Vector2(-0.1, 0.0)
 move_time = 0.0
 
-[node name="14_Okcular" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="28_Okcular" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/KuzeyUzak")
 duration = 0.9
@@ -313,7 +606,7 @@ energy = 1.0
 crouch = 0.15
 move_time = 0.0
 
-[node name="15_DoguUzak" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="29_DoguUzak" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/DoguUzak")
 duration = 0.95
@@ -325,7 +618,7 @@ step = Vector2(0.1, 0.1)
 event = &"speaker"
 move_time = 0.0
 
-[node name="16_AskerGelir" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="30_AskerGelir" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/AskerTakip")
 duration = 0.9
@@ -335,7 +628,7 @@ pace = 7.0
 energy = 0.7
 move_time = 0.0
 
-[node name="17_AskerYardim" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="31_AskerYardim" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/AskerTakip")
 duration = 2.5
@@ -347,7 +640,7 @@ crouch = 0.3
 event = &"talk"
 move_time = 0.0
 
-[node name="18_KacamakKuzey" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="32_KacamakKuzey" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Kuzey")
 duration = 0.5
@@ -358,7 +651,7 @@ energy = 0.6
 crouch = 0.1
 move_time = 0.0
 
-[node name="19_AskerGecit" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="33_AskerGecit" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/AskerTakip")
 duration = 2.7
@@ -370,7 +663,7 @@ crouch = 0.3
 step = Vector2(0.1, 0.0)
 move_time = 0.0
 
-[node name="20_KacamakDogu" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="34_KacamakDogu" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Dogu")
 duration = 0.5
@@ -381,7 +674,7 @@ energy = 0.6
 crouch = 0.1
 move_time = 0.0
 
-[node name="21_AskerOrman" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="35_AskerOrman" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/AskerTakip")
 duration = 1.9
@@ -393,7 +686,7 @@ crouch = 0.3
 step = Vector2(-0.1, 0.0)
 move_time = 0.0
 
-[node name="22_KacamakBati" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="36_KacamakBati" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Bati")
 duration = 0.45
@@ -403,7 +696,7 @@ pace = 11.0
 energy = 0.5
 move_time = 0.0
 
-[node name="23_AskerSon" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="37_AskerSon" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/AskerTakip")
 duration = 0.8
@@ -415,7 +708,7 @@ crouch = 0.25
 max_wait = 3.0
 move_time = 0.0
 
-[node name="24_Cekilme" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="38_Cekilme" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/YolDogu")
 duration = 3.6
@@ -426,7 +719,7 @@ energy = 0.35
 event = &"retreat"
 move_time = 0.0
 
-[node name="25_Solarion" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="39_Solarion" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/SolarionTakip")
 duration = 3.7
@@ -437,7 +730,7 @@ energy = 0.2
 event = &"solarion"
 move_time = 0.0
 
-[node name="26_SolarionGider" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="40_SolarionGider" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/SolarionTakip")
 duration = 4.7
@@ -449,7 +742,7 @@ max_wait = 2.0
 event = &"solarion_leaves"
 move_time = 0.0
 
-[node name="27_Goblinler" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
+[node name="41_Goblinler" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/Dogu")
 duration = 0.9
@@ -460,7 +753,7 @@ energy = 0.4
 event = &"goblins"
 move_time = 0.0
 
-[node name="28_Yukselis" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
+[node name="42_Yukselis" type="Node" parent="Planlar" node_paths=PackedStringArray("camera_point", "look_at_point")]
 script = ExtResource("6")
 camera_point = NodePath("../../Isaretler/YukariKamera")
 look_at_point = NodePath("../../Isaretler/YukariBakis")

@@ -46,6 +46,14 @@ func stow_weapon() -> void:
 	_weapon.transform = Transform3D.IDENTITY
 
 
+## Silahı spot'a dayar (oturan kahramanın yanına). stow_weapon ya da draw_weapon geri alır.
+func lean_weapon(spot: Node3D) -> void:
+	_stop()
+	_rig.set_wrist_item(null)
+	_weapon.reparent(spot, false)
+	_weapon.transform = Transform3D.IDENTITY
+
+
 ## Silahı ele alır. animated: eli sırta uzanır, silahı çeker. Yoksa hemen elindedir.
 func draw_weapon(animated: bool = false) -> void:
 	if is_weapon_drawn():

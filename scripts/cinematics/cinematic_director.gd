@@ -88,6 +88,8 @@ var _skip_hold: float = 0.0
 var _can_hold_skip: bool = false
 ## Kameranın hareketinin başladığı ve gittiği yer, sarsıntı hariç.
 var _from_pose: Transform3D
+## Kameranın birlikte gittiği düğüm. Doluysa _from_pose ona göredir.
+var _carrier: Node3D
 var _to_pose: Transform3D
 var _pose: Transform3D
 
@@ -278,6 +280,8 @@ func _process(delta: float) -> void:
 			if shot is CinematicLook:
 				_update_look(shot as CinematicLook, delta)
 			else:
+				if _carrier != null:
+					_to_pose = _get_shot_pose(shot)
 				_move_camera(shot.move_time)
 			if _is_shot_over(shot):
 				_advance_shot()
@@ -303,6 +307,7 @@ func _start_shot(index: int) -> void:
 	_shot_index = index
 	_step_time = 0.0
 	_wait_released = false
+	_carrier = null
 	_from_pose = _pose
 	_from_fov = _fov
 	var shot: CinematicShot = _shots[index]
@@ -310,6 +315,11 @@ func _start_shot(index: int) -> void:
 	if not shot is CinematicLook:
 		_eye = null
 		_to_pose = _get_shot_pose(shot)
+		if shot.start_point != null:
+			_from_pose = _aim(shot.start_point.global_position, shot.look_at_point.global_position)
+		_carrier = shot.carrier
+		if _carrier != null:
+			_from_pose = _carrier.global_transform.affine_inverse() * _from_pose
 		return
 	var look := shot as CinematicLook
 	if _eye != null:
@@ -345,6 +355,7 @@ func _advance_shot() -> void:
 		return
 	_state = State.RETURNING
 	_step_time = 0.0
+	_carrier = null
 	_from_pose = _pose
 	_from_fov = _fov
 	_overlay.hide_bars(false)
@@ -352,7 +363,8 @@ func _advance_shot() -> void:
 
 func _move_camera(move_time: float) -> void:
 	var weight: float = 1.0 if move_time <= 0.0 else smoothstep(0.0, 1.0, _step_time / move_time)
-	_pose = _from_pose.interpolate_with(_to_pose, weight)
+	var from: Transform3D = _from_pose if _carrier == null else _carrier.global_transform * _from_pose
+	_pose = from.interpolate_with(_to_pose, weight)
 	_apply_pose()
 
 
@@ -422,7 +434,11 @@ func _get_shot_pose(shot: CinematicShot) -> Transform3D:
 	var eye: Vector3 = shot.camera_point.global_position
 	if shot.clear_from != null:
 		eye = _pull_out_of_obstacle(shot.clear_from.global_position, eye)
-	var direction: Vector3 = shot.look_at_point.global_position - eye
+	return _aim(eye, shot.look_at_point.global_position)
+
+
+func _aim(eye: Vector3, at: Vector3) -> Transform3D:
+	var direction: Vector3 = at - eye
 	if direction.cross(Vector3.UP).length_squared() < 0.0001:
 		return Transform3D(_pose.basis, eye)
 	return Transform3D(Basis.looking_at(direction), eye)
