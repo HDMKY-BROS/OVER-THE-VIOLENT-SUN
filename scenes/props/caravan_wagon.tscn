@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/caravan_vehicle.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/caravan/caravan_wagon.glb" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Leather"]
+albedo_color = Color(0.235, 0.153, 0.1, 1)
+roughness = 0.9
+
+[sub_resource type="BoxShape3D" id="Box0"]
+size = Vector3(2.7, 3.2, 4.4)
+
+[sub_resource type="BoxShape3D" id="Box1"]
+size = Vector3(1.05, 1.2, 2.68)
+
+[node name="CaravanWagon" type="Node3D" node_paths=PackedStringArray("wheels", "horse_spot", "trace_points", "rein_points", "torn_straps", "curtains")]
+script = ExtResource("1")
+wheels = [NodePath("Model/WheelFrontLeft"), NodePath("Model/WheelFrontRight"), NodePath("Model/WheelRearLeft"), NodePath("Model/WheelRearRight")]
+horse_spot = NodePath("HorseSpot")
+trace_points = [NodePath("TraceLeft"), NodePath("TraceRight")]
+rein_points = [NodePath("ReinLeft"), NodePath("ReinRight")]
+strap_material = SubResource("Leather")
+torn_straps = NodePath("Model/TornStraps")
+curtains = [NodePath("Model/CurtainLeft"), NodePath("Model/CurtainRight")]
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="HorseSpot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.1)
+
+[node name="TraceLeft" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.91, -2.05)
+
+[node name="TraceRight" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.91, -2.05)
+
+[node name="ReinLeft" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 1.43, -1.9)
+
+[node name="ReinRight" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.43, -1.9)
+
+[node name="Collision" type="StaticBody3D" parent="."]
+
+[node name="Kasa" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -0.21)
+shape = SubResource("Box0")
+
+[node name="Oklar" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -3.75)
+shape = SubResource("Box1")

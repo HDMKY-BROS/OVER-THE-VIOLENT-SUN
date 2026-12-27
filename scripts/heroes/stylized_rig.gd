@@ -36,6 +36,8 @@ const REPLAY_SUFFIX: String = "_tekrar"
 
 var shield_dome: MeshInstance3D
 var orbit_pivot: Node3D
+## Silahı sırta asma, çemberi söndürme (Barok, Solarion). Diğer kahramanlarda null.
+var gear: HeroGear
 
 var _anim_player: AnimationPlayer
 var _idle_anim: StringName = &""
@@ -573,6 +575,14 @@ func trigger_cast_anim(slot_index: int = -1, skill_id: String = "") -> void:
 	_action_lock_timer = dur
 	_current_anim = clip
 	_anim_player.play(clip, 0.08, 1.25)
+
+
+## Bir klip aralığını yetenekten bağımsız oynatır (ör. silah çekme). Alanlar: set_skill_casts.
+func play_step(step: Dictionary) -> void:
+	if _is_dead or not _can_play_step(step):
+		return
+	_is_casting = true
+	_start_swing(step, float(step.get("windup", DEFAULT_CAST_WINDUP)), float(step.get("recovery", DEFAULT_CAST_RECOVERY)))
 
 
 func _can_play_step(step: Dictionary) -> bool:

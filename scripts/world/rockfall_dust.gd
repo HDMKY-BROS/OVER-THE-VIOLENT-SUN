@@ -7,6 +7,8 @@ const DUST: Color = Color(0.6, 0.55, 0.48)
 const SMOKE: Color = Color(0.055, 0.05, 0.048)
 const FIRE: Color = Color(1.0, 0.5, 0.16)
 const CHIP: Color = Color(0.3, 0.28, 0.27)
+const WOOD: Color = Color(0.42, 0.27, 0.15)
+const LEAF: Color = Color(0.16, 0.27, 0.17)
 const TEXTURE_SIZE: int = 64
 
 ## Bütün tozlar aynı malzemeyi paylaşır. Kullanan kalmayınca silinir.
@@ -60,6 +62,57 @@ static func chips(parent: Node, at: Vector3, count: int, speed: float) -> void:
 	dust._start(parent, at)
 
 
+## Kırılan ahşaptan savrulan kıymıklar. speed: savrulma hızı (m/s).
+static func splinters(parent: Node, at: Vector3, count: int, speed: float) -> void:
+	var dust := _create_scraps(count, 1.5, Vector3(0.045, 0.03, 0.42), WOOD)
+	dust.emission_sphere_radius = 0.6
+	dust.spread = 75.0
+	dust.initial_velocity_min = speed * 0.4
+	dust.initial_velocity_max = speed * 1.2
+	dust.gravity = Vector3.DOWN * 14.0
+	dust._start(parent, at)
+
+
+## Sarsılan daldan süzülen yapraklar.
+static func leaves(parent: Node, at: Vector3, count: int) -> void:
+	var dust := _create_scraps(count, 3.2, Vector3(0.13, 0.012, 0.09), LEAF)
+	dust.explosiveness = 0.7
+	dust.emission_sphere_radius = 1.4
+	dust.spread = 180.0
+	dust.initial_velocity_min = 0.6
+	dust.initial_velocity_max = 2.4
+	dust.damping_min = 0.5
+	dust.damping_max = 1.0
+	dust.gravity = Vector3.DOWN * 1.5
+	dust._start(parent, at)
+
+
+static func _create_scraps(count: int, life: float, size: Vector3, tint: Color) -> RockfallDust:
+	var dust := _create(count, life, tint, 1.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	var scrap := BoxMesh.new()
+	scrap.size = size
+	scrap.material = mat
+	dust.mesh = scrap
+	dust.one_shot = true
+	dust.explosiveness = 0.95
+	dust.particle_flag_rotate_y = true
+	dust.emission_shape = EMISSION_SHAPE_SPHERE
+	dust.direction = Vector3.UP
+	dust.angular_velocity_min = -500.0
+	dust.angular_velocity_max = 500.0
+	dust.scale_amount_min = 0.6
+	dust.scale_amount_max = 1.4
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.8, 1.0))
+	shrink.add_point(Vector2(1.0, 0.0))
+	dust.scale_amount_curve = shrink
+	dust.color_ramp = null
+	return dust
+
+
 ## Patlama: kısa alev, ardından yükselen koyu duman.
 static func blast(parent: Node, at: Vector3) -> void:
 	var fire := _create(12, 0.45, FIRE, 0.9)
@@ -85,6 +138,44 @@ static func blast(parent: Node, at: Vector3) -> void:
 	smoke.scale_amount_min = 7.0
 	smoke.scale_amount_max = 12.0
 	smoke._start(parent, at)
+
+
+## Tutuşan birinin üstündeki küçük alevler. Çağıran onun altına ekler, stop_after ile biter.
+static func flames(parent: Node, at: Vector3) -> RockfallDust:
+	var fire := _create(26, 0.5, FIRE, 0.9)
+	# Işık saçar: arkasındakinin üstüne eklenir. Dibi sarı, ucu kızıl.
+	var glow := QuadMesh.new()
+	var material := get_shared_mesh().material.duplicate() as StandardMaterial3D
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.material = material
+	fire.mesh = glow
+	fire.color_ramp.colors = PackedColorArray([Color(1.0, 0.75, 0.3, 0.0), Color(1.0, 0.62, 0.2, 0.9), Color(1.0, 0.32, 0.08, 0.7), Color(0.6, 0.08, 0.02, 0.0)])
+	fire.emission_shape = EMISSION_SHAPE_SPHERE
+	fire.emission_sphere_radius = 0.32
+	fire.direction = Vector3.UP
+	fire.spread = 25.0
+	fire.initial_velocity_min = 0.6
+	fire.initial_velocity_max = 1.6
+	fire.gravity = Vector3.UP * 2.0
+	fire.scale_amount_min = 0.45
+	fire.scale_amount_max = 0.95
+	fire._start(parent, at)
+	return fire
+
+
+## Yanıktan tüten ince duman. stop_after çağrılana kadar sürer.
+static func smolder(parent: Node, at: Vector3) -> RockfallDust:
+	var smoke := _create(9, 1.8, SMOKE.lightened(0.25), 0.4)
+	smoke.emission_shape = EMISSION_SHAPE_SPHERE
+	smoke.emission_sphere_radius = 0.22
+	smoke.direction = Vector3.UP
+	smoke.spread = 12.0
+	smoke.initial_velocity_min = 0.35
+	smoke.initial_velocity_max = 0.7
+	smoke.scale_amount_min = 0.4
+	smoke.scale_amount_max = 0.9
+	smoke._start(parent, at)
+	return smoke
 
 
 ## Kopan dağ kenarını bir anda örten toz. size: kapladığı kutu.

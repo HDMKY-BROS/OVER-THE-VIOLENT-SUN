@@ -1,9 +1,9 @@
 class_name StageActor
 extends Node3D
-## Sinematikte koşan, dövüşen görüntü goblin, asker ya da sivil (issue #169).
+## Sinematikte koşan, dövüşen görüntü goblin, asker, sivil, kahraman ya da at (issue #169, #170).
 ##
 ## Sadece görüntüdür: canı, çarpışması, grubu yoktur. Sayaca, spawner'a ve ödüle karışmaz.
-## Yönetimi RockfallStage'dedir. Her bilgisayarda yerelde çalışır.
+## Yönetimi RockfallStage ve RaidStage'dedir. Her bilgisayarda yerelde çalışır.
 
 signal arrived
 
@@ -12,12 +12,31 @@ const TURN_SPEED: float = 9.0
 const ARRIVE_DISTANCE: float = 0.35
 const GROUND_RAY: float = 6.0
 const FIGHT_LUNGE: float = 0.55
+## Hamlede gövde bu hızla öne kayar (m/s, bkz. fight).
+const LEAN_SPEED: float = 2.6
+const FIGHT_ANGLE: float = deg_to_rad(40.0)
+const HORSE_SCENE: PackedScene = preload("res://assets/models/animals/Horse.glb")
+const HORSE_HEIGHT: float = 2.35
+const GOBLIN_HAND: StringName = &"handslot.r"
+const HERO_IDLE: StringName = &"idle"
+## Bekleme klibinin başında kahraman tam karşıya bakar, sonra çevresine bakınır (bkz. set_steady).
+const STEADY_RATE: float = 0.25
+const GOBLIN_DEATH: StringName = &"Death_A"
+## Goblinin koşu klibinde ayağın yerdeki hızı (m/s, 1.45 m boyda): bkz. charge.
+const GOBLIN_STRIDE: float = 2.35
+## Savrulan gövde yerde bu yükseklikteki eksende yuvarlanır (m).
+const ROLL_HEIGHT: float = 0.17
+const LAUNCH_HOP: float = 0.45
 
 ## Yürüme hızı (m/s).
 var speed: float = 5.0
 
 var _human: HumanModel
-var _goblin: StylizedRig
+## Goblin, kahraman ya da at.
+var _rig: StylizedRig
+var _is_goblin: bool = false
+var _knees: KneeBend
+var _is_dead: bool = false
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_index: int = 0
 var _velocity: float = 0.0
@@ -27,8 +46,21 @@ var _foe: StageActor
 var _strike_left: float = 0.0
 var _fight_origin: Vector3
 var _lunge: float = 0.0
+## Rakip bu kadar yakınında ve önünde değilse vurmaz (m).
+var _reach: float = INF
+## Hamlede gövdenin öne kaydığı uzaklık.
+var _lean: float = 0.0
 ## Bu süre boyunca yerinde donar kalır (irkilme).
 var _freeze_left: float = 0.0
+## Barok'a koşan goblin: adımı hızına uyar, öne eğilir (bkz. charge).
+var _is_charging: bool = false
+var _arm: ArmRaise
+## Savrulma (bkz. launch).
+var _launch_time: float = 0.0
+var _launch_elapsed: float = 0.0
+var _launch_from: Vector3
+var _launch_to: Vector3
+var _launch_rolls: float = 0.0
 
 
 ## archetype_id: EnemyVisualBuilder'ın tanıdığı düşman (ör. "goblin_warrior").
@@ -36,7 +68,8 @@ static func create_goblin(archetype_id: String) -> StageActor:
 	var actor := StageActor.new()
 	var archetype := EnemyArchetype.new()
 	archetype.id = archetype_id
-	actor._goblin = EnemyVisualBuilder.apply_enemy_visuals(actor, null, archetype)
+	actor._is_goblin = true
+	actor._rig = EnemyVisualBuilder.apply_enemy_visuals(actor, null, archetype)
 	return actor
 
 
@@ -52,8 +85,27 @@ static func create_human(kind: HumanModel.Kind, look_name: String) -> StageActor
 	return actor
 
 
+## Kahraman modeli ve kendi animasyonları. Yerdeki seçim halkası gösterilmez.
+static func create_hero(hero: ArpgHeroData) -> StageActor:
+	var actor := StageActor.new()
+	actor._rig = HeroVisualBuilder.apply_hero_visuals(actor, null, hero)
+	for part: Node in actor._rig.get_children():
+		if part is MeshInstance3D and (part as MeshInstance3D).mesh is PlaneMesh:
+			(part as MeshInstance3D).hide()
+	return actor
+
+
+## tint: aynı model, farklı renkte atlar için.
+static func create_horse(tint: Color) -> StageActor:
+	var actor := StageActor.new()
+	actor._rig = StylizedRig.new()
+	actor.add_child(actor._rig)
+	actor._rig.bind_glb_model(HORSE_SCENE, HORSE_HEIGHT, tint, ["Idle", "Idle_2"], ["Gallop"], ["Idle_HitReact1"], ["Gallop_Jump"])
+	return actor
+
+
 func is_goblin() -> bool:
-	return _goblin != null
+	return _is_goblin
 
 
 func move_along(path: PackedVector3Array, new_speed: float) -> void:
@@ -71,27 +123,158 @@ func is_moving() -> bool:
 	return _path_index < _path.size()
 
 
+## Yürüdüğü yön.
+func get_heading() -> Vector3:
+	return global_position.direction_to(_path[_path_index] * Vector3(1.0, 0.0, 1.0) + Vector3.UP * global_position.y) if is_moving() else Vector3.ZERO
+
+
 func face(point: Vector3) -> void:
 	_face_at = point
 
 
 ## Karşısındakiyle vuruşur: aralıklı hamle yapar. delay: ilk vuruştan önceki bekleme.
-func fight(foe: StageActor, delay: float) -> void:
+## reach verilirse sadece rakip bu uzaklıkta, önünde ve ayaktayken vurur, ayakları yerinde kalır.
+func fight(foe: StageActor, delay: float, reach: float = INF) -> void:
 	_foe = foe
+	_reach = reach
 	_strike_left = delay
 	_fight_origin = global_position
 
 
 func stop_fighting() -> void:
+	if _is_goblin and _foe != null and _reach != INF:
+		_rig.cancel_attack_anim()
 	_foe = null
 	_lunge = 0.0
 
 
+func get_foe() -> StageActor:
+	return _foe
+
+
+func is_dead() -> bool:
+	return _is_dead
+
+
 func strike() -> void:
-	if _goblin != null:
-		_goblin.trigger_attack_anim()
+	if _rig != null:
+		_rig.trigger_attack_anim()
 	else:
 		_human.play_action(HumanModel.ATTACK_CLIP, 1.4)
+
+
+## Tek bir hareketi verilen hızda oynar (bkz. StylizedRig.play_step).
+func perform(step: Dictionary) -> void:
+	_rig.play_step(step)
+
+
+## Goblinin sağ eline kısa, geniş bir satır verir.
+func hold_cleaver() -> void:
+	var cleaver := SwordModel.new()
+	cleaver.blade_length = 0.55
+	cleaver.blade_width = 0.2
+	cleaver.gold_color = Color(0.2, 0.17, 0.14)
+	cleaver.rune_color = cleaver.steel_color
+	cleaver.rune_glow = 0.0
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = GOBLIN_HAND
+	_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(hand)
+	hand.add_child(cleaver)
+
+
+## Dizlerini kırar: kalça depth metre alçalır, ayaklar yerinde kalır (sadece Mixamo kahramanı).
+func bend_knees(depth: float) -> void:
+	if _knees == null:
+		_knees = KneeBend.new()
+		_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(_knees)
+	_knees.depth = depth
+
+
+## Kahraman bir yeteneğinin hareketini yapar. Etkisi yoktur, sadece görüntü.
+func gesture(skill_id: String) -> void:
+	_rig.trigger_cast_anim(-1, skill_id)
+
+
+## Kahraman bakınmayı bırakır, gözü karşısındakindedir. Sadece dururken.
+func set_steady(is_steady: bool) -> void:
+	var player: AnimationPlayer
+	for node: Node in _rig.find_children("*", "AnimationPlayer", true, false):
+		if (node as AnimationPlayer).has_animation(HERO_IDLE):
+			player = node as AnimationPlayer
+	if player == null:
+		return
+	_rig.set_process(not is_steady)
+	player.speed_scale = STEADY_RATE if is_steady else 1.0
+	if is_steady and (player.current_animation != HERO_IDLE or player.current_animation_position > 0.8):
+		player.stop(true)
+		player.play(HERO_IDLE, 0.25)
+
+
+## Kahramanın silahı ve çemberi (HeroGear). Yoksa null.
+func get_gear() -> HeroGear:
+	return _rig.gear if _rig != null else null
+
+
+## Goblin öne eğilip tam hızla koşar: adımları hızına uyar, ayakları kaymaz.
+func charge(path: PackedVector3Array, new_speed: float) -> void:
+	move_along(path, new_speed)
+	_is_charging = true
+
+
+## Goblin koşarken silahını bu sürede kaldırır.
+func raise_arm(seconds: float) -> void:
+	_arm = ArmRaise.new()
+	_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(_arm)
+	create_tween().tween_property(_arm, ^"weight", 1.0, seconds).set_trans(Tween.TRANS_SINE)
+
+
+## Goblin ölür: push kadar öteye savrulur, yere düşünce hızıyla yuvarlanıp durur. rolls: kaç tam tur.
+func launch(push: Vector3, time: float, rolls: float) -> void:
+	die()
+	if _arm != null:
+		create_tween().tween_property(_arm, ^"weight", 0.0, 0.12)
+	(_rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).speed_scale = 1.7
+	_launch_from = global_position
+	_launch_to = snap_to_ground(get_world_3d(), global_position + push)
+	_launch_time = time
+	_launch_elapsed = 0.0
+	# Yanına savrulursa o yana yuvarlanır (Z'de artı açı gövdeyi -X'e devirir).
+	_launch_rolls = -rolls * signf(push.dot(global_basis.x))
+
+
+## Yavaşça silikleşip kaybolur.
+func fade_away(seconds: float) -> void:
+	var tween: Tween = create_tween().set_parallel(true)
+	for node: Node in find_children("*", "GeometryInstance3D", true, false):
+		tween.tween_property(node, ^"transparency", 1.0, seconds)
+	tween.chain().tween_callback(hide)
+
+
+## Yere yığılır ve öyle kalır (sadece insan ve goblin).
+func die() -> void:
+	stop_fighting()
+	stop()
+	_is_dead = true
+	if _human != null:
+		_human.play_death()
+	elif _is_goblin:
+		# StylizedRig'in goblin için ölüm klibi yok, klip doğrudan oynar.
+		_rig.set_process(false)
+		var player := _rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+		player.speed_scale = 1.0
+		player.play(GOBLIN_DEATH, 0.1)
+
+
+## Eğilip korkar. time: ne kadar sürer.
+func cower(time: float) -> void:
+	if _human != null and not _is_dead:
+		_human.play_action(HumanModel.DUCK_CLIP, HumanModel.DUCK_LENGTH / time)
+
+
+## Nefes nefese durur: rate 1'den büyükse bekleme animasyonu hızlanır.
+func pant(rate: float) -> void:
+	if _human != null:
+		_human.idle_rate = rate
 
 
 ## Patlamada irkilir: durur, goblin yana sarsılır, asker eğilir.
@@ -106,6 +289,11 @@ func startle(time: float, from: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	if _is_dead:
+		_tumble(delta)
+		return
+	_match_stride()
+	_lean_body(delta)
 	if _freeze_left > 0.0:
 		_freeze_left -= delta
 		_turn_to(_face_at, delta)
@@ -133,18 +321,64 @@ func _walk(delta: float) -> void:
 	_turn_to(global_position + to, delta)
 
 
+func _match_stride() -> void:
+	if not _is_charging:
+		return
+	_rig.rotation.x = -deg_to_rad(13.0) * clampf(_velocity / speed, 0.0, 1.0)
+	var player := _rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	if player.current_animation.begins_with("Running"):
+		player.speed_scale = maxf(_velocity / GOBLIN_STRIDE, 0.6)
+
+
+func _tumble(delta: float) -> void:
+	if _launch_elapsed >= _launch_time:
+		return
+	_launch_elapsed = minf(_launch_elapsed + delta, _launch_time)
+	var progress: float = _launch_elapsed / _launch_time
+	var hop: float = sin(minf(progress / 0.4, 1.0) * PI) * LAUNCH_HOP
+	global_position = _launch_from.lerp(_launch_to, 1.0 - pow(1.0 - progress, 2.0)) + Vector3.UP * hop
+	var turn: float = _launch_rolls * TAU * (1.0 - pow(1.0 - clampf((progress - 0.25) / 0.75, 0.0, 1.0), 2.0))
+	var axis := Vector3.UP * (ROLL_HEIGHT + 0.16 * absf(sin(turn)))
+	_rig.transform = Transform3D(Basis(Vector3.BACK, turn), axis) * Transform3D(Basis(), Vector3.DOWN * ROLL_HEIGHT)
+
+
 func _fight(delta: float) -> void:
 	_face_at = _foe.global_position
 	_strike_left -= delta
-	if _strike_left <= 0.0:
+	if _strike_left <= 0.0 and _can_reach():
 		_strike_left = randf_range(0.7, 1.2)
 		_lunge = FIGHT_LUNGE
 		strike()
 	# Hamlede öne atılır, sonra geri çekilir.
 	_lunge = move_toward(_lunge, 0.0, delta * 1.1)
+	if _reach != INF:
+		return
 	var toward: Vector3 = _fight_origin.direction_to(_foe._fight_origin)
 	var goal: Vector3 = _fight_origin + toward * sin(_lunge / FIGHT_LUNGE * PI) * FIGHT_LUNGE
 	global_position = snap_to_ground(get_world_3d(), global_position.lerp(goal, minf(delta * 9.0, 1.0)))
+
+
+func _can_reach() -> bool:
+	if _reach == INF:
+		return true
+	if _foe._is_dead or _foe.is_moving() or not _foe.is_visible_in_tree():
+		return false
+	var to: Vector3 = (_foe.global_position - global_position) * Vector3(1.0, 0.0, 1.0)
+	var front: Vector3 = global_basis.z if _human != null else -global_basis.z
+	return to.length() < _reach and front.angle_to(to) < FIGHT_ANGLE
+
+
+## Ayakları yerinde hamle: model öne kayar, yürüme animasyonu başlamaz.
+func _lean_body(delta: float) -> void:
+	if _reach == INF:
+		return
+	var goal: float = sin(_lunge / FIGHT_LUNGE * PI) * FIGHT_LUNGE * 0.6 if is_instance_valid(_foe) else 0.0
+	_lean = move_toward(_lean, goal, delta * LEAN_SPEED)
+	if _human != null:
+		_human.position.z = _lean
+		_human.is_planted = not is_moving()
+	else:
+		_rig.position.z = -_lean
 
 
 func _turn_to(point: Vector3, delta: float) -> void:

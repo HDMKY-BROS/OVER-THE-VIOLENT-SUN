@@ -14,3 +14,5 @@ extends CinematicShot
 @export_range(0.0, 0.4, 0.01, "suffix:m") var crouch: float = 0.0
 ## Plan başlarken irkilir: baş çöker, ufuk kısa süre yatar.
 @export var flinch: bool = false
+## Plan başladıktan bu kadar sonra başını hafifçe sallar (evet). 0: sallamaz.
+@export_range(0.0, 10.0, 0.05, "suffix:s") var nod_delay: float = 0.0

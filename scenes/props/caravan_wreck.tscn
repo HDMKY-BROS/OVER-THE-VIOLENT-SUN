@@ -1,0 +1,132 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/caravan_wreck.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/caravan/caravan_wreck.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/caravan/ram_log.glb" id="3"]
+
+[sub_resource type="StandardMaterial3D" id="Leather"]
+albedo_color = Color(0.235, 0.153, 0.1, 1)
+roughness = 0.9
+
+[sub_resource type="BoxShape3D" id="Box0"]
+size = Vector3(1.25, 1.9, 3.1)
+
+[sub_resource type="BoxShape3D" id="Box1"]
+size = Vector3(0.78, 0.8, 3.6)
+
+[sub_resource type="BoxShape3D" id="Box2"]
+size = Vector3(0.9, 0.6, 2.7)
+
+[sub_resource type="BoxShape3D" id="Box3"]
+size = Vector3(1.1, 0.8, 1.1)
+
+[sub_resource type="BoxShape3D" id="Box4"]
+size = Vector3(2.1, 0.8, 2.6)
+
+[node name="CaravanWreck" type="Node3D" node_paths=PackedStringArray("wheels", "horse_spot", "trace_points", "rein_points", "torn_straps", "curtains", "model", "ram_log")]
+script = ExtResource("1")
+pieces = Dictionary[StringName, Vector3]({
+&"WheelLeft": Vector3(0.3, 1.1, 0.3),
+&"BoardA": Vector3(0.45, 0.6, 0.35),
+&"BoardB": Vector3(0, 1, 1.7),
+&"BoardC": Vector3(0, 1.1, 2),
+&"ShaftLeft": Vector3(0, 0.32, 0),
+&"ShaftRight": Vector3(0, 0.32, 0),
+&"Crate": Vector3(0.42, 0.75, 0.25),
+&"Barrel": Vector3(0.4, 0.95, 0.3),
+&"SackA": Vector3(0.44, 0.6, 0.15),
+&"SackB": Vector3(0.44, 0.65, 0.15)
+})
+model = NodePath("Model")
+ram_log = NodePath("Kutuk")
+wheels = []
+horse_spot = NodePath("HorseSpot")
+trace_points = [NodePath("TraceLeft"), NodePath("TraceRight")]
+rein_points = [NodePath("ReinLeft"), NodePath("ReinRight")]
+strap_material = SubResource("Leather")
+torn_straps = NodePath("Model/TornStraps")
+curtains = []
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Body" parent="Model" index="0"]
+transform = Transform3D(0.04001069, -0.57217926, -0.81915206, 0.9975641, 0.06975651, 0, 0.05714119, -0.8171567, 0.57357645, -0.50859314, 0.81275713, 1.1402698)
+
+[node name="BoardA" parent="Model" index="1"]
+transform = Transform3D(0.028587993, -0.81865305, 0.57357645, 0.99939084, 0.034899496, 0, -0.020017529, 0.57322705, 0.81915206, -2.1019702, 0.7587659, -1.0612389)
+
+[node name="BoardB" parent="Model" index="2"]
+transform = Transform3D(-1.4950176e-08, -0.34202015, 0.9396926, 1, -4.371139e-08, 0, 4.1075268e-08, 0.9396926, 0.34202015, -3.9390912, -0.7584999, 0.18470168)
+
+[node name="BoardC" parent="Model" index="3"]
+transform = Transform3D(-4.1075268e-08, 0.9396926, -0.34202012, -1, -4.371139e-08, 0, -1.4950174e-08, 0.34202012, 0.9396926, -4.7037964, 0.8015, -2.723546)
+
+[node name="ShaftLeft" parent="Model" index="4"]
+transform = Transform3D(0.98768836, -0.012273708, 0.15595223, 0, 0.9969173, 0.0784591, -0.15643448, -0.07749314, 0.98464364, 0.20976925, -0.7075989, -0.20399642)
+
+[node name="ShaftRight" parent="Model" index="5"]
+transform = Transform3D(0.9612617, 0.021626258, -0.27478766, 0, 0.9969173, 0.0784591, 0.27563736, -0.075419724, 0.95829844, -0.5401295, -0.7077088, -0.19559216)
+
+[node name="Crate" parent="Model" index="6"]
+transform = Transform3D(-4.1075268e-08, -0.9396926, -0.34202012, 1, -4.371139e-08, 0, -1.4950174e-08, -0.34202012, 0.9396926, 0.2710191, 0.67710006, -1.6696382)
+
+[node name="Barrel" parent="Model" index="7"]
+transform = Transform3D(0.64278764, -0.76604444, 3.3484866e-08, 0, -4.371139e-08, -1, 0.76604444, 0.64278764, -2.809714e-08, -1.305188, 0.50210005, -2.3029633)
+
+[node name="SackA" parent="Model" index="8"]
+transform = Transform3D(0.8660254, 0.4698463, 0.17101008, 0, 0.34202015, -0.9396926, -0.5, 0.81379765, 0.29619813, -1.809171, 0.8460666, -2.9750729)
+
+[node name="SackB" parent="Model" index="9"]
+transform = Transform3D(0.12940952, -0.48296288, 0.86602545, 0.9659258, 0.25881907, 0, -0.2241439, 0.8365163, 0.49999997, -2.936465, -0.31382817, -2.0150528)
+
+[node name="WheelLeft" parent="Model" index="10"]
+transform = Transform3D(0.09822459, -0.9345449, 0.34202012, 0.9945219, 0.10452842, 0, -0.03575082, 0.3401465, 0.9396926, -0.99582547, 0.17869033, 2.7484806)
+
+[node name="WheelRight" parent="Model" index="11"]
+transform = Transform3D(0.04001069, -0.57217926, -0.81915206, 0.9975641, 0.06975651, 0, 0.05714119, -0.8171567, 0.57357645, -0.81269026, 1.8322238, 0.7059741)
+
+[node name="TornStraps" parent="Model" index="12"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="HorseSpot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3.5)
+
+[node name="TraceLeft" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.91, -1.5)
+
+[node name="TraceRight" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.91, -1.5)
+
+[node name="ReinLeft" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 1.4, -1.42)
+
+[node name="ReinRight" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 1.4, -1.42)
+
+[node name="Kutuk" parent="." instance=ExtResource("3")]
+editor_description = "Arabayı deviren kütük, son yerinde. Açılış sahnesinde SwingingLog oynatır."
+transform = Transform3D(-0.62877715, 0.22885616, 0.7431448, 0.34202012, 0.9396926, 0, -0.6983277, 0.25417048, -0.6691307, 0.21883664, 0.41674897, 0.2209202)
+
+[node name="Collision" type="StaticBody3D" parent="."]
+
+[node name="Govde" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(0.573576, 0, -0.819152, 0, 1, 0, 0.819152, 0, 0.573576, -0.8713, 0.95, 0.04095)
+shape = SubResource("Box0")
+
+[node name="Kutuk" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(-0.669131, 0, 0.743145, 0, 1, 0, -0.743145, 0, -0.669131, 0.2, 0.4, 0.2)
+shape = SubResource("Box1")
+
+[node name="Yuk" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(0.573576, 0, -0.819152, 0, 1, 0, 0.819152, 0, 0.573576, -1.7, 0.3, -1.3)
+shape = SubResource("Box2")
+
+[node name="Tekerlek" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -1, 0.4, 2.75)
+shape = SubResource("Box3")
+
+[node name="KirikOklar" type="CollisionShape3D" parent="Collision"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.4, -3.35)
+shape = SubResource("Box4")
+
+[editable path="Model"]
