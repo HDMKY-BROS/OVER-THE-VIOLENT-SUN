@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/cinematics/caravan_raid.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/cinematics/raid_stage.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/cinematics/swinging_log.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/cinematics/raid_sounds.gd" id="5"]
 [ext_resource type="PackedScene" path="res://assets/models/caravan/trap_branch.glb" id="4"]
 
 [sub_resource type="StandardMaterial3D" id="halat"]
@@ -16,10 +17,11 @@ rings = 14
 ring_segments = 6
 material = SubResource("halat")
 
-[node name="KervanBaskini" type="Node3D" node_paths=PackedStringArray("stage", "swinging_log")]
+[node name="KervanBaskini" type="Node3D" node_paths=PackedStringArray("stage", "swinging_log", "sounds")]
 script = ExtResource("1")
 stage = NodePath("Oyuncular")
 swinging_log = NodePath("Kutuk")
+sounds = NodePath("Sesler")
 
 [node name="Kutuk" type="Node3D" parent="." node_paths=PackedStringArray("pivot", "target", "tie_point", "branch_ties")]
 script = ExtResource("3")
@@ -66,8 +68,13 @@ mesh = SubResource("sarim")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -152.82, 0.575, 101.23)
 mesh = SubResource("sarim")
 
-[node name="Oyuncular" type="Node3D" parent="." node_paths=PackedStringArray("goblins", "people", "first_fight", "horse_paths", "retreat_exit", "cutter")]
+[node name="Sesler" type="Node3D" parent="."]
+script = ExtResource("5")
+
+[node name="Oyuncular" type="Node3D" parent="." node_paths=PackedStringArray("sounds", "second_wave", "goblins", "people", "first_fight", "horse_paths", "retreat_exit", "cutter")]
 script = ExtResource("2")
+sounds = NodePath("../Sesler")
+second_wave = NodePath("IkinciDalga")
 goblins = NodePath("Goblinler")
 people = NodePath("Insanlar")
 first_fight = NodePath("IlkDovus")
@@ -98,6 +105,7 @@ metadata/gec = 1.6
 metadata/hiz = 6.0
 metadata/son = "dovus"
 metadata/rakip = "A3"
+metadata/erken = true
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Goblinler/G1"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -12.9)
@@ -107,6 +115,7 @@ transform = Transform3D(-0.9926, 0, -0.12145, 0, 1, 0, 0.12145, 0, -0.9926, -180
 metadata/tur = "goblin_warrior"
 metadata/gec = 0.5
 metadata/hiz = 5.6
+metadata/erken = true
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Goblinler/G2"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10.95106)
@@ -116,6 +125,7 @@ transform = Transform3D(-0.94446, 0, 0.32864, 0, 1, 0, -0.32864, 0, -0.94446, -1
 metadata/tur = "goblin"
 metadata/gec = 1.3
 metadata/hiz = 6.3
+metadata/erken = true
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Goblinler/G3"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -13.26689)
@@ -163,6 +173,7 @@ metadata/tur = "goblin_archer"
 metadata/gec = 0.7
 metadata/hiz = 5.0
 metadata/son = "ok"
+metadata/erken = true
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Goblinler/Okcu1"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -9.61301)
@@ -178,13 +189,15 @@ metadata/son = "ok"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7.15891)
 
 [node name="G8" type="Marker3D" parent="Oyuncular/Goblinler"]
-transform = Transform3D(-0.53, 0, -0.848, 0, 1, 0, 0.848, 0, -0.53, -203.1, 0, 94.9)
+transform = Transform3D(0.36561, 0, -0.93077, 0, 1, 0, 0.93077, 0, 0.36561, -187.5, 0, 118.5)
 metadata/tur = "goblin"
-metadata/gec = 2.4
+metadata/gec = 4.0
 metadata/hiz = 5.6
+metadata/son = "dovus"
+metadata/rakip = "K14"
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Goblinler/G8"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -12.26418)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7.46695)
 
 [node name="Insanlar" type="Node3D" parent="Oyuncular"]
 
@@ -275,9 +288,9 @@ metadata/son = "ol"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -13.16093)
 
 [node name="K11" type="Marker3D" parent="Oyuncular/Insanlar"]
-transform = Transform3D(-0.9609, 0, -0.2769, 0, 1, 0, 0.2769, 0, -0.9609, -191.99, 0, 103.41)
+transform = Transform3D(-0.6, 0, -0.8, 0, 1, 0, 0.8, 0, -0.6, -191.99, 0, 103.41)
 metadata/tur = "sivil"
-metadata/gec = 0.3
+metadata/gec = 6.1
 metadata/hiz = 4.6
 metadata/son = "kork"
 metadata/gidis = 1.05
@@ -285,15 +298,15 @@ metadata/gidis_hizi = 5.1
 metadata/serit = -0.96
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Insanlar/K11"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5.45323)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8.3)
 
 [node name="Yol2" type="Marker3D" parent="Oyuncular/Insanlar/K11"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.44203, 0, -8.54554)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.342, 0, -12.106)
 
 [node name="K12" type="Marker3D" parent="Oyuncular/Insanlar"]
-transform = Transform3D(-0.90374, 0, -0.42809, 0, 1, 0, 0.42809, 0, -0.90374, -192.21, 0, 104.97)
+transform = Transform3D(-0.48111, 0, -0.87666, 0, 1, 0, 0.87666, 0, -0.48111, -192.21, 0, 104.97)
 metadata/tur = "sivil"
-metadata/gec = 1.5
+metadata/gec = 5.6499999999999995
 metadata/hiz = 4.6
 metadata/son = "kork"
 metadata/gidis = 1.4
@@ -301,15 +314,15 @@ metadata/gidis_hizi = 5.1
 metadata/serit = 0.16
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Insanlar/K12"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5.04571)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8.06469)
 
 [node name="Yol2" type="Marker3D" parent="Oyuncular/Insanlar/K12"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.27948, 0, -10.19369)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14117, 0, -12.44258)
 
 [node name="K13" type="Marker3D" parent="Oyuncular/Insanlar"]
-transform = Transform3D(-0.96815, 0, -0.25038, 0, 1, 0, 0.25038, 0, -0.96815, -190.87, 0, 105.64)
+transform = Transform3D(-0.52458, 0, -0.85136, 0, 1, 0, 0.85136, 0, -0.52458, -190.87, 0, 105.64)
 metadata/tur = "sivil"
-metadata/gec = 0.6
+metadata/gec = 5.199999999999999
 metadata/hiz = 4.6
 metadata/son = "kork"
 metadata/gidis = 1.39
@@ -317,25 +330,22 @@ metadata/gidis_hizi = 5.1
 metadata/serit = 1.12
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Insanlar/K13"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.79266)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6.97705)
 
 [node name="Yol2" type="Marker3D" parent="Oyuncular/Insanlar/K13"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.80569, 0, -8.34125)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.269, 0, -12.33186)
 
 [node name="K14" type="Marker3D" parent="Oyuncular/Insanlar"]
-transform = Transform3D(-0.76083, 0, -0.64895, 0, 1, 0, 0.64895, 0, -0.76083, -193.82, 0, 105.11)
+transform = Transform3D(-0.5473, 0, -0.83694, 0, 1, 0, 0.83694, 0, -0.5473, -193.82, 0, 105.11)
 metadata/tur = "asker"
-metadata/gec = 2.2
+metadata/gec = 3.0
 metadata/hiz = 4.6
 metadata/gidis = 2.25
 metadata/gidis_hizi = 5.1
 metadata/serit = 0.16
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Insanlar/K14"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5.80941)
-
-[node name="Yol2" type="Marker3D" parent="Oyuncular/Insanlar/K14"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.17887, 0, -12.78828)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -17.50425)
 
 [node name="K21" type="Marker3D" parent="Oyuncular/Insanlar"]
 transform = Transform3D(-0.03723, 0, -0.99931, 0, 1, 0, 0.99931, 0, -0.03723, -202.02, 0, 108.76)
@@ -395,7 +405,7 @@ metadata/tur = "asker"
 metadata/gec = 3.6
 metadata/hiz = 4.6
 metadata/gidis = 5.3
-metadata/gidis_hizi = 5.05
+metadata/gidis_hizi = 4.8
 metadata/serit = 0.2
 
 [node name="Yol1" type="Marker3D" parent="Oyuncular/Insanlar/K25"]
@@ -531,6 +541,89 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.40141, 0, -10.67134)
 
 [node name="Yol4" type="Marker3D" parent="Oyuncular/IlkDovus/F3"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.83185, 0, -17.12398)
+
+[node name="IkinciDalga" type="Node3D" parent="Oyuncular"]
+
+[node name="E1" type="Marker3D" parent="Oyuncular/IkinciDalga"]
+transform = Transform3D(-0.99994, 0, 0.01053, 0, 1, 0, -0.01053, 0, -0.99994, -180.2, 0, 67)
+metadata/tur = "goblin"
+metadata/gec = 1.4
+metadata/hiz = 6.2
+
+[node name="Yol1" type="Marker3D" parent="Oyuncular/IkinciDalga/E1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -19.00105)
+
+[node name="Yol2" type="Marker3D" parent="Oyuncular/IkinciDalga/E1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72207, 0, -26.40906)
+
+[node name="Yol3" type="Marker3D" parent="Oyuncular/IkinciDalga/E1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3263, 0, -30.99828)
+
+[node name="E2" type="Marker3D" parent="Oyuncular/IkinciDalga"]
+transform = Transform3D(-0.9992, 0, -0.03997, 0, 1, 0, 0.03997, 0, -0.9992, -181.4, 0, 69.8)
+metadata/tur = "goblin_warrior"
+metadata/gec = 1.9
+metadata/hiz = 6.1
+
+[node name="Yol1" type="Marker3D" parent="Oyuncular/IkinciDalga/E2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -15.012)
+
+[node name="Yol2" type="Marker3D" parent="Oyuncular/IkinciDalga/E2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3781, 0, -21.92247)
+
+[node name="Yol3" type="Marker3D" parent="Oyuncular/IkinciDalga/E2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.92726, 0, -28.18546)
+
+[node name="E3" type="Marker3D" parent="Oyuncular/IkinciDalga"]
+transform = Transform3D(-0.93633, 0, -0.35112, 0, 1, 0, 0.35112, 0, -0.93633, -184.2, 0, 78.2)
+metadata/tur = "goblin"
+metadata/gec = 3.1
+metadata/hiz = 6.2
+
+[node name="Yol1" type="Marker3D" parent="Oyuncular/IkinciDalga/E3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6.8352)
+
+[node name="Yol2" type="Marker3D" parent="Oyuncular/IkinciDalga/E3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.57116, 0, -14.57162)
+
+[node name="Yol3" type="Marker3D" parent="Oyuncular/IkinciDalga/E3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.88062, 0, -19.85018)
+
+[node name="E4" type="Marker3D" parent="Oyuncular/IkinciDalga"]
+transform = Transform3D(-0.91915, 0, -0.39392, 0, 1, 0, 0.39392, 0, -0.91915, -196.9, 0, 78.2)
+metadata/tur = "goblin"
+metadata/gec = 2.1
+metadata/hiz = 6.2
+
+[node name="Yol1" type="Marker3D" parent="Oyuncular/IkinciDalga/E4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6.8542)
+
+[node name="Yol2" type="Marker3D" parent="Oyuncular/IkinciDalga/E4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35453, 0, -13.77404)
+
+[node name="Yol3" type="Marker3D" parent="Oyuncular/IkinciDalga/E4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.26746, 0, -20.75955)
+
+[node name="Yol4" type="Marker3D" parent="Oyuncular/IkinciDalga/E4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.39669, 0, -24.725)
+
+[node name="E5" type="Marker3D" parent="Oyuncular/IkinciDalga"]
+transform = Transform3D(-0.92848, 0, -0.37139, 0, 1, 0, 0.37139, 0, -0.92848, -198.2, 0, 80.4)
+metadata/tur = "goblin_raider"
+metadata/gec = 2.45
+metadata/hiz = 6.2
+
+[node name="Yol1" type="Marker3D" parent="Oyuncular/IkinciDalga/E5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7.53923)
+
+[node name="Yol2" type="Marker3D" parent="Oyuncular/IkinciDalga/E5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.85695, 0, -14.74421)
+
+[node name="Yol3" type="Marker3D" parent="Oyuncular/IkinciDalga/E5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.39067, 0, -20.83502)
+
+[node name="Yol4" type="Marker3D" parent="Oyuncular/IkinciDalga/E5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.13346, 0, -23.2862)
 
 [node name="Atlar" type="Node3D" parent="Oyuncular"]
 

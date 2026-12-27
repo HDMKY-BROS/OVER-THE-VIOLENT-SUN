@@ -12,6 +12,7 @@ extends Node3D
 ##   gidis  askerler ve siviller: çekilme başladıktan kaç saniye sonra yola çıkar. Yoksa gitmez.
 ##   serit  giderken yolun ne kadar yanından koşar (m, + sağ): kalabalık tek sıra olmasın
 ##   silah  elinde satır taşır (halatı kesen goblin)
+##   erken  goblin asker gelmeden ormana döner (bkz. withdraw_early)
 ## Atların işaretleri arabalarla aynı sıradadır, gerideki arabalarda at yoktur: ilk çocuk ok ucunun önü, gerisi kaçtığı yol. "gec"
 ## kütük çarptıktan kaç saniye sonra koşumu kopardığıdır.
 ##
@@ -19,6 +20,11 @@ extends Node3D
 
 const HUMANS: Dictionary[String, HumanModel.Kind] = {"asker": HumanModel.Kind.SOLDIER, "sivil": HumanModel.Kind.CIVILIAN}
 const CHEST: Vector3 = Vector3(0.0, 1.1, 0.0)
+## Gövdenin kadraja girip girmediği bu noktalardan anlaşılır, biraz payla.
+const BODY_CORNERS: Array[Vector3] = [
+	Vector3(0.0, 1.0, 0.0), Vector3(0.0, -0.3, 0.0), Vector3(0.0, 2.2, 0.0),
+	Vector3(1.0, 1.0, 0.0), Vector3(-1.0, 1.0, 0.0), Vector3(0.0, 1.0, 1.0), Vector3(0.0, 1.0, -1.0),
+]
 const ARROW_SPEED: float = 26.0
 ## Çekilen goblinler çıktıkları yerin bu kadar gerisine koşar, oyun kamerasından da çıkar (m).
 const FALL_BACK_EXTRA: float = 14.0
@@ -32,6 +38,9 @@ const PUSH_SPEED: float = 6.0
 const HORSE_SPEED: float = 9.0
 ## Çekilenler sahne sürerken bu uzaklıkta ve kadraj dışındaysa gizlenir (m).
 const FAR_AWAY: float = 22.0
+## Koşanların tozu: kaç saniyede bir, kameraya en az ve en çok kaç metrede.
+const DUST_INTERVAL: float = 0.14
+const DUST_RANGE: Vector2 = Vector2(6.0, 38.0)
 ## Goblinin halata inen vuruşu (StylizedRig.play_step): ağır kalkar, hızla iner.
 const ROPE_CUT: Dictionary = {"clip": "1H_Melee_Attack_Jump_Chop", "start": 0.15, "impact": 0.58, "end": 0.95, "windup": 1.0, "recovery": 0.7, "ease": 1.3}
 ## Rakibi olmayan goblin silahını sallamaz, meydan okur.
@@ -45,11 +54,14 @@ const HORSE_COLORS: Array[Color] = [Color(0.85, 0.72, 0.6), Color(0.45, 0.4, 0.3
 ## Sahne bitince yerlerini gerçek goblinler alır. Tek çocukları duracakları yerdir. Bu yer kahramana
 ## sivillerden yakın olmalı: goblin en yakındakine saldırır.
 @export var first_fight: Node3D
+## Sahnenin sonunda ormandan çıkıp Solarion'un yaktığı goblinler: sadece görüntü.
+@export var second_wave: Node3D
 @export var horse_paths: Node3D
 ## Çekilenlerin gittiği yer (köprü yönü). Çocukları yolda sırayla geçtikleri yerlerdir.
 @export var retreat_exit: Node3D
 ## Halatı kesen goblin (goblins altında).
 @export var cutter: Node3D
+@export var sounds: RaidSounds
 ## Gizlenen gerçek düşmanlar bu mesafededir.
 @export_range(0.0, 100.0, 1.0, "suffix:m") var hide_enemies_within: float = 60.0
 ## Bu mesafedeki gerçek siviller eğilip korkar.
@@ -71,6 +83,12 @@ var _hidden: Array[Node3D] = []
 var _tweens: Array[Tween] = []
 var _arrows: Array[Node3D] = []
 var _horses: Array[StageActor] = []
+## Ormana dönenler, kadrajdan çıkınca gizlenir.
+var _withdrawn: Array[StageActor] = []
+## Görünmek için kadrajın başka yöne bakmasını bekleyenler.
+var _unseen: Array[StageActor] = []
+var _clash_left: float = 0.0
+var _dust_left: float = 0.0
 var _vehicles: Array[CaravanVehicle] = []
 var _is_active: bool = false
 
@@ -81,10 +99,10 @@ func begin(player: Node3D, vehicles: Array[CaravanVehicle]) -> void:
 	_is_active = true
 	var center: Vector3 = player.global_position
 	_obstacles = [player]
-	for root: Node3D in [goblins, people, first_fight]:
+	for root: Node3D in [goblins, people, first_fight, second_wave]:
 		for spot: Node3D in _spots(root):
 			_actors[spot] = _add(_create(spot), spot)
-			_actors[spot].visible = root != first_fight
+			_actors[spot].visible = root != first_fight and root != second_wave
 	_vehicles = vehicles
 	for i: int in mini(vehicles.size(), _spots(horse_paths).size()):
 		_horses.append(_add(StageActor.create_horse(HORSE_COLORS[i % HORSE_COLORS.size()]), vehicles[i].horse_spot))
@@ -104,6 +122,10 @@ func begin(player: Node3D, vehicles: Array[CaravanVehicle]) -> void:
 func add_guest(actor: StageActor, spot: Node3D) -> StageActor:
 	_guests.append(_add(actor, spot))
 	return actor
+
+
+func is_active() -> bool:
+	return _is_active
 
 
 ## Gerçek üç goblinin ortaya çıkacağı yerler.
@@ -147,6 +169,45 @@ func raid() -> void:
 			_later(spot.get_meta(&"gec", 0.0), _enter.bind(spot))
 
 
+## "erken" işaretli goblinler ormana döner: konuşma sürerken o yanda kimse beklemez.
+func withdraw_early() -> void:
+	for spot: Node3D in _spots(goblins):
+		if spot.has_meta(&"erken"):
+			_fall_back(spot)
+			_withdrawn.append(_actors[spot])
+
+
+## İkinci dalga ağaçların arasından koşar.
+func send_second_wave() -> void:
+	for spot: Node3D in _spots(second_wave):
+		_actors[spot].show()
+		_later(spot.get_meta(&"gec", 0.0), _enter.bind(spot))
+
+
+## Güneş sütunu indi: ikinci dalga savrulur, yanar, sonra tüter.
+func burn_second_wave(center: Vector3) -> void:
+	for spot: Node3D in _spots(second_wave):
+		var goblin: StageActor = _actors[spot]
+		var away: Vector3 = (goblin.global_position - center) * Vector3(1.0, 0.0, 1.0)
+		if away.length() < 0.3:
+			away = -goblin.get_heading()
+		goblin.launch(away.normalized() * randf_range(2.6, 3.8), randf_range(0.8, 1.05), 1.0)
+		burn(goblin, randf_range(1.9, 2.4))
+
+
+## Yerde yatanlar silikleşip kaybolur: kontrol dönünce haritada gövde kalmaz.
+func fade_fallen(seconds: float) -> void:
+	for actor: StageActor in _actors.values():
+		if actor.is_dead():
+			actor.fade_away(seconds)
+
+
+## Goblinin üstünde seconds boyunca alev, ardından ince duman.
+func burn(goblin: StageActor, seconds: float) -> void:
+	RockfallDust.flames(goblin, goblin.global_position + Vector3.UP * 0.6).stop_after(seconds)
+	_later(seconds * 0.7, func() -> void: RockfallDust.smolder(goblin, goblin.global_position + Vector3.UP * 0.25))
+
+
 ## Askerler ve siviller köprü yönüne koşar, goblinler ağaçlara çekilir.
 func retreat() -> void:
 	for spot: Node3D in _spots(people):
@@ -156,6 +217,9 @@ func retreat() -> void:
 	# Dövüşen goblin rakibinden önce geri çekilir, ötekiler sırayla: yollar kesişmesin.
 	var order: int = 0
 	for spot: Node3D in _spots(goblins):
+		if _actors[spot] in _withdrawn:
+			continue
+		_withdrawn.append(_actors[spot])
 		if spot.get_meta(&"son", "") == "dovus":
 			_fall_back(spot)
 		else:
@@ -163,15 +227,20 @@ func retreat() -> void:
 			order += 1
 
 
-## Son üç goblin ağaçların arkasında belirir, henüz koşmaz.
+## Son üç goblin ağaçların arkasında yerini alır, henüz koşmaz.
 func show_first_fight() -> void:
 	for spot: Node3D in _spots(first_fight):
-		_actors[spot].show()
+		show_unseen(_actors[spot])
+
+
+## Kadraj ona bakmadığı ilk anda görünür olur: kimse göz önünde belirmesin.
+func show_unseen(actor: StageActor) -> void:
+	_unseen.append(actor)
 
 
 func bring_first_fight() -> void:
-	show_first_fight()
 	for spot: Node3D in _spots(first_fight):
+		_actors[spot].show()
 		_later(spot.get_meta(&"gec", 0.0), _enter.bind(spot))
 
 
@@ -201,6 +270,8 @@ func clear(keep_leaving: bool = false) -> void:
 	_cowering.clear()
 	_obstacles.clear()
 	_guests.clear()
+	_withdrawn.clear()
+	_unseen.clear()
 	_is_active = false
 
 
@@ -221,6 +292,15 @@ func _process(delta: float) -> void:
 	if not _is_active:
 		return
 	_keep_apart(delta)
+	_kick_dust(delta)
+	_clash_far_blades(delta)
+	for actor: StageActor in _unseen.duplicate():
+		if not is_in_frame(actor):
+			actor.show()
+			_unseen.erase(actor)
+	for goblin: StageActor in _withdrawn:
+		if goblin.is_visible_in_tree() and goblin.is_moving() and not is_in_frame(goblin):
+			goblin.hide()
 	for archer: StageActor in _shooters:
 		_shooters[archer] -= delta
 		if _shooters[archer] <= 0.0 and not archer.is_moving():
@@ -242,6 +322,38 @@ func _process(delta: float) -> void:
 				(node as StageActor).cower(time)
 			else:
 				((node as Node).get_node(^"Model") as HumanModel).play_action(HumanModel.DUCK_CLIP, HumanModel.DUCK_LENGTH / time)
+
+
+## Koşanların ayağından kalkan toz: sırayla birinin ardında küçük bir bulut. Kameraya yakın olanda
+## çıkmaz, konuşanın yüzünü kapatmasın.
+func _kick_dust(delta: float) -> void:
+	_dust_left -= delta
+	if _dust_left > 0.0:
+		return
+	_dust_left = DUST_INTERVAL
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var runners: Array[StageActor] = []
+	for actor: StageActor in _actors.values():
+		if actor.is_moving() and actor.is_visible_in_tree() and is_in_frame(actor):
+			var distance: float = actor.global_position.distance_to(camera.global_position)
+			if distance > DUST_RANGE.x and distance < DUST_RANGE.y:
+				runners.append(actor)
+	if not runners.is_empty():
+		RockfallDust.puff(self, (runners.pick_random() as StageActor).global_position, 0.5)
+
+
+## Dövüşenlerin kılıç sesleri, geldikleri yerden.
+func _clash_far_blades(delta: float) -> void:
+	_clash_left -= delta
+	if _clash_left > 0.0:
+		return
+	_clash_left = randf_range(0.35, 1.1)
+	var fighters: Array[StageActor] = []
+	for actor: StageActor in _actors.values():
+		if actor.is_goblin() and actor.get_foe() != null and not actor.is_moving():
+			fighters.append(actor)
+	if not fighters.is_empty():
+		sounds.play(&"blades", (fighters.pick_random() as StageActor).global_position + CHEST, -8.0, 0.95, 7.0)
 
 
 ## Yürüyenleri yakınlarındakilerden yana iter. Duranlar yerinden oynamaz, atlar yolundan sapmaz.
@@ -334,6 +446,13 @@ func send_away(actor: StageActor, speed: float, lane: float = 0.0) -> void:
 	_leaving.append(actor)
 
 
+## Anlatanın oyuncusu gider: sahne bitse de kadrajdan çıkana kadar koşar.
+func leave_to(actor: StageActor, goal: Vector3, speed: float) -> void:
+	actor.move_along(find_path(actor.global_position, goal), speed)
+	_leaving.append(actor)
+	_leave_left = MAX_LEAVE_TIME
+
+
 func _fall_back(spot: Node3D) -> void:
 	var goblin: StageActor = _actors[spot]
 	_shooters.erase(goblin)
@@ -363,6 +482,15 @@ func _run_away(index: int, spot: Node3D) -> void:
 		path.append(point.global_position)
 	horse.arrived.connect(horse.hide, CONNECT_ONE_SHOT)
 	horse.move_along(path, HORSE_SPEED)
+	var pitch: float = 0.92 + 0.07 * index
+	sounds.play_on(&"neigh", horse, 0.0, pitch, 9.0)
+	var hooves: AudioStreamPlayer3D = sounds.play_on(&"gallop", horse, 4.0, pitch, 9.0)
+	horse.arrived.connect(sounds.fade_out.bind(hooves, 0.6), CONNECT_ONE_SHOT)
+	# Koşum kopunca bir bulut, sonra toynakların ardında iz.
+	RockfallDust.puff(self, horse.global_position, 1.0)
+	var trail: RockfallDust = RockfallDust.trail(horse, 0.9)
+	trail.position = Vector3(0.0, 0.3, 0.9)
+	trail.emitting = true
 
 
 # --- Oklar ---
@@ -400,10 +528,10 @@ func _fly_arrow(archer: StageActor, target: Vector3) -> void:
 		if at.distance_squared_to(last[0]) > 0.0001:
 			arrow.look_at_from_position(at, at + (at - last[0]))
 		last[0] = at
-	AudioManager.play_sfx_at(self, "swing", from, -8.0, 1.5)
+	sounds.play(&"arrow_fly", from, 0.0, 1.0, 9.0)
 	var tween: Tween = _track(create_tween())
 	tween.tween_method(fly, 0.0, 1.0, time)
-	tween.tween_callback(func() -> void: AudioManager.play_sfx_at(self, "melee_hit", to, -12.0, 1.5))
+	tween.tween_callback(func() -> void: sounds.play(&"arrow_hit", to, 0.0, 1.0, 7.0))
 
 
 # --- Yardımcılar ---
@@ -454,4 +582,9 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 
 func is_in_frame(node: Node3D) -> bool:
 	var camera: Camera3D = get_viewport().get_camera_3d()
-	return camera != null and camera.is_position_in_frustum(node.global_position + CHEST)
+	if camera == null:
+		return false
+	for corner: Vector3 in BODY_CORNERS:
+		if camera.is_position_in_frustum(node.global_position + corner):
+			return true
+	return false

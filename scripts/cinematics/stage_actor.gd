@@ -22,6 +22,11 @@ const HERO_IDLE: StringName = &"idle"
 ## Bekleme klibinin başında kahraman tam karşıya bakar, sonra çevresine bakınır (bkz. set_steady).
 const STEADY_RATE: float = 0.25
 const GOBLIN_DEATH: StringName = &"Death_A"
+## Goblinin koşu klibinde ayağın yerdeki hızı (m/s, 1.45 m boyda): bkz. charge.
+const GOBLIN_STRIDE: float = 2.35
+## Savrulan gövde yerde bu yükseklikteki eksende yuvarlanır (m).
+const ROLL_HEIGHT: float = 0.17
+const LAUNCH_HOP: float = 0.45
 
 ## Yürüme hızı (m/s).
 var speed: float = 5.0
@@ -47,6 +52,15 @@ var _reach: float = INF
 var _lean: float = 0.0
 ## Bu süre boyunca yerinde donar kalır (irkilme).
 var _freeze_left: float = 0.0
+## Barok'a koşan goblin: adımı hızına uyar, öne eğilir (bkz. charge).
+var _is_charging: bool = false
+var _arm: ArmRaise
+## Savrulma (bkz. launch).
+var _launch_time: float = 0.0
+var _launch_elapsed: float = 0.0
+var _launch_from: Vector3
+var _launch_to: Vector3
+var _launch_rolls: float = 0.0
 
 
 ## archetype_id: EnemyVisualBuilder'ın tanıdığı düşman (ör. "goblin_warrior").
@@ -201,6 +215,41 @@ func get_gear() -> HeroGear:
 	return _rig.gear if _rig != null else null
 
 
+## Goblin öne eğilip tam hızla koşar: adımları hızına uyar, ayakları kaymaz.
+func charge(path: PackedVector3Array, new_speed: float) -> void:
+	move_along(path, new_speed)
+	_is_charging = true
+
+
+## Goblin koşarken silahını bu sürede kaldırır.
+func raise_arm(seconds: float) -> void:
+	_arm = ArmRaise.new()
+	_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(_arm)
+	create_tween().tween_property(_arm, ^"weight", 1.0, seconds).set_trans(Tween.TRANS_SINE)
+
+
+## Goblin ölür: push kadar öteye savrulur, yere düşünce hızıyla yuvarlanıp durur. rolls: kaç tam tur.
+func launch(push: Vector3, time: float, rolls: float) -> void:
+	die()
+	if _arm != null:
+		create_tween().tween_property(_arm, ^"weight", 0.0, 0.12)
+	(_rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).speed_scale = 1.7
+	_launch_from = global_position
+	_launch_to = snap_to_ground(get_world_3d(), global_position + push)
+	_launch_time = time
+	_launch_elapsed = 0.0
+	# Yanına savrulursa o yana yuvarlanır (Z'de artı açı gövdeyi -X'e devirir).
+	_launch_rolls = -rolls * signf(push.dot(global_basis.x))
+
+
+## Yavaşça silikleşip kaybolur.
+func fade_away(seconds: float) -> void:
+	var tween: Tween = create_tween().set_parallel(true)
+	for node: Node in find_children("*", "GeometryInstance3D", true, false):
+		tween.tween_property(node, ^"transparency", 1.0, seconds)
+	tween.chain().tween_callback(hide)
+
+
 ## Yere yığılır ve öyle kalır (sadece insan ve goblin).
 func die() -> void:
 	stop_fighting()
@@ -241,7 +290,9 @@ func startle(time: float, from: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	if _is_dead:
+		_tumble(delta)
 		return
+	_match_stride()
 	_lean_body(delta)
 	if _freeze_left > 0.0:
 		_freeze_left -= delta
@@ -268,6 +319,27 @@ func _walk(delta: float) -> void:
 		return
 	global_position = snap_to_ground(get_world_3d(), global_position + to.normalized() * step)
 	_turn_to(global_position + to, delta)
+
+
+func _match_stride() -> void:
+	if not _is_charging:
+		return
+	_rig.rotation.x = -deg_to_rad(13.0) * clampf(_velocity / speed, 0.0, 1.0)
+	var player := _rig.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	if player.current_animation.begins_with("Running"):
+		player.speed_scale = maxf(_velocity / GOBLIN_STRIDE, 0.6)
+
+
+func _tumble(delta: float) -> void:
+	if _launch_elapsed >= _launch_time:
+		return
+	_launch_elapsed = minf(_launch_elapsed + delta, _launch_time)
+	var progress: float = _launch_elapsed / _launch_time
+	var hop: float = sin(minf(progress / 0.4, 1.0) * PI) * LAUNCH_HOP
+	global_position = _launch_from.lerp(_launch_to, 1.0 - pow(1.0 - progress, 2.0)) + Vector3.UP * hop
+	var turn: float = _launch_rolls * TAU * (1.0 - pow(1.0 - clampf((progress - 0.25) / 0.75, 0.0, 1.0), 2.0))
+	var axis := Vector3.UP * (ROLL_HEIGHT + 0.16 * absf(sin(turn)))
+	_rig.transform = Transform3D(Basis(Vector3.BACK, turn), axis) * Transform3D(Basis(), Vector3.DOWN * ROLL_HEIGHT)
 
 
 func _fight(delta: float) -> void:

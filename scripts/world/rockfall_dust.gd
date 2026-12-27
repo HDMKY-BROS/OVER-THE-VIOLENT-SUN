@@ -7,6 +7,8 @@ const DUST: Color = Color(0.6, 0.55, 0.48)
 const SMOKE: Color = Color(0.055, 0.05, 0.048)
 const FIRE: Color = Color(1.0, 0.5, 0.16)
 const CHIP: Color = Color(0.3, 0.28, 0.27)
+const WOOD: Color = Color(0.42, 0.27, 0.15)
+const LEAF: Color = Color(0.16, 0.27, 0.17)
 const TEXTURE_SIZE: int = 64
 
 ## Bütün tozlar aynı malzemeyi paylaşır. Kullanan kalmayınca silinir.
@@ -58,6 +60,57 @@ static func chips(parent: Node, at: Vector3, count: int, speed: float) -> void:
 	dust.scale_amount_curve = shrink
 	dust.color_ramp = null
 	dust._start(parent, at)
+
+
+## Kırılan ahşaptan savrulan kıymıklar. speed: savrulma hızı (m/s).
+static func splinters(parent: Node, at: Vector3, count: int, speed: float) -> void:
+	var dust := _create_scraps(count, 1.5, Vector3(0.045, 0.03, 0.42), WOOD)
+	dust.emission_sphere_radius = 0.6
+	dust.spread = 75.0
+	dust.initial_velocity_min = speed * 0.4
+	dust.initial_velocity_max = speed * 1.2
+	dust.gravity = Vector3.DOWN * 14.0
+	dust._start(parent, at)
+
+
+## Sarsılan daldan süzülen yapraklar.
+static func leaves(parent: Node, at: Vector3, count: int) -> void:
+	var dust := _create_scraps(count, 3.2, Vector3(0.13, 0.012, 0.09), LEAF)
+	dust.explosiveness = 0.7
+	dust.emission_sphere_radius = 1.4
+	dust.spread = 180.0
+	dust.initial_velocity_min = 0.6
+	dust.initial_velocity_max = 2.4
+	dust.damping_min = 0.5
+	dust.damping_max = 1.0
+	dust.gravity = Vector3.DOWN * 1.5
+	dust._start(parent, at)
+
+
+static func _create_scraps(count: int, life: float, size: Vector3, tint: Color) -> RockfallDust:
+	var dust := _create(count, life, tint, 1.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	var scrap := BoxMesh.new()
+	scrap.size = size
+	scrap.material = mat
+	dust.mesh = scrap
+	dust.one_shot = true
+	dust.explosiveness = 0.95
+	dust.particle_flag_rotate_y = true
+	dust.emission_shape = EMISSION_SHAPE_SPHERE
+	dust.direction = Vector3.UP
+	dust.angular_velocity_min = -500.0
+	dust.angular_velocity_max = 500.0
+	dust.scale_amount_min = 0.6
+	dust.scale_amount_max = 1.4
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.8, 1.0))
+	shrink.add_point(Vector2(1.0, 0.0))
+	dust.scale_amount_curve = shrink
+	dust.color_ramp = null
+	return dust
 
 
 ## Patlama: kısa alev, ardından yükselen koyu duman.

@@ -6,7 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/cinematics/cinematic_subtitles.tscn" id="8"]
 [ext_resource type="Resource" path="res://scenes/cinematics/barok_subtitles.tres" id="9"]
 
-[node name="BarokAcilisi" type="Node3D" node_paths=PackedStringArray("subtitles", "sequence", "eye", "cart_eye", "cart_exit", "cart_step", "horse_look", "cart_look", "speaker_look", "solarion_look", "behind_speaker", "speaker_gaze", "speaker_spot", "solarion_spot", "solarion_exit", "attacker_spot", "attacker_look", "rescue_spot", "solarion_glances")]
+[node name="BarokAcilisi" type="Node3D" node_paths=PackedStringArray("subtitles", "sequence", "eye", "cart_eye", "cart_exit", "cart_step", "horse_look", "cart_look", "speaker_look", "solarion_look", "behind_speaker", "speaker_gaze", "speaker_spot", "solarion_spot", "solarion_exit", "attacker_spot", "attacker_look", "rescue_spot", "blast_spot", "solarion_glances")]
 script = ExtResource("1")
 subtitles = NodePath("Altyazi")
 sequence = NodePath("Planlar")
@@ -26,6 +26,7 @@ solarion_exit = NodePath("SolarionOrman")
 attacker_spot = NodePath("Saldirgan")
 attacker_look = NodePath("Isaretler/SaldirganTakip")
 rescue_spot = NodePath("Isaretler/SolarionVurus")
+blast_spot = NodePath("Isaretler/Patlama")
 solarion_glances = [NodePath("Isaretler/SolarionSol"), NodePath("Isaretler/SolarionSag"), NodePath("Isaretler/Kuzey")]
 
 [node name="Isaretler" type="Node3D" parent="."]
@@ -130,6 +131,10 @@ editor_description = "Sonra buraya"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -179.59, 0, 103.56)
 editor_description = "Solarion goblinin karşısında burada durup vurur"
 
+[node name="Patlama" type="Marker3D" parent="Isaretler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -182.8, 0, 94.4)
+editor_description = "Güneş Patlaması koşan goblinlerin ortasına iner"
+
 [node name="YukariKamera" type="Marker3D" parent="Isaretler"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -186.85, 9.5, 111.42)
 editor_description = "Kahramanın arkasından yükselir"
@@ -147,13 +152,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -9.91073)
 transform = Transform3D(-0.83706, 0, 0.54711, 0, 1, 0, -0.54711, 0, -0.83706, -179.53, 0, 100.68)
 
 [node name="Saldirgan" type="Marker3D" parent="."]
-transform = Transform3D(0.96397, 0, 0.26601, 0, 1, 0, -0.26601, 0, 0.96397, -177.43, 0, 108.4)
+transform = Transform3D(0.96245, 0, 0.27146, 0, 1, 0, -0.27146, 0, 0.96245, -176.2, 0, 112.6)
 
 [node name="Yol1" type="Marker3D" parent="Saldirgan"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.09763)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8.10432)
 
 [node name="SolarionOrman" type="Marker3D" parent="."]
-transform = Transform3D(0.71331, 0, -0.70085, 0, 1, 0, 0.70085, 0, 0.71331, -193.1, 0, 123.9)
+transform = Transform3D(-0.95924, 0, -0.28259, 0, 1, 0, 0.28259, 0, -0.95924, -181.5, 0, 64)
 
 [node name="Planlar" type="Node" parent="."]
 editor_description = "Planlar sırayla. 2. işteki yürüyen kervan buranın başına yeni planlar olarak eklenir. Süre, çabukluk (pace), sendeleme (step) ve görüş açısı burada."
@@ -435,8 +440,9 @@ move_time = 0.0
 [node name="26_SolarionGider" type="Node" parent="Planlar" node_paths=PackedStringArray("look_at_point")]
 script = ExtResource("5")
 look_at_point = NodePath("../../Isaretler/SolarionTakip")
-duration = 3.4
-fov = 60.0
+duration = 4.7
+fov = 62.0
+fov_time = 0.8
 pace = 5.0
 energy = 0.2
 max_wait = 2.0

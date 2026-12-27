@@ -21,11 +21,17 @@ const SOLARION_FACE: float = 1.55
 const SOLARION_WAIST: float = 0.95
 ## Solarion'un asasını yandan savurup gobline indirdiği vuruş (StylizedRig.play_step).
 const STAFF_BLOW: Dictionary = {"clip": "skill_w", "start": 0.33, "impact": 0.445, "end": 0.6, "windup": 0.3, "recovery": 0.55}
-## Barok'a kalkan satır: tepede bekler, inemeden Solarion yetişir.
-const RAISED_CLEAVER: Dictionary = {"clip": "1H_Melee_Attack_Jump_Chop", "start": 0.2, "impact": 0.42, "end": 0.46, "windup": 0.65, "recovery": 2.5, "ease": 1.0}
+## Goblinin koşudan Barok'un üstüne atılması: satır inemeden Solarion yetişir.
+const POUNCE: Dictionary = {"clip": "1H_Melee_Attack_Jump_Chop", "start": 0.2, "impact": 0.55, "end": 0.7, "windup": 0.5, "recovery": 0.4, "ease": 1.0}
+const POUNCE_TIME: float = 0.3
+const SUNBURST: String = "solarion_w"
 ## Kor Sıçraması'nın renkleri (SolarionKit).
 const FLAME: Color = Color(1.0, 0.38, 0.18)
 const SPARK: Color = Color(1.0, 0.6, 0.2)
+## Güneş Patlaması'nın rengi (SolarionKit).
+const SUN: Color = Color(1.0, 0.72, 0.18)
+## Gösteri patlamasının hedef grubu: bu adda grup yok.
+const NOBODY: String = "sinematik_hedefsiz"
 ## Yere düşen goblin en az bu kadar yatar, sonra kamera başka yöne bakarken kaybolur (s).
 const BODY_TIME: float = 3.0
 
@@ -69,6 +75,8 @@ static var _has_played: bool = false
 @export var rescue_spot: Marker3D
 ## Solarion'un tetikte beklerken sırayla baktığı yerler.
 @export var solarion_glances: Array[Marker3D] = []
+## Güneş Patlaması'nın indiği yer.
+@export var blast_spot: Marker3D
 
 @export_group("Ayarlar")
 @export_range(0.2, 3.0, 0.05, "suffix:s") var jump_time: float = 0.95
@@ -79,6 +87,12 @@ static var _has_played: bool = false
 @export_range(0.0, 5.0, 0.05, "suffix:s") var notice_delay: float = 1.9
 ## Gördükten bu kadar sonra asası gobline değer.
 @export_range(1.3, 4.0, 0.05, "suffix:s") var blow_delay: float = 1.5
+## Goblinin Barok'a koşma hızı.
+@export_range(3.0, 9.0, 0.1, "suffix:m/s") var charge_speed: float = 5.6
+## Solarion ormana döndükten bu kadar sonra güneş sütunu iner.
+@export_range(1.5, 6.0, 0.05, "suffix:s") var blast_delay: float = 2.9
+## Sütundan bu kadar sonra ormana koşar.
+@export_range(0.2, 4.0, 0.05, "suffix:s") var leave_delay: float = 1.05
 ## Konuşan asker çarpmadan bu kadar sonra görünür: at geçene kadar yolun ortasında durmasın.
 @export_range(0.0, 10.0, 0.1, "suffix:s") var speaker_delay: float = 2.2
 ## Barok kılıcını çeker, kamera yükselmeye başladıktan sonra.
@@ -97,6 +111,9 @@ var _is_solarion_watching: bool = false
 var _tweens: Array[Tween] = []
 ## Göz Solarion'un neresine bakar (m): atlarken bütün boyu kadrajda kalsın diye beline.
 var _solarion_look_height: float = SOLARION_FACE
+var _cart_sound: AudioStreamPlayer3D
+## Sahnenin efektleri burada durur, sahne bitince silinir.
+var _effects: Node3D
 
 @onready var _black: CanvasLayer = $Siyah
 
@@ -106,6 +123,8 @@ func _ready() -> void:
 	director.shot_started.connect(_on_shot_started)
 	director.ended.connect(_on_ended)
 	raid.struck.connect(_on_raid_struck)
+	_effects = Node3D.new()
+	add_child(_effects)
 	_black.visible = not _has_played and multiplayer.is_server()
 
 
@@ -184,15 +203,18 @@ func _on_shot_started(_sequence: Node, shot: CinematicShot) -> void:
 	match shot.event:
 		&"intro":
 			subtitles.play(&"intro")
+			# Göz arabanın içinde, ses her yandan.
+			_cart_sound = raid.sounds.play(&"cart", get_viewport().get_camera_3d().global_position, -5.0, 1.0, 0.0)
 		&"cut":
 			_black.hide()
+			raid.sounds.fade_out(_cart_sound, 1.2)
 			subtitles.stop()
 			raid.cut_rope()
 		&"jump":
 			_jump()
 		&"solarion_jump":
 			_later(solarion_delay, _drop_solarion)
-			_later(maxf(notice_delay - 1.3, 0.0), _sneak_up)
+			_later(notice_delay + blow_delay - _get_charge_time(), _charge_at_barok)
 			_later(notice_delay, _rescue_barok)
 		&"rescue_talk":
 			_solarion.face(eye.global_position)
@@ -204,6 +226,7 @@ func _on_shot_started(_sequence: Node, shot: CinematicShot) -> void:
 			_is_solarion_watching = true
 			_later(1.0, _watch_around.bind(0))
 		&"speaker":
+			raid.stage.withdraw_early()
 			_speaker.move_along(raid.stage.find_path(_speaker.global_position, speaker_spot.get_child(0).global_position), 5.8)
 		&"talk":
 			_let_speaker_talk()
@@ -217,6 +240,7 @@ func _on_shot_started(_sequence: Node, shot: CinematicShot) -> void:
 			_solarion.face(eye.global_position)
 			_solarion.set_steady(true)
 			raid.stage.show_first_fight()
+			raid.stage.send_second_wave()
 			subtitles.play(&"solarion")
 		&"solarion_leaves":
 			_send_solarion_off()
@@ -229,11 +253,14 @@ func _on_shot_started(_sequence: Node, shot: CinematicShot) -> void:
 			_later(0.35, raid.player.show)
 			_later(draw_delay, _draw_player_weapon.bind(true))
 			raid.show_mission()
+			raid.leave_dust(false)
+			_later(1.5, raid.stage.fade_fallen.bind(1.4))
 
 
 func _process(delta: float) -> void:
 	if not _is_running:
 		return
+	raid.sounds.set_ducked(subtitles.is_playing() and not _black.visible)
 	horse_look.global_position = raid.get_hero_horse_position() + Vector3.UP * 1.5
 	cart_look.global_position = raid.get_crash_center()
 	speaker_look.global_position = _speaker.global_position + Vector3.UP * 1.3
@@ -247,7 +274,7 @@ func _process(delta: float) -> void:
 
 func _on_raid_struck() -> void:
 	if _is_running:
-		_later(speaker_delay, _speaker.show)
+		_later(speaker_delay, raid.stage.show_unseen.bind(_speaker))
 
 
 ## Göz arabanın açık arkasından çıkıp başlangıç noktasındaki kahramanın başına iner.
@@ -266,7 +293,7 @@ func _jump() -> void:
 func _land() -> void:
 	raid.player.show()
 	TopDownCamera.shake_active(0.25)
-	AudioManager.play_sfx_at(self, "melee_hit", raid.player.global_position, -8.0, 0.7)
+	raid.sounds.play(&"thud", raid.player.global_position, -4.0, 0.7)
 	# Barok önüne bakarken Solarion arabadan çıkıp basamağa basar, başını tavanın altından eğer.
 	_solarion.global_position = cart_step.global_position
 	_solarion.bend_knees(0.3)
@@ -291,43 +318,49 @@ func _drop_solarion() -> void:
 	_later(solarion_jump_time + 0.3, _solarion.set_steady.bind(true))
 
 
-## Goblin Barok'un arkasından yaklaşır, dibinde satırını kaldırır.
-func _sneak_up() -> void:
+## Goblinin yolunun ne kadar sürdüğü: kalkış ivmesi dahil.
+func _get_charge_time() -> float:
+	var length: float = attacker_spot.global_position.distance_to((attacker_spot.get_child(0) as Node3D).global_position)
+	return length / charge_speed + charge_speed / StageActor.ACCELERATION * 0.5
+
+
+## Goblin Barok'un arkasından tam hızla koşar, koşarken satırını kaldırır, son iki metrede atılır.
+## Yolu Barok'ta biter, Solarion onu yarı yolda yakalar.
+func _charge_at_barok() -> void:
 	_attacker.show()
-	_attacker.face(raid.player.global_position)
-	_attacker.arrived.connect(_attacker.perform.bind(RAISED_CLEAVER), CONNECT_ONE_SHOT)
-	_attacker.move_along(PackedVector3Array([attacker_spot.get_child(0).global_position]), 4.6)
+	_attacker.charge(PackedVector3Array([raid.player.global_position]), charge_speed)
+	var time: float = _get_charge_time()
+	_later(maxf(time - POUNCE_TIME - 0.75, 0.0), _attacker.raise_arm.bind(0.45))
+	_later(time - POUNCE_TIME, _attacker.perform.bind(POUNCE))
 
 
-## Bakışı Barok'un arkasına kayar, asasını çeker, yanından geçip gobline indirir.
+## Bakışı Barok'un arkasına kayar, asasını çeker, goblin varmadan harekete geçer, son anda yetişir.
 func _rescue_barok() -> void:
 	var goblin_at: Vector3 = attacker_spot.get_child(0).global_position
 	_solarion.set_steady(false)
 	_solarion.face(goblin_at)
 	_solarion.get_gear().draw_weapon(true)
-	_later(0.5, _solarion.move_along.bind(PackedVector3Array([rescue_spot.global_position]), 6.2))
+	_later(blow_delay - 0.85, _solarion.move_along.bind(PackedVector3Array([rescue_spot.global_position]), 6.2))
 	_later(blow_delay - float(STAFF_BLOW["windup"]), _solarion.perform.bind(STAFF_BLOW))
 	_later(blow_delay, _burn_attacker)
 
 
-## Asa değdi: kısa alev, goblin tutuşur, geriye savrulup düşer.
+## Asa değdi: kısa alev, goblin tutuşur, yana savrulur, yanarak yuvarlanır.
 func _burn_attacker() -> void:
 	_body_time = 0.0
 	var from: Vector3 = _attacker.global_position
-	var away: Vector3 = (from - raid.player.global_position).normalized() + (from - _solarion.global_position).normalized() * 0.6
-	var to: Vector3 = StageActor.snap_to_ground(get_world_3d(), from + away.normalized() * 1.9)
-	var fly: Callable = func(weight: float) -> void:
-		_attacker.global_position = from.lerp(to, weight) + Vector3.UP * sin(weight * PI) * 0.4
-	_attacker.die()
-	_track(create_tween()).tween_method(fly, 0.0, 1.0, 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	var away: Vector3 = (from - _solarion.global_position).normalized() + (from - raid.player.global_position).normalized() * 0.55
+	_attacker.launch((away * Vector3(1.0, 0.0, 1.0)).normalized() * 3.0, 1.0, 1.0)
 	# İstemciye VfxHelper gönderir, sahne orada da oynadığı için iki kez görünmesin.
 	if multiplayer.is_server():
-		VfxHelper.spawn_burst(self, from, 0.34, FLAME, 0.16)
-		VfxHelper.spawn_sparks(self, from + Vector3.UP * 0.2, SPARK, 8, 1.1)
-	RockfallDust.flames(_attacker, from + Vector3.UP * 0.6).stop_after(1.7)
-	_later(1.2, func() -> void: RockfallDust.smolder(_attacker, _attacker.global_position + Vector3.UP * 0.25))
+		VfxHelper.spawn_burst(_effects, from, 0.34, FLAME, 0.16)
+		VfxHelper.spawn_sparks(_effects, from + Vector3.UP * 0.2, SPARK, 8, 1.1)
+	raid.stage.burn(_attacker, 1.7)
 	TopDownCamera.shake_active(0.2)
-	AudioManager.play_sfx_at(self, "melee_hit", from, 0.0, 0.8)
+	raid.sounds.play(&"staff", from, 4.0, 0.8)
+	raid.sounds.play(&"thud", from, 2.0, 0.8)
+	raid.sounds.play(&"ignite", from, 4.0)
+	raid.sounds.play_on(&"burn", _attacker, -4.0, 1.1, 6.0)
 
 
 ## Tetikte: gözü sırayla çevrede.
@@ -338,14 +371,46 @@ func _watch_around(index: int) -> void:
 	_later(randf_range(1.3, 2.1), _watch_around.bind(index + 1))
 
 
-## Gideceği yöne döner, elindeki asayı kaldırıp çemberini yakar, sonra koşar.
+## Koşan goblinlere döner, elindeki asayı kaldırıp çemberini yakar, Güneş Patlaması'nı ortalarına
+## indirir, sonra açılan yoldan ormana koşar.
 func _send_solarion_off() -> void:
-	var path: PackedVector3Array = raid.stage.find_path(_solarion.global_position, solarion_exit.global_position)
+	var numbers: Dictionary = SolarionKit.NUMBERS[SUNBURST]
 	_solarion.set_steady(false)
-	_later(0.5, _solarion.face.bind(path[1]))
+	_later(0.5, _solarion.face.bind(blast_spot.global_position))
 	_later(1.3, _solarion.gesture.bind("solarion_r"))
 	_later(1.45, _solarion.get_gear().set_halo.bind(true, true))
-	_later(2.6, _solarion.move_along.bind(path, 5.6))
+	_later(blast_delay - float(numbers["delay"]) - 0.16, _solarion.gesture.bind(SUNBURST))
+	_later(blast_delay - float(numbers["delay"]), _call_sunburst.bind(numbers))
+	_later(blast_delay, _on_sunburst)
+	_later(blast_delay + leave_delay, _run_to_forest)
+
+
+## Yeteneğin kendi efekti (AoeZone), hedef grubu boş: kimseye dokunmaz, sadece görünür.
+func _call_sunburst(numbers: Dictionary) -> void:
+	raid.sounds.play(&"ignite", _solarion.global_position, 2.0, 0.7)
+	# İstemciye VfxHelper gönderir.
+	if not multiplayer.is_server():
+		return
+	var zone := AoeZone.new()
+	zone.radius = numbers["radius"]
+	zone.delay_before_hit = numbers["delay"]
+	zone.tick_damage = 0
+	zone.target_group = NOBODY
+	zone.color = SUN
+	zone.spawn_pillar_on_burst = true
+	_effects.add_child(zone)
+	zone.global_position = blast_spot.global_position
+
+
+func _on_sunburst() -> void:
+	var at: Vector3 = blast_spot.global_position
+	raid.stage.burn_second_wave(at)
+	raid.sounds.play(&"sunburst", at, 4.0, 1.0, 16.0)
+	raid.sounds.play(&"burn", at, 2.0, 0.9, 10.0)
+
+
+func _run_to_forest() -> void:
+	raid.stage.leave_to(_solarion, solarion_exit.global_position, 5.6)
 
 
 # --- Konuşan asker ---
@@ -373,6 +438,8 @@ func _on_ended(_sequence: Node, reason: CinematicDirector.EndReason) -> void:
 		return
 	subtitles.stop()
 	_black.hide()
+	for effect: Node in _effects.get_children():
+		effect.queue_free()
 	raid.finish(reason == CinematicDirector.EndReason.FINISHED)
 	raid.player.show()
 	if reason != CinematicDirector.EndReason.FINISHED:

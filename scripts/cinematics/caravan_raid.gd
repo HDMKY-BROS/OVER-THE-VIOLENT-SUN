@@ -24,6 +24,7 @@ signal struck
 @export var cleared_bushes: Dictionary[NodePath, PackedInt32Array] = {}
 @export var stage: RaidStage
 @export var swinging_log: SwingingLog
+@export var sounds: RaidSounds
 @export_group("Ayarlar")
 ## Kahramanların bindiği araba (caravan altındaki sırası, 0'dan).
 @export_range(0, 20) var hero_vehicle: int = 2
@@ -32,6 +33,7 @@ signal struck
 var _vehicles: Array[CaravanVehicle] = []
 var _wreck: CaravanWreck
 var _mission_tween: Tween
+var _crash_dust: RockfallDust
 ## Sunucuda: sahnenin sonunda ortaya çıkan gerçek goblinler.
 var _first_goblins: Array[Enemy] = []
 
@@ -70,12 +72,14 @@ func hold() -> void:
 
 ## Goblin silahını kaldırıp halata indirir, kütük salınır, arabaya çarpınca baskın başlar.
 func cut_rope() -> void:
+	sounds.play(&"rope_creak", swinging_log.tie_point.global_position, 8.0, 1.0, 12.0)
 	stage.cut_rope(_snap_rope)
 
 
 ## Sahnesiz ya da sahne kurulamadan başlangıç.
 func start_quietly() -> void:
 	stage.clear()
+	sounds.stop_all()
 	if multiplayer.is_server():
 		if _first_goblins.is_empty():
 			_spawn_first_goblins()
@@ -91,10 +95,26 @@ func finish(keep_leaving: bool) -> void:
 	_wreck.settle()
 	swinging_log.settle()
 	stage.clear(keep_leaving)
+	if keep_leaving:
+		sounds.fade_all(1.2)
+	else:
+		sounds.stop_all()
+	leave_dust(true)
+	_crash_dust.stop_after(0.0)
+	_crash_dust = null
 	if multiplayer.is_server():
 		_reveal_first_goblins()
 	if not _mission.visible:
 		show_mission()
+
+
+## Kaza yerinde asılı hafif toz. Kontrol dönünce kesilir, 3-4 saniyede dağılır.
+## prefilled: ilk karede dolu başlar (sahne atlandı).
+func leave_dust(prefilled: bool) -> void:
+	if _crash_dust == null:
+		_crash_dust = RockfallDust.lingering(self, _wreck.get_center(), Vector3(6.0, 0.8, 6.0), 12, 0.2, prefilled)
+		_crash_dust.scale_amount_min = 2.2
+		_crash_dust.scale_amount_max = 4.0
 
 
 func show_mission() -> void:
@@ -125,7 +145,10 @@ func get_hero_horse_position() -> Vector3:
 # --- Kütük ---
 
 func _snap_rope() -> void:
-	AudioManager.play_sfx_at(self, "swing", swinging_log.tie_point.global_position, 0.0, 0.8)
+	var tie: Vector3 = swinging_log.tie_point.global_position
+	sounds.play(&"rope_snap", tie, 6.0, 0.8, 12.0)
+	sounds.play(&"swing", tie, 2.0, 0.8, 12.0)
+	RockfallDust.splinters(self, tie, 6, 2.5)
 	swinging_log.release()
 	swinging_log.struck.connect(_on_log_struck, CONNECT_ONE_SHOT)
 	swinging_log.landed.connect(_on_log_landed, CONNECT_ONE_SHOT)
@@ -139,17 +162,30 @@ func _on_log_struck() -> void:
 		vehicle.shake(0.5)
 	stage.raid()
 	RockfallDust.puff(self, at, 1.6)
-	RockfallDust.chips(self, at, 14, 6.0)
+	RockfallDust.splinters(self, at, 34, 8.0)
+	RockfallDust.leaves(self, swinging_log.pivot.global_position, 46)
 	TopDownCamera.shake_active(0.55)
-	AudioManager.play_sfx_at(self, "slam", at, 4.0, 0.85, 40.0)
-	AudioManager.play_sfx_at(self, "stagger_shatter", at, 0.0, 0.6, 40.0)
+	sounds.play(&"slam", at, 6.0, 0.7, 24.0)
+	sounds.play(&"wood_break", at, 6.0, 0.8, 24.0)
+	create_tween().tween_callback(_on_cart_down).set_delay(_wreck.tumble_time * 0.72)
 	struck.emit()
+
+
+## Devrilen araba yere yattı.
+func _on_cart_down() -> void:
+	if not stage.is_active():
+		return
+	var at: Vector3 = _wreck.get_center()
+	RockfallDust.puff(self, at + Vector3.DOWN * 0.6, 2.0)
+	RockfallDust.splinters(self, at, 14, 4.0)
+	sounds.play(&"wood_fall", at, 6.0, 0.75, 20.0)
+	sounds.play(&"wood_break", at, 2.0, 0.65, 20.0)
 
 
 func _on_log_landed() -> void:
 	RockfallDust.puff(self, swinging_log.body.global_position, 1.0)
 	TopDownCamera.shake_active(0.3)
-	AudioManager.play_sfx_at(self, "slam", swinging_log.body.global_position, 0.0, 0.7, 30.0)
+	sounds.play(&"slam", swinging_log.body.global_position, 2.0, 0.6, 18.0)
 
 
 # --- İlk dövüş ---
