@@ -74,9 +74,11 @@ func hold() -> void:
 
 
 ## Kervan yolda yürür. distance: baskın yerine kalan yol (m). Her kesmede yeniden çağrılabilir.
-func travel(distance: float) -> void:
+## event: planın olayı, bazı yayaların o plandaki yeri başkadır (RaidStage "yuru_<olay>").
+func travel(distance: float, event: StringName) -> void:
 	stage.hide_ambush()
-	convoy.place(distance, stage.get_formation())
+	convoy.place(distance, stage.get_formation(event))
+	stage.keep_watch()
 
 
 ## Goblin silahını kaldırıp halata indirir, kütük salınır, arabaya çarpınca baskın başlar.

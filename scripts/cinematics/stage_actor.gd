@@ -34,6 +34,12 @@ const GOBLIN_STRIDE: float = 2.35
 ## Savrulan gövde yerde bu yükseklikteki eksende yuvarlanır (m).
 const ROLL_HEIGHT: float = 0.17
 const LAUNCH_HOP: float = 0.45
+## Yürürken yol kenarını kollayan askerin baktığı yer: yanına, yukarı, önüne (m).
+const WATCH_POINT: Vector3 = Vector3(6.0, 1.9, 1.8)
+## Yana bakma ve arada önüne bakma süresi (s). Herkeste aynıdır: farklı anda başlayanlar hiç aynı ana düşmez.
+const WATCH_ASIDE: float = 1.7
+const WATCH_AHEAD: float = 1.15
+const WATCH_PACE: float = 5.0
 ## Sürücü sıradan atlarken bu kadar yükselir (m).
 const HOP_HEIGHT: float = 0.5
 
@@ -48,6 +54,9 @@ var _is_goblin: bool = false
 var _is_marching: bool = false
 var _driver: DriverPose
 var _gaze: GazeBend
+## Yol kenarını kollarken baktığı nokta (bkz. keep_watch).
+var _watch_point: Marker3D
+var _watch: Tween
 var _hero_id: String = ""
 var _knees: KneeBend
 var _is_dead: bool = false
@@ -175,12 +184,46 @@ func halt() -> void:
 	if not _is_marching:
 		return
 	_is_marching = false
+	if _watch != null:
+		_watch.kill()
+		_gaze.target = null
 	if _human != null:
 		_human.set_physics_process(true)
 		return
 	_rig.set_process(true)
 	_get_walk_player().play(HORSE_IDLE, 0.3, 1.0)
 	_get_walk_player().speed_scale = 1.0
+
+
+## Asker yürürken yol kenarını kollar: başını bir o yana bir bu yana, ağaçlara çevirir.
+## delay: ilk bakıştan önceki süre (s), side: ilk bakacağı yan (1 sağ, -1 sol). Durunca bırakır.
+func keep_watch(delay: float, side: float) -> void:
+	if _watch_point == null:
+		_watch_point = Marker3D.new()
+		add_child(_watch_point)
+	get_gaze().target = null
+	_gaze.pace = WATCH_PACE
+	_wait_watch(delay, _look_aside.bind(side))
+
+
+func _look_aside(side: float) -> void:
+	# HumanModel'in önü +Z, sağı -X.
+	_watch_point.position = WATCH_POINT * Vector3(-side, 1.0, 1.0)
+	_gaze.target = _watch_point
+	_wait_watch(WATCH_ASIDE, _look_ahead.bind(-side))
+
+
+func _look_ahead(next_side: float) -> void:
+	_gaze.target = null
+	_wait_watch(WATCH_AHEAD, _look_aside.bind(next_side))
+
+
+func _wait_watch(seconds: float, next: Callable) -> void:
+	if _watch != null:
+		_watch.kill()
+	_watch = create_tween()
+	_watch.tween_interval(seconds)
+	_watch.tween_callback(next)
 
 
 func _get_walk_player() -> AnimationPlayer:
@@ -273,11 +316,12 @@ func stand() -> void:
 		_gaze = null
 
 
-## Oturan kahramanın başı ve gövdesi (GazeBend). İlk çağrıda kurulur.
+## Başı ve üst gövdesi (GazeBend). İlk çağrıda kurulur.
 func get_gaze() -> GazeBend:
 	if _gaze == null:
 		_gaze = GazeBend.new()
-		_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(_gaze)
+		_gaze.is_human = _human != null
+		find_children("*", "Skeleton3D", true, false)[0].add_child(_gaze)
 	return _gaze
 
 

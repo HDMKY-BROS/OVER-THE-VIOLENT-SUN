@@ -17,7 +17,8 @@ extends Node3D
 ## kütük çarptıktan kaç saniye sonra koşumu kopardığıdır.
 ##
 ##   yuru   baskından önce kervanla yürüdüğü yer: Vector3(araba sırası, arabanın sağına, arkasına). Yoksa
-##          yolculukta görünmez
+##          yolculukta görünmez. yuru_<olay>: sadece o planda geçerli yeri
+##   kolla  yürürken yol kenarını kollar: Vector2(ilk bakıştan önceki süre, ilk yan: 1 sağ, -1 sol)
 ## Sürücülerin işaretleri de arabalarla aynı sıradadır, yeri sıradan atlayıp indiği yerdir.
 ##
 ## Ağ notu: hepsi her bilgisayarda yereldir, gruba, sayaca ve ödüle karışmaz.
@@ -166,13 +167,21 @@ func hide_ambush() -> void:
 		_actors[spot].hide()
 
 
-## Yayaların yolculuktaki yerleri (bkz. "yuru").
-func get_formation() -> Dictionary[StageActor, Vector3]:
+## Yayaların yolculuktaki yerleri (bkz. "yuru"). event: planın olayı.
+func get_formation(event: StringName) -> Dictionary[StageActor, Vector3]:
 	var out: Dictionary[StageActor, Vector3] = {}
 	for spot: Node3D in _spots(people):
 		if spot.has_meta(&"yuru"):
-			out[_actors[spot]] = spot.get_meta(&"yuru")
+			out[_actors[spot]] = spot.get_meta("yuru_" + event, spot.get_meta(&"yuru"))
 	return out
+
+
+## Askerler yürürken ormanı kollar, her biri kendi zamanında (bkz. "kolla").
+func keep_watch() -> void:
+	for spot: Node3D in _spots(people):
+		if spot.has_meta(&"kolla"):
+			var watch: Vector2 = spot.get_meta(&"kolla")
+			_actors[spot].keep_watch(watch.x, watch.y)
 
 
 ## Baskın yerindeki gerçek siviller ve pusudaki goblinler ortaya çıkar. Kesmenin arkasında çağrılır.

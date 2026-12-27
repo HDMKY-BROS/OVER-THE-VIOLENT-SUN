@@ -352,7 +352,7 @@ func _after_cut() -> bool:
 func _travel(event: StringName) -> void:
 	if not await _after_cut():
 		return
-	raid.travel(distances[event])
+	raid.travel(distances[event], event)
 	ride_light.visible = event == &"ride"
 	if _is_riding:
 		return
