@@ -1,0 +1,165 @@
+class_name StageActor
+extends Node3D
+## Sinematikte koşan, dövüşen görüntü goblin, asker ya da sivil (issue #169).
+##
+## Sadece görüntüdür: canı, çarpışması, grubu yoktur. Sayaca, spawner'a ve ödüle karışmaz.
+## Yönetimi RockfallStage'dedir. Her bilgisayarda yerelde çalışır.
+
+signal arrived
+
+const ACCELERATION: float = 14.0
+const TURN_SPEED: float = 9.0
+const ARRIVE_DISTANCE: float = 0.35
+const GROUND_RAY: float = 6.0
+const FIGHT_LUNGE: float = 0.55
+
+## Yürüme hızı (m/s).
+var speed: float = 5.0
+
+var _human: HumanModel
+var _goblin: StylizedRig
+var _path: PackedVector3Array = PackedVector3Array()
+var _path_index: int = 0
+var _velocity: float = 0.0
+## Dururken baktığı yer. Kendi yerinden bakmıyorsa Vector3.INF.
+var _face_at: Vector3 = Vector3.INF
+var _foe: StageActor
+var _strike_left: float = 0.0
+var _fight_origin: Vector3
+var _lunge: float = 0.0
+## Bu süre boyunca yerinde donar kalır (irkilme).
+var _freeze_left: float = 0.0
+
+
+## archetype_id: EnemyVisualBuilder'ın tanıdığı düşman (ör. "goblin_warrior").
+static func create_goblin(archetype_id: String) -> StageActor:
+	var actor := StageActor.new()
+	var archetype := EnemyArchetype.new()
+	archetype.id = archetype_id
+	actor._goblin = EnemyVisualBuilder.apply_enemy_visuals(actor, null, archetype)
+	return actor
+
+
+static func create_human(kind: HumanModel.Kind, look_name: String) -> StageActor:
+	var actor := StageActor.new()
+	actor._human = HumanModel.new()
+	# Boy ve renk addan seçilir.
+	actor._human.name = look_name
+	actor._human.kind = kind
+	actor._human.height = 1.85 if kind == HumanModel.Kind.SOLDIER else 1.7
+	actor.name = look_name
+	actor.add_child(actor._human)
+	return actor
+
+
+func is_goblin() -> bool:
+	return _goblin != null
+
+
+func move_along(path: PackedVector3Array, new_speed: float) -> void:
+	stop_fighting()
+	_path = path
+	_path_index = 0
+	speed = new_speed
+
+
+func stop() -> void:
+	_path = PackedVector3Array()
+
+
+func is_moving() -> bool:
+	return _path_index < _path.size()
+
+
+func face(point: Vector3) -> void:
+	_face_at = point
+
+
+## Karşısındakiyle vuruşur: aralıklı hamle yapar. delay: ilk vuruştan önceki bekleme.
+func fight(foe: StageActor, delay: float) -> void:
+	_foe = foe
+	_strike_left = delay
+	_fight_origin = global_position
+
+
+func stop_fighting() -> void:
+	_foe = null
+	_lunge = 0.0
+
+
+func strike() -> void:
+	if _goblin != null:
+		_goblin.trigger_attack_anim()
+	else:
+		_human.play_action(HumanModel.ATTACK_CLIP, 1.4)
+
+
+## Patlamada irkilir: durur, goblin yana sarsılır, asker eğilir.
+func startle(time: float, from: Vector3) -> void:
+	stop_fighting()
+	stop()
+	_velocity = 0.0
+	_freeze_left = time
+	_face_at = from
+	if _human != null:
+		_human.play_action(HumanModel.DUCK_CLIP, 1.6, time)
+
+
+func _process(delta: float) -> void:
+	if _freeze_left > 0.0:
+		_freeze_left -= delta
+		_turn_to(_face_at, delta)
+		return
+	if is_moving():
+		_walk(delta)
+		return
+	_velocity = 0.0
+	if is_instance_valid(_foe):
+		_fight(delta)
+	_turn_to(_face_at, delta)
+
+
+func _walk(delta: float) -> void:
+	_velocity = move_toward(_velocity, speed, ACCELERATION * delta)
+	var target: Vector3 = _path[_path_index]
+	var to := Vector3(target.x - global_position.x, 0.0, target.z - global_position.z)
+	var step: float = _velocity * delta
+	if to.length() <= maxf(ARRIVE_DISTANCE, step):
+		_path_index += 1
+		if not is_moving():
+			arrived.emit()
+		return
+	global_position = snap_to_ground(get_world_3d(), global_position + to.normalized() * step)
+	_turn_to(global_position + to, delta)
+
+
+func _fight(delta: float) -> void:
+	_face_at = _foe.global_position
+	_strike_left -= delta
+	if _strike_left <= 0.0:
+		_strike_left = randf_range(0.7, 1.2)
+		_lunge = FIGHT_LUNGE
+		strike()
+	# Hamlede öne atılır, sonra geri çekilir.
+	_lunge = move_toward(_lunge, 0.0, delta * 1.1)
+	var toward: Vector3 = _fight_origin.direction_to(_foe._fight_origin)
+	var goal: Vector3 = _fight_origin + toward * sin(_lunge / FIGHT_LUNGE * PI) * FIGHT_LUNGE
+	global_position = snap_to_ground(get_world_3d(), global_position.lerp(goal, minf(delta * 9.0, 1.0)))
+
+
+func _turn_to(point: Vector3, delta: float) -> void:
+	var to: Vector3 = point - global_position
+	if not point.is_finite() or Vector2(to.x, to.z).length_squared() < 0.01:
+		return
+	# HumanModel'in önü +Z, StylizedRig'in önü -Z.
+	var yaw: float = atan2(to.x, to.z) if _human != null else atan2(-to.x, -to.z)
+	global_rotation.y = lerp_angle(global_rotation.y, yaw, minf(TURN_SPEED * delta, 1.0))
+
+
+## Noktayı altındaki ya da biraz üstündeki zemine oturtur. Karakterler zemin sayılmaz.
+static func snap_to_ground(world: World3D, point: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * GROUND_RAY * 0.5, point + Vector3.DOWN * GROUND_RAY)
+	var hit: Dictionary = world.direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and not hit["collider"] is CharacterBody3D:
+		point.y = (hit["position"] as Vector3).y
+	return point

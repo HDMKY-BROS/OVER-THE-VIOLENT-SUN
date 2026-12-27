@@ -4,7 +4,7 @@ extends Node3D
 ##
 ## Geçitteki bütün noktalar bu düğümün altındadır (batıdan doğuya):
 ##   WestReturnPoint     geçit önü meydanında bir nokta: geçidin içinde kalan oyuncu buraya ışınlanır
-##   GateMouth           barikat ve asker yer tutucuları
+##   GateMouth           barikat ve askerler (görünüşleri human_model.gd)
 ##   SafeZone            güvenli bölgenin merkezi: sivil buraya girince kurtarılır (CivilianManager)
 ##   PlayerBlockZone     sadece oyuncuları durduran alan ve görünmez duvar (player_block_zone.gd)
 ##   RockfallTrigger     kaya hattı: Rocks (görünen kayalar), RockBody (kayaların çarpışması),
@@ -16,16 +16,20 @@ extends Node3D
 ## Rocks altındaki kayaların yeridir; oyun başlayınca gizlenir, düşünce oraya iner.
 ##
 ## Olay sırası (CivilianManager.civilians_done ile başlar):
-##   1. HOLDING: askerler toplanma noktasına çekilir, "Arkayı tutun!" denir, hold_duration beklenir.
+##   1. HOLDING: "Arkayı tutun!" denir, askerler toplanma noktasına çekilir. Sinematik (cinematic)
+##      oynuyorsa bunların ve kayaların zamanını o verir. Oynayamıyorsa (ör. kahraman ölü) kayalar,
+##      askerler ve kurtarılan siviller kaya hattını geçince ya da hold_limit dolunca düşer.
 ##      PlayerBlockZone bu sırada da açıktır.
-##   2. FALLING: kayalar mevziden (rocks_come_from) yuvarlanıp düşer, ekran sallanır, toz kalkar.
+##   2. FALLING: kayalar kenardan (rocks_come_from) kopar, yamaca (slope_point) çarpar, sekerek
+##      ve yuvarlanarak yerine oturur (rolling_rock.gd). Toz: rockfall_dust.gd.
 ##   3. Kaya hattının doğusundaki oyuncu batıya ışınlanır, kayaların çarpışması açılır, navmesh
 ##      yeniden hesaplanır, sonra PlayerBlockZone kapanır (CLOSED).
 ##   Kapandıktan sonra da EastSide'a giren oyuncu batıya ışınlanır (atılma/ışınlanma yetenekleriyle
 ##   kayaların üstünden geçilmesin).
 ## HordeSpawner'da ekstra dalga çağıran bir yöntem yok, bu yüzden bekleme sırasında dalga eklenmedi.
 ##
-## Debug sürümde J: kayaları hemen düşürür. Shift+J: olayı baştan başlatır (siviller bitmiş gibi).
+## Debug sürümde J: kayaları hemen, sahnesiz düşürür. Shift+J: olayı sinematikle baştan başlatır
+## (siviller bitmiş gibi). İkisi de sadece geçit açıkken çalışır, kapanan geçit geri açılmaz.
 ##
 ## Ağ notu: olayı sadece sunucu (host) yönetir (multiplayer.is_server()). Aşama değişince sunucu
 ## haritayı yüklemiş herkese RPC gönderir, herkes aynı anda görür. Sonradan katılan oyuncu o anki
@@ -45,14 +49,20 @@ const HOLD_LINE: String = "Arkayı tutun!"
 ## Askerin sözü en fazla bu sıklıkla çıkar (saniye).
 const SPEECH_COOLDOWN: float = 3.0
 const SPEECH_TIME: float = 2.4
+## Söz, askerin ayağından bu kadar yukarıda çıkar (m).
+const SOLDIER_SPEECH_HEIGHT: float = 2.7
+## Kamera bundan yakınsa söz balonu küçülür (m).
+const SPEECH_FULL_SIZE_DISTANCE: float = 14.0
 const BANNER_TIME: float = 4.0
 ## Kapandıktan sonra kaya hattının doğusu bu sıklıkla kontrol edilir (saniye).
 const GUARD_INTERVAL: float = 0.25
 ## Kayaların fizik katmanı (1): oyuncu, düşman ve sivil bu katmanı görür.
 const ROCK_LAYER: int = 1
 const NAV_GROUP: StringName = &"navigation_source"
-## Düşerken kayanın dönebileceği en büyük açı (radyan).
-const ROCK_TUMBLE: float = 1.3
+## Yamaca çok yakın duran kaya da birkaç metre yuvarlansın: yamaçtaki yeri doğuya kaydırılır.
+const MIN_ROLL_DISTANCE: float = 4.5
+## Ölçeği bundan küçük olan kaya "küçük taş" sayılır, en son kopar.
+const STONE_SCALE: float = 2.0
 ## Aynı anda ışınlanan oyuncular üst üste binmesin: aralarındaki mesafe.
 const TELEPORT_SPACING: float = 1.6
 
@@ -66,7 +76,7 @@ const TELEPORT_SPACING: float = 1.6
 @export var rock_body: StaticBody3D
 ## Kaya hattı ve doğusu (RockfallTrigger/EastSide/CollisionShape3D, kutu).
 @export var east_side: CollisionShape3D
-## Asker yer tutucuları (GateMouth/Soldiers).
+## Askerler (GateMouth/Soldiers).
 @export var soldiers_root: Node3D
 @export var soldier_rally_point: Node3D
 ## Işınlanan oyuncunun gittiği yer (geçit önü meydanı).
@@ -74,20 +84,21 @@ const TELEPORT_SPACING: float = 1.6
 ## Askerlerin tarafında bir nokta (CivilianRallyPoint). Navmesh yeniden hesaplanınca bu tarafın
 ## parçası da silinmez. Oyuncunun tarafı west_return_point'ten bulunur.
 @export var east_keep_point: Node3D
-## Kayaların yuvarlandığı yer (MapMarkers/GoblinOutpost). Boşsa kayalar dümdüz düşer.
+## Kayaların koptuğu kenar ve yamaçta ilk çarptıkları yer. Kayalar buradan doğuya dağılır,
+## böylece batıdaki oyuncunun üstünden geçmez. Biri boşsa kayalar doğrudan yerinde belirir.
 @export var rocks_come_from: Node3D
+@export var slope_point: Node3D
+## Kaya düşmesi sahnesi. Boşsa olay sahnesiz oynar.
+@export var cinematic: RockfallCinematic
 
 @export_group("Ayarlar")
-## "Arkayı tutun!" dedikten sonra kayalar düşene kadar geçen süre.
-@export_range(0.0, 180.0, 0.5, "suffix:s") var hold_duration: float = 20.0
+## Sahnesiz olayda kayalar en geç bu kadar sonra düşer, geride kalanlar toplanma noktasına alınır.
+@export_range(0.0, 60.0, 0.5, "suffix:s") var hold_limit: float = 9.0
 @export_range(0.5, 10.0, 0.1, "suffix:m/s") var soldier_walk_speed: float = 4.0
-## Kayanın düşmeye başladığı yükseklik (durduğu yerin üstü).
-@export_range(2.0, 40.0, 0.5, "suffix:m") var drop_height: float = 14.0
-## Kaya düşerken mevziden ne kadar yana gelir (0: dümdüz düşer, 1: mevziden başlar).
-@export_range(0.0, 1.0, 0.05) var come_from_ratio: float = 0.3
-@export_range(0.2, 3.0, 0.05, "suffix:s") var rock_fall_time: float = 0.8
-## Kayalar arasındaki düşme gecikmesi.
-@export_range(0.0, 1.0, 0.01, "suffix:s") var rock_stagger: float = 0.14
+## Kayaların kopma aralığı.
+@export_range(0.0, 1.0, 0.01, "suffix:s") var rock_stagger: float = 0.04
+## Kayalar kenarda doğuya doğru bu genişliğe dağılır.
+@export_range(0.0, 15.0, 0.5, "suffix:m") var rock_spread: float = 4.0
 
 var phase: Phase = Phase.OPEN
 
@@ -99,8 +110,14 @@ var _speech_cooldown: float = 0.0
 var _ready_peers: Array[int] = []
 ## Kaya -> sahnedeki (durduğu) yerel transform.
 var _rock_rest: Dictionary = {}
-var _rock_tweens: Array[Tween] = []
-var _rocks_landed: int = 0
+## Yuvarlanan kayalar. Hepsi durunca boşalır.
+var _rolling: Array[RollingRock] = []
+var _roll_time: float = 0.0
+var _trails: Dictionary[RollingRock, RockfallDust] = {}
+var _lingering: Array[RockfallDust] = []
+## Kalan toz bir kez dağılır.
+var _dust_done: bool = false
+var _dust_mesh: QuadMesh
 ## Asker -> çekileceği yer (dünya konumu). Boşsa askerler henüz çekilmedi.
 var _soldier_targets: Dictionary = {}
 var _soldier_tween: Tween
@@ -113,6 +130,7 @@ var _banner_tween: Tween
 
 
 func _ready() -> void:
+	_dust_mesh = RockfallDust.get_shared_mesh()
 	if rocks_root != null:
 		for rock: Node3D in _rocks():
 			_rock_rest[rock] = rock.transform
@@ -148,8 +166,10 @@ func _physics_process(delta: float) -> void:
 	_speech_cooldown = maxf(_speech_cooldown - delta, 0.0)
 	match phase:
 		Phase.HOLDING:
+			if cinematic != null and cinematic.is_playing():
+				return
 			_hold_left -= delta
-			if _hold_left <= 0.0:
+			if _hold_left <= 0.0 or is_east_clear():
 				_set_phase(Phase.FALLING, 0.0, false)
 		Phase.FALLING:
 			_fall_left -= delta
@@ -166,7 +186,9 @@ func _physics_process(delta: float) -> void:
 func start_sequence() -> void:
 	if not multiplayer.is_server() or phase != Phase.OPEN:
 		return
-	_set_phase(Phase.HOLDING, hold_duration, false)
+	if cinematic != null:
+		cinematic.play()
+	_set_phase(Phase.HOLDING, hold_limit, false)
 
 
 ## Sunucuda çalışır: kayaları beklemeden hemen düşürür (debug tuşu).
@@ -174,6 +196,41 @@ func drop_rocks_now() -> void:
 	if not multiplayer.is_server() or phase == Phase.FALLING or phase == Phase.CLOSED:
 		return
 	_set_phase(Phase.FALLING, 0.0, false)
+
+
+## Sunucuda çalışır: olayı animasyonsuz son hâline getirir (sahne atlandı ya da yarıda kesildi).
+## Kayaların çarpışması dönmeden önce açılmış olur; navmesh arka planda biter.
+func finish_now() -> void:
+	if not multiplayer.is_server() or phase == Phase.CLOSED or _closing:
+		return
+	_set_phase(Phase.FALLING, 0.0, true)
+	_close_pass()
+
+
+## Askerlerin ve kurtarılan sivillerin hepsi kaya hattının doğusuna geçti mi.
+func is_east_clear() -> bool:
+	for soldier: Node3D in _soldiers():
+		if not _is_past_rocks(soldier.global_position):
+			return false
+	return _late_civilians().is_empty()
+
+
+## Söz balonu çıkar ve askerler çekilmeye başlar (her bilgisayarda kendi gösterir).
+## near: sözü buna en yakın asker söyler.
+func call_retreat(near: Vector3 = Vector3.INF) -> void:
+	_show_speech(HOLD_LINE, _soldier_speech_pos(near), false)
+	_retreat_soldiers(false)
+
+
+## Hareket eden kayaların ortası. Hepsi durduysa kaya hattının ortası.
+func get_falling_point() -> Vector3:
+	var sum := Vector3.ZERO
+	var count: int = 0
+	for rolling: RollingRock in _rolling:
+		if rolling.weight > 0.2 and rolling.is_moving(_roll_time):
+			sum += rolling.node.global_position
+			count += 1
+	return sum / count if count > 0 else rocks_root.global_position + Vector3.UP * 1.8
 
 
 func _on_civilians_done() -> void:
@@ -198,16 +255,23 @@ func _apply_phase(new_phase: Phase, hold_left: float, instant: bool) -> void:
 	_hold_left = hold_left
 	match new_phase:
 		Phase.HOLDING:
-			# Her bilgisayar kendi gösterir (aşama zaten herkese gidiyor).
-			_show_speech(HOLD_LINE, _soldier_speech_pos(), false)
-			_retreat_soldiers(instant)
-			_show_banner(HOLD_LINE)
+			# Sinematik oynuyorsa sözün ve çekilmenin zamanını o verir.
+			if cinematic == null or not cinematic.is_playing():
+				if instant:
+					_retreat_soldiers(true)
+				else:
+					call_retreat()
+					_show_banner(HOLD_LINE)
 		Phase.FALLING:
 			_retreat_soldiers(true)
+			_pull_late_civilians()
 			_fall_left = _drop_rocks(instant)
 		Phase.CLOSED:
 			_retreat_soldiers(true)
 			_place_rocks_at_rest()
+			# Sahnesiz düştüyse toz burada başlar ve dağılır, sahnede zamanını sahne verir.
+			if old == Phase.FALLING and (cinematic == null or not cinematic.is_playing()) and not _dust_done:
+				settle_dust()
 			_set_rocks_solid(true)
 			_rebake_navigation()
 			if block_zone != null:
@@ -224,6 +288,37 @@ func _close_pass() -> void:
 	_teleport_east_players()
 	_set_rocks_solid(true)
 	_rebake_navigation(_set_phase.bind(Phase.CLOSED, 0.0, false))
+
+
+## Nokta kaya hattını doğuya (east_keep_point yönüne) geçti mi.
+func _is_past_rocks(world_pos: Vector3) -> bool:
+	if rock_body == null or east_keep_point == null:
+		return true
+	var east: Vector3 = rock_body.global_position.direction_to(east_keep_point.global_position)
+	var half_width: float = 0.0
+	for child: Node in rock_body.get_children():
+		var shape_node := child as CollisionShape3D
+		if shape_node != null and shape_node.shape is BoxShape3D:
+			half_width = maxf(half_width, (shape_node.shape as BoxShape3D).size.x * 0.5)
+	return (world_pos - rock_body.global_position).dot(east) > half_width
+
+
+## Kurtarılmış ama kaya hattını henüz geçmemiş siviller.
+func _late_civilians() -> Array[Civilian]:
+	var out: Array[Civilian] = []
+	for node: Node in get_tree().get_nodes_in_group(&"civilians"):
+		var civilian := node as Civilian
+		if civilian != null and civilian.get_state() == Civilian.State.RESCUED and not _is_past_rocks(civilian.global_position):
+			out.append(civilian)
+	return out
+
+
+## Sunucuda çalışır: kayalar düşerken geride kalan kurtarılmışlar toplanma noktasına alınır.
+func _pull_late_civilians() -> void:
+	if not multiplayer.is_server():
+		return
+	for civilian: Civilian in _late_civilians():
+		civilian.global_position = civilian.rescue_stand_point
 
 
 # --- Oyuncular (sunucu) ---
@@ -290,19 +385,26 @@ static func teleport_player(player: Node3D, target: Node3D, index: int = 0) -> v
 
 # --- Askerler (her bilgisayarda, sadece görüntü) ---
 
+func _soldiers() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	if soldiers_root != null:
+		for child: Node in soldiers_root.get_children():
+			if child is Node3D:
+				out.append(child as Node3D)
+	return out
+
+
 ## Askerler toplanma noktasına yürür. Dizilişleri korunur (grubun dönüşüyle birlikte).
 func _retreat_soldiers(instant: bool) -> void:
 	if soldiers_root == null or soldier_rally_point == null:
 		return
 	if _soldier_targets.is_empty():
-		var soldiers: Array[Node3D] = []
-		var center := Vector3.ZERO
-		for child: Node in soldiers_root.get_children():
-			if child is Node3D:
-				soldiers.append(child as Node3D)
-				center += (child as Node3D).global_position
+		var soldiers: Array[Node3D] = _soldiers()
 		if soldiers.is_empty():
 			return
+		var center := Vector3.ZERO
+		for s: Node3D in soldiers:
+			center += s.global_position
 		center /= float(soldiers.size())
 		center.y = soldiers_root.global_position.y
 		for s: Node3D in soldiers:
@@ -333,57 +435,96 @@ func _rocks() -> Array[Node3D]:
 	return out
 
 
-## Kayaları sırayla düşürür. Düşüşün toplam süresini döndürür.
+## Kayaları sırayla koparır. Son taş durana kadar geçen süreyi döndürür.
 func _drop_rocks(instant: bool) -> float:
-	_kill_rock_tweens()
-	var rocks: Array[Node3D] = _rocks()
-	if instant or rocks.is_empty():
+	_stop_rolling()
+	if instant or rocks_come_from == null or slope_point == null:
 		_place_rocks_at_rest()
 		return 0.0
-	_rocks_landed = 0
+	# Önce yolun öbür ucuna gidenler, sonra yakındakiler, en son üste oturanlar ve küçük taşlar:
+	# kayalar yerine oturmuş olanların içinden geçmesin.
+	var rocks: Array[Node3D] = _rocks()
+	var slope: Vector3 = rocks_root.to_local(slope_point.global_position)
+	var launch: Vector3 = rocks_root.to_local(rocks_come_from.global_position)
+	rocks.sort_custom(func(a: Node3D, b: Node3D) -> bool: return _roll_order(a, slope) < _roll_order(b, slope))
+	_roll_time = 0.0
+	var total: float = 0.0
 	for i: int in rocks.size():
-		var rock: Node3D = rocks[i]
-		var rest: Transform3D = _rock_rest[rock]
-		var start_global: Vector3 = rocks_root.global_transform * rest.origin
-		if rocks_come_from != null:
-			start_global = start_global.lerp(rocks_come_from.global_position, come_from_ratio)
-		start_global += Vector3.UP * drop_height
-		var rest_quat := Quaternion(rest.basis.orthonormalized())
-		var tumble := Quaternion(Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized(), randf_range(-ROCK_TUMBLE, ROCK_TUMBLE))
-		rock.visible = false
-		rock.position = rocks_root.to_local(start_global)
-		rock.quaternion = rest_quat * tumble
-		var tween: Tween = rock.create_tween()
-		tween.tween_interval(rock_stagger * i)
-		tween.tween_callback(rock.show)
-		tween.tween_property(rock, "position", rest.origin, rock_fall_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tween.parallel().tween_property(rock, "quaternion", rest_quat, rock_fall_time)
-		tween.tween_callback(_on_rock_landed.bind(rock, rocks.size()))
-		_rock_tweens.append(tween)
-	return rock_stagger * float(rocks.size() - 1) + rock_fall_time + 0.3
+		var rest: Transform3D = _rock_rest[rocks[i]]
+		var shift: float = rock_spread * fmod(i * 0.618, 1.0)
+		var across: float = absf(rest.origin.z - slope.z)
+		if across < MIN_ROLL_DISTANCE:
+			shift = maxf(shift, rest.origin.x - slope.x + sqrt(MIN_ROLL_DISTANCE ** 2 - across ** 2))
+		var rolling := RollingRock.new(rocks[i], rest, launch + Vector3.RIGHT * shift, slope + Vector3.RIGHT * shift, rock_stagger * i)
+		rolling.bumped.connect(_on_rock_bumped)
+		rocks[i].visible = false
+		_rolling.append(rolling)
+		total = maxf(total, rolling.end_time)
+	return total + 0.1
 
 
-func _on_rock_landed(rock: Node3D, count: int) -> void:
-	_rocks_landed += 1
-	var last: bool = _rocks_landed >= count
-	_spawn_dust(rock.global_position, last)
-	TopDownCamera.shake_active(0.6 if last else 0.22)
+## Küçük sayı önce kopar.
+func _roll_order(rock: Node3D, slope: Vector3) -> float:
+	var rest: Transform3D = _rock_rest[rock]
+	var layer: float = 0.0
+	if rest.basis.get_scale().y < STONE_SCALE:
+		layer = 2000.0
+	elif rest.origin.y > 1.0:
+		layer = 1000.0
+	return layer - absf(rest.origin.z - slope.z)
+
+
+func _process(delta: float) -> void:
+	if _rolling.is_empty():
+		return
+	_roll_time += delta
+	for rolling: RollingRock in _rolling:
+		rolling.update(_roll_time)
+		_update_trail(rolling)
+
+
+## Yuvarlanan kayanın arkasındaki toz izi.
+func _update_trail(rolling: RollingRock) -> void:
+	if rolling.weight < 0.2:
+		return
+	if rolling.is_rolling() and not _trails.has(rolling):
+		_trails[rolling] = RockfallDust.trail(self, rolling.radius)
+	if not _trails.has(rolling):
+		return
+	var dust: RockfallDust = _trails[rolling]
+	if rolling.is_moving(_roll_time):
+		var at: Vector3 = rolling.node.global_position
+		dust.global_position = Vector3(at.x, rocks_root.global_position.y + 0.5, at.z)
+		dust.emitting = true
+	else:
+		dust.stop_after(0.0)
+		_trails.erase(rolling)
+
+
+func _on_rock_bumped(rolling: RollingRock, at: Vector3, speed: float) -> void:
+	var where: Vector3 = rocks_root.to_global(at) + Vector3.DOWN * rolling.radius * 0.6
+	var force: float = clampf(speed / 16.0, 0.15, 1.0) * lerpf(0.3, 1.0, rolling.weight)
+	RockfallDust.puff(self, where, lerpf(0.5, 3.0, force))
+	AudioManager.play_sfx_at(self, "slam", where, linear_to_db(force) + 4.0, lerpf(1.1, 0.42, rolling.weight))
+	if force > 0.5:
+		TopDownCamera.shake_active(0.22 * force)
 
 
 ## Kayaları sahnedeki yerlerine koyar ve gösterir (animasyonsuz).
 func _place_rocks_at_rest() -> void:
-	_kill_rock_tweens()
+	_stop_rolling()
 	for rock: Node3D in _rock_rest.keys():
 		if is_instance_valid(rock):
 			rock.transform = _rock_rest[rock]
 			rock.visible = true
 
 
-func _kill_rock_tweens() -> void:
-	for t: Tween in _rock_tweens:
-		if t != null and t.is_valid():
-			t.kill()
-	_rock_tweens.clear()
+func _stop_rolling() -> void:
+	_rolling.clear()
+	for dust: RockfallDust in _trails.values():
+		if is_instance_valid(dust):
+			dust.stop_after(0.0)
+	_trails.clear()
 
 
 ## Kayaların çarpışmasını açar/kapatır. Açıkken navmesh kaynağına (navigation_source) da girer.
@@ -401,45 +542,26 @@ func _set_rocks_solid(solid: bool) -> void:
 		rock_body.remove_from_group(NAV_GROUP)
 
 
-## Toz bulutu (sadece görüntü).
-func _spawn_dust(at: Vector3, big: bool) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(0.64, 0.58, 0.5)
-	mat.roughness = 1.0
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.7
-	mesh.height = 1.4
-	mesh.radial_segments = 8
-	mesh.rings = 4
-	mesh.material = mat
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1.0, 1.0, 1.0, 0.6))
-	fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-	var dust := CPUParticles3D.new()
-	dust.mesh = mesh
-	dust.one_shot = true
-	dust.emitting = false
-	dust.amount = 48 if big else 18
-	dust.lifetime = 2.2 if big else 1.5
-	dust.explosiveness = 0.85
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	dust.emission_sphere_radius = 4.0 if big else 1.4
-	dust.direction = Vector3.UP
-	dust.spread = 75.0
-	dust.initial_velocity_min = 1.5
-	dust.initial_velocity_max = 5.0 if big else 3.5
-	dust.gravity = Vector3(0.0, -1.2, 0.0)
-	dust.damping_min = 1.5
-	dust.damping_max = 3.0
-	dust.scale_amount_min = 0.8
-	dust.scale_amount_max = 2.2 if big else 1.5
-	dust.color_ramp = fade
-	add_child(dust)
-	dust.global_position = at + Vector3.UP * 0.6
-	dust.finished.connect(dust.queue_free)
-	dust.emitting = true
+## Kapanan yolun önünde toz kalır: kayaların çevresinde yoğun, meydanda ince.
+## prefilled: ilk karede dolu başlar (sahne atlandı).
+func start_lingering_dust(prefilled: bool) -> void:
+	if not _lingering.is_empty() or rocks_root == null or west_return_point == null:
+		return
+	var center: Vector3 = rocks_root.global_position
+	var west: Vector3 = center.direction_to(west_return_point.global_position)
+	west = Vector3(west.x, 0.0, west.z).normalized()
+	_lingering.append(RockfallDust.lingering(self, center + west * 3.0 + Vector3.UP * 1.6, Vector3(6.0, 2.4, 23.0), 96, 0.7, prefilled))
+	_lingering.append(RockfallDust.lingering(self, center + west * 13.0 + Vector3.UP * 0.5, Vector3(15.0, 0.4, 22.0), 24, 0.16, prefilled))
+
+
+## Kontrol oyuncuya döndü: kalan toz 3-4 saniyede dağılır. Toz hiç başlamadıysa dolu başlar.
+func settle_dust() -> void:
+	if _lingering.is_empty():
+		start_lingering_dust(true)
+	_dust_done = true
+	for dust: RockfallDust in _lingering:
+		dust.stop_after(0.2)
+	_lingering.clear()
 
 
 # --- Navmesh (her bilgisayarda) ---
@@ -580,7 +702,10 @@ func _show_speech(text: String, at: Vector3, broadcast: bool) -> void:
 	label.outline_modulate = Color(0.04, 0.04, 0.07, 0.96)
 	label.outline_size = 12
 	label.font_size = 52
-	label.pixel_size = 0.012
+	# Göz kamerasında asker çok yakındır: yazı ekranda oyundaki kadar yer kaplasın.
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	var distance: float = camera.global_position.distance_to(at) if camera != null else SPEECH_FULL_SIZE_DISTANCE
+	label.pixel_size = 0.012 * clampf(distance / SPEECH_FULL_SIZE_DISTANCE, 0.15, 1.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	add_child(label)
@@ -605,7 +730,7 @@ func _soldier_speech_pos(near: Vector3 = Vector3.INF) -> Vector3:
 				best = s
 				best_d = d
 	if best != null:
-		return best.global_position + Vector3.UP * 1.8
+		return best.global_position + Vector3.UP * SOLDIER_SPEECH_HEIGHT
 	return (block_zone.global_position if block_zone != null else global_position) + Vector3.UP * 2.5
 
 

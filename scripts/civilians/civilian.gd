@@ -66,11 +66,10 @@ var _stuck_time: float = 0.0
 var _unstick_timer: float = 0.0
 var _last_flat_pos: Vector3 = Vector3.ZERO
 var _net_sync: MultiplayerSynchronizer
-var _body_material: StandardMaterial3D
 
 @onready var health: Health = $Health
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
-@onready var _mesh: MeshInstance3D = $MeshInstance3D
+@onready var _model: HumanModel = $Model
 @onready var _health_bar: Control = $HealthBar
 
 
@@ -86,8 +85,6 @@ func _ready() -> void:
 	# Herkes aynı noktaya toplanmasın: her sivil oyuncunun arkasında biraz farklı yerde durur.
 	_follow_offset_angle = randf_range(-0.9, 0.9)
 	follow_distance += randf_range(-0.4, 0.8)
-	_body_material = (_mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
-	_mesh.material_override = _body_material
 	_setup_net_sync()
 	if multiplayer.is_server():
 		health.died.connect(_on_died)
@@ -275,26 +272,14 @@ func _ignore_player_collisions() -> void:
 			add_collision_exception_with(body)
 
 
-## Her bilgisayarda çalışır: duruma göre renk ve duruş.
+## Her bilgisayarda çalışır: yaşayan sivilin animasyonunu HumanModel hızından seçer.
 func _apply_state_visuals() -> void:
-	if _body_material == null:
-		return
-	match net_state:
-		State.HIDING:
-			_body_material.albedo_color = Color(0.93, 0.89, 0.72)
-		State.FOLLOWING:
-			_body_material.albedo_color = Color(1.0, 0.95, 0.75)
-		State.RESCUED:
-			_body_material.albedo_color = Color(0.78, 0.95, 0.72)
-		State.DEAD:
-			_body_material.albedo_color = Color(0.35, 0.33, 0.32)
 	var dead: bool = net_state == State.DEAD
-	# Ölen sivil yere yatar, çarpışması kapanır, can barı gizlenir.
-	_mesh.rotation.x = deg_to_rad(90.0) if dead else 0.0
-	_mesh.position.y = 0.3 if dead else 0.8
+	# Ölen sivil yere yığılır, çarpışması kapanır, can barı gizlenir.
 	_health_bar.visible = not dead
 	_health_bar.process_mode = Node.PROCESS_MODE_DISABLED if dead else Node.PROCESS_MODE_INHERIT
 	if dead:
+		_model.play_death()
 		collision_layer = 0
 		collision_mask = 0
 		remove_from_group("civilians")
