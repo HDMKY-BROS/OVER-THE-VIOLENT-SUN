@@ -83,8 +83,12 @@ static func roll_hit(bonus: int, target: Node3D) -> bool:
 	CombatLog.report_roll(target, is_hit)
 	if is_hit:
 		return true
-	VfxHelper.spawn_floating_text(target.get_parent(), target.global_position, "Iska", Color(0.78, 0.8, 0.86))
+	show_miss(target)
 	return false
+
+
+static func show_miss(target: Node3D) -> void:
+	VfxHelper.spawn_floating_text(target.get_parent(), target.global_position, "Iska", Color(0.78, 0.8, 0.86))
 
 
 ## Sunucuda çalışır: Ref kurtarmasını dener. Başarılıysa true döner (yarı hasar).

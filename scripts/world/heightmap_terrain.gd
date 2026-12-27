@@ -59,6 +59,15 @@ func _rebuild() -> void:
 	add_child(_built, false, Node.INTERNAL_MODE_BACK)
 
 
+## Oyun sırasında görüntüyü ve çarpışmayı birlikte değiştirir (MountainBreak). Sahnedeki veri
+## değişmez, harita yeniden açılınca ilk hâli gelir. Her bilgisayarda yerel çalışır.
+func show_runtime_copy(shape: HeightMapShape3D, mesh: ArrayMesh) -> void:
+	if Engine.is_editor_hint() or _built == null:
+		return
+	(get_node(^"CollisionShape3D") as CollisionShape3D).shape = shape
+	_built.mesh = mesh
+
+
 ## Yükseklik haritasından köşe renkli bir ArrayMesh üretir.
 static func build_mesh(hm: HeightMapShape3D, below: float) -> ArrayMesh:
 	var w: int = hm.map_width

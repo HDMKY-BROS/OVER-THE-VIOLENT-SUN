@@ -54,7 +54,8 @@ func try_attack(target_health: Health) -> bool:
 		return false
 
 	var target := target_health.get_parent() as Node3D
-	last_attack_hit = CombatStats.roll_hit(CombatStats.get_bonus_against(get_parent(), target), target)
+	# Yoğun dumanda ıska (SmokeCover), dumansız haritada etkisiz.
+	last_attack_hit = not _misses_in_smoke(target) and CombatStats.roll_hit(CombatStats.get_bonus_against(get_parent(), target), target)
 	if last_attack_hit:
 		target_health.take_damage(damage)
 	_cooldown = 1.0 / attack_speed
@@ -71,8 +72,14 @@ func try_attack_node(target: Node3D) -> bool:
 		return try_attack(target.get_node_or_null("Health") as Health)
 	if _cooldown > 0.0:
 		return false
-	# Sivile isabet zarı yok (CombatStats'ı yok), vuruş hep isabet eder.
-	last_attack_hit = true
-	target.call("take_damage", damage)
+	# Sivile isabet zarı yok (CombatStats'ı yok), vuruş sadece yoğun dumanda ıskalar.
+	last_attack_hit = not _misses_in_smoke(target)
+	if last_attack_hit:
+		target.call("take_damage", damage)
 	_cooldown = 1.0 / attack_speed
 	return true
+
+
+## Sunucuda çalışır.
+func _misses_in_smoke(target: Node3D) -> bool:
+	return SmokeCover.roll_miss(SmokeCover.get_miss_chance((get_parent() as Node3D).global_position), target)

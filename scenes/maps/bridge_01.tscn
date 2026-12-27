@@ -13,6 +13,8 @@
 [ext_resource type="PackedScene" path="res://assets/models/village/Fence.glb" id="7_xgvt6"]
 [ext_resource type="PackedScene" path="res://assets/models/dungeon/Column.glb" id="8_v3cvu"]
 [ext_resource type="PackedScene" path="res://assets/models/props/Rock1.glb" id="9_10s45"]
+[ext_resource type="Script" path="res://scripts/world/mountain_break.gd" id="55_mbreak"]
+[ext_resource type="Script" path="res://scripts/world/ground_smoke.gd" id="56_gsmoke"]
 [ext_resource type="PackedScene" path="res://assets/models/props/Rock3.glb" id="10_3d432"]
 [ext_resource type="PackedScene" path="res://assets/models/dungeon/Column_Broken.glb" id="11_4lq4b"]
 [ext_resource type="Script" path="res://scripts/world/heightmap_terrain.gd" id="12_31ncu"]
@@ -315,6 +317,7 @@ size = Vector3(2.3, 2, 2.3)
 size = Vector3(1.3, 1.4, 2.6)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_241vq"]
+render_priority = -2
 transparency = 1
 cull_mode = 2
 vertex_color_use_as_albedo = true
@@ -4197,7 +4200,7 @@ safe_zone = NodePath("../GecitDuzeni/SafeZone")
 safe_zone_radius = 10.0
 rescue_point = NodePath("../GecitDuzeni/CivilianRallyPoint")
 
-[node name="GecitDuzeni" type="Node3D" parent="." node_paths=PackedStringArray("civilian_manager", "navigation_region", "block_zone", "rocks_root", "rock_body", "east_side", "soldiers_root", "soldier_rally_point", "west_return_point", "east_keep_point", "rocks_come_from", "slope_point", "cinematic")]
+[node name="GecitDuzeni" type="Node3D" parent="." node_paths=PackedStringArray("civilian_manager", "navigation_region", "block_zone", "rocks_root", "rock_body", "east_side", "soldiers_root", "soldier_rally_point", "west_return_point", "east_keep_point", "rocks_come_from", "slope_point", "stuck_point", "break_point", "mountain_break", "ground_smoke", "cinematic")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 140, 0, 37.5)
 editor_description = "J geçidinin düzeni (issue #73): geçitteki bütün noktalar burada. Grubu taşıyınca hepsi birlikte gider. Kaya düşmesi olayı: scripts/world/gate_sequence.gd"
 script = ExtResource("49_gateseq")
@@ -4213,6 +4216,11 @@ west_return_point = NodePath("WestReturnPoint")
 east_keep_point = NodePath("CivilianRallyPoint")
 rocks_come_from = NodePath("RockfallTrigger/KopmaYeri")
 slope_point = NodePath("RockfallTrigger/YamacaCarpma")
+stuck_point = NodePath("RockfallTrigger/TakilmaYeri")
+break_point = NodePath("RockfallTrigger/ParcalanmaYeri")
+breaker_scene = ExtResource("9_10s45")
+mountain_break = NodePath("DagOyugu")
+ground_smoke = NodePath("YerDumani")
 cinematic = NodePath("KayaSahnesi")
 
 [node name="WestReturnPoint" type="Marker3D" parent="GecitDuzeni"]
@@ -4311,8 +4319,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 12.3, -14)
 editor_description = "Kayaların koptuğu kenar. Kayalar buradan doğuya dağılır."
 
 [node name="YamacaCarpma" type="Marker3D" parent="GecitDuzeni/RockfallTrigger"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 7, -11.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 5.6, -11.6)
 editor_description = "Kayaların yamaçta ilk çarptığı yer"
+
+[node name="TakilmaYeri" type="Marker3D" parent="GecitDuzeni/RockfallTrigger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 4.4, -12.2)
+editor_description = "Bir kaya oyuğun dudağında buraya takılır, sonra kopar"
+
+[node name="ParcalanmaYeri" type="Marker3D" parent="GecitDuzeni/RockfallTrigger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 0, -2.5)
+editor_description = "Parçalanan kayanın yere çarptığı yer. Son taşlar buradan savrulur."
 
 [node name="RockBody" type="StaticBody3D" parent="GecitDuzeni/RockfallTrigger"]
 editor_description = "Kayaların çarpışması. Kayalar düşene kadar kapalı (katman 0), düşünce açılır ve navmesh'e girer."
@@ -4334,6 +4350,20 @@ monitorable = false
 [node name="CollisionShape3D" type="CollisionShape3D" parent="GecitDuzeni/RockfallTrigger/EastSide"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45.25, 3, 0)
 shape = SubResource("BoxShape3D_geast")
+
+[node name="DagOyugu" type="Node3D" parent="GecitDuzeni" node_paths=PackedStringArray("terrain", "scatter_root", "cliff_rocks")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, -14.5)
+editor_description = "Patlamayla dağdan kopan parçanın ortası (issue #169): scripts/world/mountain_break.gd. Sahnedeki dağ verisi değişmez."
+script = ExtResource("55_mbreak")
+terrain = NodePath("../../Level/EastBank/Mountains")
+scatter_root = NodePath("../../Level/Nature")
+cliff_rocks = NodePath("../../Level/Nature/MountainFaceRocks")
+rubble_models = Array[PackedScene]([ExtResource("9_10s45"), ExtResource("38_wcfcv"), ExtResource("10_3d432")])
+
+[node name="YerDumani" type="Node3D" parent="GecitDuzeni"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 0)
+editor_description = "Yere yayılan duman ve dumanda ıska (issue #169): scripts/world/ground_smoke.gd. Yayılma bu noktadan başlar. Süreler, yarıçap ve ıska oranı burada."
+script = ExtResource("56_gsmoke")
 
 [node name="SoldierRallyPoint" type="Marker3D" parent="GecitDuzeni"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0, 0)
