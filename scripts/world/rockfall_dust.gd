@@ -6,6 +6,7 @@ extends CPUParticles3D
 const DUST: Color = Color(0.6, 0.55, 0.48)
 const SMOKE: Color = Color(0.055, 0.05, 0.048)
 const FIRE: Color = Color(1.0, 0.5, 0.16)
+const CHIP: Color = Color(0.3, 0.28, 0.27)
 const TEXTURE_SIZE: int = 64
 
 ## Bütün tozlar aynı malzemeyi paylaşır. Kullanan kalmayınca silinir.
@@ -30,6 +31,33 @@ static func puff(parent: Node, at: Vector3, size: float) -> void:
 	dust.scale_amount_min = size * 0.9
 	dust.scale_amount_max = size * 1.7
 	dust._start(parent, at + Vector3.UP * size * 0.3)
+
+
+## Savrulan taş kırıntıları. speed: savrulma hızı (m/s).
+static func chips(parent: Node, at: Vector3, count: int, speed: float) -> void:
+	var dust := _create(count, 1.1, CHIP, 1.0)
+	dust.mesh = _make_chip_mesh()
+	dust.one_shot = true
+	dust.explosiveness = 0.95
+	dust.particle_flag_rotate_y = true
+	dust.emission_shape = EMISSION_SHAPE_SPHERE
+	dust.emission_sphere_radius = 0.7
+	dust.direction = Vector3.UP
+	dust.spread = 70.0
+	dust.initial_velocity_min = speed * 0.5
+	dust.initial_velocity_max = speed * 1.2
+	dust.gravity = Vector3.DOWN * 20.0
+	dust.angular_velocity_min = -500.0
+	dust.angular_velocity_max = 500.0
+	dust.scale_amount_min = 0.12
+	dust.scale_amount_max = 0.5
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.7, 0.9))
+	shrink.add_point(Vector2(1.0, 0.0))
+	dust.scale_amount_curve = shrink
+	dust.color_ramp = null
+	dust._start(parent, at)
 
 
 ## Patlama: kısa alev, ardından yükselen koyu duman.
@@ -59,6 +87,53 @@ static func blast(parent: Node, at: Vector3) -> void:
 	smoke._start(parent, at)
 
 
+## Kopan dağ kenarını bir anda örten toz. size: kapladığı kutu.
+static func burst(parent: Node, at: Vector3, size: Vector3) -> void:
+	var dust := _create(46, 2.2, DUST.darkened(0.35), 1.0)
+	dust.one_shot = true
+	dust.explosiveness = 1.0
+	dust.emission_shape = EMISSION_SHAPE_BOX
+	dust.emission_box_extents = size * 0.5
+	dust.spread = 120.0
+	dust.initial_velocity_min = 1.0
+	dust.initial_velocity_max = 4.5
+	dust.damping_min = 1.0
+	dust.damping_max = 3.0
+	dust.scale_amount_min = 6.0
+	dust.scale_amount_max = 9.0
+	# Hemen koyulaşır: dağ arkasında değişir.
+	dust.color_ramp.offsets = PackedFloat32Array([0.0, 0.03, 0.4, 1.0])
+	dust._start(parent, at)
+
+
+## Yere yapışık ilerleyen yatık toz tabakası: göz hizasından dumanın meydana yayıldığı görülür.
+static func creeping(parent: Node, at: Vector3, size: Vector3, amount: int) -> RockfallDust:
+	var dust := lingering(parent, at, size, amount, 0.5, false)
+	var flat := QuadMesh.new()
+	flat.size = Vector2(3.2, 0.8)
+	flat.material = get_shared_mesh().material
+	dust.mesh = flat
+	dust.angle_min = 0.0
+	dust.angle_max = 0.0
+	dust.angular_velocity_min = 0.0
+	dust.angular_velocity_max = 0.0
+	dust.direction = Vector3.LEFT
+	dust.spread = 75.0
+	dust.flatness = 1.0
+	dust.initial_velocity_min = 1.0
+	dust.initial_velocity_max = 3.2
+	dust.scale_amount_min = 3.0
+	dust.scale_amount_max = 5.0
+	return dust
+
+
+## Havadaki tozu bu sürede söndürüp siler.
+func fade_out(seconds: float) -> void:
+	var tween: Tween = create_tween()
+	tween.tween_property(self, ^"transparency", 1.0, seconds)
+	tween.tween_callback(queue_free)
+
+
 ## Yuvarlanan kayanın arkasında kalan toz. Çağıran taşır, stop_after ile biter.
 static func trail(parent: Node, size: float) -> RockfallDust:
 	var dust := _create(7, 1.2, DUST, 0.5)
@@ -75,7 +150,7 @@ static func trail(parent: Node, size: float) -> RockfallDust:
 
 ## from'dan gelip eye'ın üstünden geçen ve ekranı kaplayan dalga. travel_time: göze varma süresi.
 static func wave(parent: Node, from: Vector3, eye: Vector3, travel_time: float) -> void:
-	var dust := _create(38, travel_time * 1.75, DUST, 0.95)
+	var dust := _create(28, travel_time * 1.75, DUST, 0.95)
 	dust.one_shot = true
 	dust.explosiveness = 0.8
 	dust.emission_shape = EMISSION_SHAPE_BOX
@@ -85,10 +160,27 @@ static func wave(parent: Node, from: Vector3, eye: Vector3, travel_time: float) 
 	var speed: float = from.distance_to(eye) / travel_time
 	dust.initial_velocity_min = speed * 0.85
 	dust.initial_velocity_max = speed * 1.15
-	dust.scale_amount_min = 6.0
-	dust.scale_amount_max = 9.0
+	dust.scale_amount_min = 7.0
+	dust.scale_amount_max = 10.0
 	dust._start(parent, from)
 	dust.look_at(eye)
+	# Aynı anda geçidin iki yanına da yayılır, yere yakın kalır.
+	var sides := _create(12, travel_time * 2.6, DUST, 0.8)
+	sides.one_shot = true
+	sides.explosiveness = 0.85
+	sides.emission_shape = EMISSION_SHAPE_BOX
+	sides.emission_box_extents = Vector3(7.0, 1.0, 1.5)
+	sides.direction = Vector3.FORWARD
+	sides.spread = 85.0
+	sides.flatness = 0.92
+	sides.initial_velocity_min = speed * 0.45
+	sides.initial_velocity_max = speed * 1.0
+	sides.damping_min = speed * 0.15
+	sides.damping_max = speed * 0.35
+	sides.scale_amount_min = 8.0
+	sides.scale_amount_max = 11.0
+	sides._start(parent, from)
+	sides.look_at(eye)
 
 
 ## Kapanan yolun önünde kalan toz. size: kapladığı kutu. alpha: tek bulutun en koyu hâli.
@@ -100,9 +192,28 @@ static func lingering(parent: Node, at: Vector3, size: Vector3, amount: int, alp
 	dust.spread = 180.0
 	dust.initial_velocity_min = 0.2
 	dust.initial_velocity_max = 0.9
-	dust.scale_amount_min = 3.5
-	dust.scale_amount_max = 6.5
+	dust.scale_amount_min = 4.5
+	dust.scale_amount_max = 7.5
 	dust.preprocess = 3.0 if prefilled else 0.0
+	dust._start(parent, at)
+	return dust
+
+
+## Yoğun yer dumanının üstünde ağır ağır dışarı sürüklenen iri bulutlar. Az sayıda ve büyük.
+static func drifting(parent: Node, at: Vector3, spread_radius: float, amount: int) -> RockfallDust:
+	var dust := _create(amount, 5.0, DUST, 0.34)
+	dust.emission_shape = EMISSION_SHAPE_RING
+	dust.emission_ring_axis = Vector3.UP
+	dust.emission_ring_radius = spread_radius
+	dust.emission_ring_inner_radius = 0.0
+	dust.emission_ring_height = 1.5
+	dust.spread = 180.0
+	dust.flatness = 1.0
+	dust.initial_velocity_min = 0.4
+	dust.initial_velocity_max = 1.2
+	dust.scale_amount_min = 8.0
+	dust.scale_amount_max = 13.0
+	dust.preprocess = 2.5
 	dust._start(parent, at)
 	return dust
 
@@ -153,6 +264,15 @@ static func _create(count: int, life: float, tint: Color, alpha: float) -> Rockf
 	fade.colors = PackedColorArray([Color(tint, 0.0), Color(tint, alpha), Color(tint, alpha * 0.7), Color(tint, 0.0)])
 	dust.color_ramp = fade
 	return dust
+
+
+static func _make_chip_mesh() -> Mesh:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = CHIP
+	var chip := PrismMesh.new()
+	chip.size = Vector3(1.0, 0.8, 0.7)
+	chip.material = mat
+	return chip
 
 
 ## GateSequence harita boyunca elinde tutar: doku sahnenin ortasında yeniden üretilmesin.

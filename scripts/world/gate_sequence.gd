@@ -59,10 +59,6 @@ const GUARD_INTERVAL: float = 0.25
 ## Kayaların fizik katmanı (1): oyuncu, düşman ve sivil bu katmanı görür.
 const ROCK_LAYER: int = 1
 const NAV_GROUP: StringName = &"navigation_source"
-## Yamaca çok yakın duran kaya da birkaç metre yuvarlansın: yamaçtaki yeri doğuya kaydırılır.
-const MIN_ROLL_DISTANCE: float = 4.5
-## Ölçeği bundan küçük olan kaya "küçük taş" sayılır, en son kopar.
-const STONE_SCALE: float = 2.0
 ## Aynı anda ışınlanan oyuncular üst üste binmesin: aralarındaki mesafe.
 const TELEPORT_SPACING: float = 1.6
 
@@ -88,6 +84,15 @@ const TELEPORT_SPACING: float = 1.6
 ## böylece batıdaki oyuncunun üstünden geçmez. Biri boşsa kayalar doğrudan yerinde belirir.
 @export var rocks_come_from: Node3D
 @export var slope_point: Node3D
+## Bir kayanın düşmeden önce takıldığı yer ve parçalanan kayanın yere çarptığı yer.
+@export var stuck_point: Node3D
+@export var break_point: Node3D
+## Parçalanan kayanın modeli. Boşsa hiçbir kaya parçalanmaz.
+@export var breaker_scene: PackedScene
+## Patlamayla dağın kenarında açılan oyuk. Boşsa dağ değişmez.
+@export var mountain_break: MountainBreak
+## Yere yayılan duman ve dumanda ıska kuralı. Boşsa ikisi de yok.
+@export var ground_smoke: GroundSmoke
 ## Kaya düşmesi sahnesi. Boşsa olay sahnesiz oynar.
 @export var cinematic: RockfallCinematic
 
@@ -95,10 +100,6 @@ const TELEPORT_SPACING: float = 1.6
 ## Sahnesiz olayda kayalar en geç bu kadar sonra düşer, geride kalanlar toplanma noktasına alınır.
 @export_range(0.0, 60.0, 0.5, "suffix:s") var hold_limit: float = 9.0
 @export_range(0.5, 10.0, 0.1, "suffix:m/s") var soldier_walk_speed: float = 4.0
-## Kayaların kopma aralığı.
-@export_range(0.0, 1.0, 0.01, "suffix:s") var rock_stagger: float = 0.04
-## Kayalar kenarda doğuya doğru bu genişliğe dağılır.
-@export_range(0.0, 15.0, 0.5, "suffix:m") var rock_spread: float = 4.0
 
 var phase: Phase = Phase.OPEN
 
@@ -113,8 +114,10 @@ var _rock_rest: Dictionary = {}
 ## Yuvarlanan kayalar. Hepsi durunca boşalır.
 var _rolling: Array[RollingRock] = []
 var _roll_time: float = 0.0
+var _breaker: Node3D
 var _trails: Dictionary[RollingRock, RockfallDust] = {}
 var _lingering: Array[RockfallDust] = []
+var _creeping: RockfallDust
 ## Kalan toz bir kez dağılır.
 var _dust_done: bool = false
 var _dust_mesh: QuadMesh
@@ -266,9 +269,16 @@ func _apply_phase(new_phase: Phase, hold_left: float, instant: bool) -> void:
 			_retreat_soldiers(true)
 			_pull_late_civilians()
 			_fall_left = _drop_rocks(instant)
+			if mountain_break != null:
+				mountain_break.break_open(instant)
+			# Sahnede dumanın ne zaman yola çıkacağını sahne verir.
+			if not instant and (cinematic == null or not cinematic.is_playing()):
+				start_ground_smoke()
 		Phase.CLOSED:
 			_retreat_soldiers(true)
 			_place_rocks_at_rest()
+			if mountain_break != null:
+				mountain_break.break_open(true)
 			# Sahnesiz düştüyse toz burada başlar ve dağılır, sahnede zamanını sahne verir.
 			if old == Phase.FALLING and (cinematic == null or not cinematic.is_playing()) and not _dust_done:
 				settle_dust()
@@ -435,43 +445,28 @@ func _rocks() -> Array[Node3D]:
 	return out
 
 
-## Kayaları sırayla koparır. Son taş durana kadar geçen süreyi döndürür.
+## Kayaları koparır (RockAvalanche). Son taş durana kadar geçen süreyi döndürür.
 func _drop_rocks(instant: bool) -> float:
 	_stop_rolling()
-	if instant or rocks_come_from == null or slope_point == null:
+	if instant or rocks_come_from == null or slope_point == null or stuck_point == null or break_point == null:
 		_place_rocks_at_rest()
 		return 0.0
-	# Önce yolun öbür ucuna gidenler, sonra yakındakiler, en son üste oturanlar ve küçük taşlar:
-	# kayalar yerine oturmuş olanların içinden geçmesin.
-	var rocks: Array[Node3D] = _rocks()
-	var slope: Vector3 = rocks_root.to_local(slope_point.global_position)
-	var launch: Vector3 = rocks_root.to_local(rocks_come_from.global_position)
-	rocks.sort_custom(func(a: Node3D, b: Node3D) -> bool: return _roll_order(a, slope) < _roll_order(b, slope))
+	if breaker_scene != null:
+		_breaker = breaker_scene.instantiate() as Node3D
+		rocks_root.add_child(_breaker)
+	var avalanche := RockAvalanche.new(
+		_rock_rest,
+		rocks_root.to_local(rocks_come_from.global_position),
+		rocks_root.to_local(slope_point.global_position),
+		rocks_root.to_local(stuck_point.global_position),
+		_breaker,
+		rocks_root.to_local(break_point.global_position))
+	_rolling = avalanche.rocks
 	_roll_time = 0.0
-	var total: float = 0.0
-	for i: int in rocks.size():
-		var rest: Transform3D = _rock_rest[rocks[i]]
-		var shift: float = rock_spread * fmod(i * 0.618, 1.0)
-		var across: float = absf(rest.origin.z - slope.z)
-		if across < MIN_ROLL_DISTANCE:
-			shift = maxf(shift, rest.origin.x - slope.x + sqrt(MIN_ROLL_DISTANCE ** 2 - across ** 2))
-		var rolling := RollingRock.new(rocks[i], rest, launch + Vector3.RIGHT * shift, slope + Vector3.RIGHT * shift, rock_stagger * i)
+	for rolling: RollingRock in _rolling:
 		rolling.bumped.connect(_on_rock_bumped)
-		rocks[i].visible = false
-		_rolling.append(rolling)
-		total = maxf(total, rolling.end_time)
-	return total + 0.1
-
-
-## Küçük sayı önce kopar.
-func _roll_order(rock: Node3D, slope: Vector3) -> float:
-	var rest: Transform3D = _rock_rest[rock]
-	var layer: float = 0.0
-	if rest.basis.get_scale().y < STONE_SCALE:
-		layer = 2000.0
-	elif rest.origin.y > 1.0:
-		layer = 1000.0
-	return layer - absf(rest.origin.z - slope.z)
+		rolling.node.visible = false
+	return avalanche.get_end_time() + 0.1
 
 
 func _process(delta: float) -> void:
@@ -481,6 +476,24 @@ func _process(delta: float) -> void:
 	for rolling: RollingRock in _rolling:
 		rolling.update(_roll_time)
 		_update_trail(rolling)
+	if _breaker != null and _breaker.visible and _roll_time >= _get_break_time():
+		_shatter_breaker()
+
+
+func _get_break_time() -> float:
+	for rolling: RollingRock in _rolling:
+		if rolling.node == _breaker:
+			return rolling.end_time
+	return 0.0
+
+
+## Kaya yere çarptı: kendisi kaybolur, taşlar ve kırıntılar aynı yerden savrulur.
+func _shatter_breaker() -> void:
+	var at: Vector3 = _breaker.global_position
+	_breaker.hide()
+	RockfallDust.puff(self, at, 2.6)
+	RockfallDust.chips(self, at + Vector3.UP * 0.6, 26, 9.0)
+	AudioManager.play_sfx_at(self, "slam", at, 3.0, 0.75)
 
 
 ## Yuvarlanan kayanın arkasındaki toz izi.
@@ -506,6 +519,8 @@ func _on_rock_bumped(rolling: RollingRock, at: Vector3, speed: float) -> void:
 	var force: float = clampf(speed / 16.0, 0.15, 1.0) * lerpf(0.3, 1.0, rolling.weight)
 	RockfallDust.puff(self, where, lerpf(0.5, 3.0, force))
 	AudioManager.play_sfx_at(self, "slam", where, linear_to_db(force) + 4.0, lerpf(1.1, 0.42, rolling.weight))
+	if force > 0.55:
+		RockfallDust.chips(self, where, 7, 6.0)
 	if force > 0.5:
 		TopDownCamera.shake_active(0.22 * force)
 
@@ -521,6 +536,9 @@ func _place_rocks_at_rest() -> void:
 
 func _stop_rolling() -> void:
 	_rolling.clear()
+	if _breaker != null:
+		_breaker.queue_free()
+		_breaker = null
 	for dust: RockfallDust in _trails.values():
 		if is_instance_valid(dust):
 			dust.stop_after(0.0)
@@ -542,7 +560,7 @@ func _set_rocks_solid(solid: bool) -> void:
 		rock_body.remove_from_group(NAV_GROUP)
 
 
-## Kapanan yolun önünde toz kalır: kayaların çevresinde yoğun, meydanda ince.
+## Kapanan yolun önünde, kayaların çevresinde toz kalır. Meydandaki dumanı GroundSmoke verir.
 ## prefilled: ilk karede dolu başlar (sahne atlandı).
 func start_lingering_dust(prefilled: bool) -> void:
 	if not _lingering.is_empty() or rocks_root == null or west_return_point == null:
@@ -550,12 +568,26 @@ func start_lingering_dust(prefilled: bool) -> void:
 	var center: Vector3 = rocks_root.global_position
 	var west: Vector3 = center.direction_to(west_return_point.global_position)
 	west = Vector3(west.x, 0.0, west.z).normalized()
-	_lingering.append(RockfallDust.lingering(self, center + west * 3.0 + Vector3.UP * 1.6, Vector3(6.0, 2.4, 23.0), 96, 0.7, prefilled))
-	_lingering.append(RockfallDust.lingering(self, center + west * 13.0 + Vector3.UP * 0.5, Vector3(15.0, 0.4, 22.0), 24, 0.16, prefilled))
+	_lingering.append(RockfallDust.lingering(self, center + west * 3.0 + Vector3.UP * 1.6, Vector3(6.0, 2.4, 23.0), 56, 0.7, prefilled))
 
 
-## Kontrol oyuncuya döndü: kalan toz 3-4 saniyede dağılır. Toz hiç başlamadıysa dolu başlar.
+## Duman geçitten yere yayılmaya başlar (GroundSmoke).
+func start_ground_smoke() -> void:
+	if ground_smoke == null:
+		return
+	ground_smoke.spread(false)
+	if _creeping == null and rocks_root != null:
+		_creeping = RockfallDust.creeping(self, ground_smoke.global_position + Vector3(-14.0, 0.8, 0.0), Vector3(30.0, 0.6, 30.0), 34)
+
+
+## Kontrol oyuncuya döndü: yer dumanı bir süre yoğun kalıp dağılır, kayaların önündeki toz 3-4
+## saniyede dağılır. Hiç başlamadılarsa dolu başlarlar.
 func settle_dust() -> void:
+	if ground_smoke != null:
+		ground_smoke.clear_later()
+	# Kamera yukarı çıktı: yerdeki tozun yerini yer dumanı alır.
+	if is_instance_valid(_creeping):
+		_creeping.fade_out(0.6)
 	if _lingering.is_empty():
 		start_lingering_dust(true)
 	_dust_done = true

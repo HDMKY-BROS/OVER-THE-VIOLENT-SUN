@@ -49,6 +49,8 @@ const GROUP: StringName = &"scatter_layer"
 const QUERY_CELL: float = 8.0
 
 var _rebuild_queued: bool = false
+## Oyun sırasında kırılan ya da kaldırılan kopyalar (break_instance).
+var _broken: Dictionary[int, bool] = {}
 ## Bu script tarafından kurulan çocuklar (sahneye kaydedilmez).
 var _built: Array[Node] = []
 
@@ -190,6 +192,43 @@ func _build_colliders(count: int) -> void:
 			body.add_child(bs)
 
 
+## Oyun sırasında bir kopyayı kırar: keep kadar boyu kalır, 0 ise tamamen kalkar. Çarpışması da
+## değişir. transforms verisine dokunmaz, harita yeniden açılınca kopya geri gelir.
+func break_instance(idx: int, keep: float) -> void:
+	if idx < 0 or idx >= _inst_mms.size() or _broken.has(idx):
+		return
+	_broken[idx] = true
+	if _fade_proxies.has(idx):
+		(_fade_proxies[idx] as Node).queue_free()
+		_fade_proxies.erase(idx)
+	var xf: Transform3D = get_instance_transform(idx)
+	xf.basis.y *= keep
+	if keep <= 0.0:
+		xf.basis = Basis().scaled(Vector3.ZERO)
+	var mms: Array = _inst_mms[idx]
+	for i: int in mms.size():
+		(mms[i] as MultiMesh).set_instance_transform(_inst_slot[idx], xf * (_meshes[i]["xform"] as Transform3D))
+	var body: Node = null
+	for built: Node in _built:
+		if built is StaticBody3D:
+			body = built
+	if body == null:
+		return
+	@warning_ignore("integer_division")
+	var per_copy: int = body.get_child_count() / get_instance_count()
+	for i: int in per_copy:
+		var part := body.get_child(idx * per_copy + i) as CollisionShape3D
+		if keep <= 0.0:
+			part.disabled = true
+			continue
+		part.shape = part.shape.duplicate()
+		if part.shape is CylinderShape3D:
+			(part.shape as CylinderShape3D).height *= keep
+		else:
+			(part.shape as BoxShape3D).size.y *= keep
+		part.position.y = lerpf(xf.origin.y, part.position.y, keep)
+
+
 func _add_built(n: Node) -> void:
 	add_child(n, false, Node.INTERNAL_MODE_BACK)
 	_built.append(n)
@@ -286,7 +325,7 @@ func is_instance_faded(idx: int) -> bool:
 
 ## Kopyayı yumuşakça soldurur (faded = true) ya da eski haline döndürür.
 func set_instance_faded(idx: int, faded: bool) -> void:
-	if idx < 0 or idx >= _inst_mms.size() or _inst_mms[idx] == null:
+	if idx < 0 or idx >= _inst_mms.size() or _inst_mms[idx] == null or _broken.has(idx):
 		return
 	if faded:
 		if _fade_proxies.has(idx):

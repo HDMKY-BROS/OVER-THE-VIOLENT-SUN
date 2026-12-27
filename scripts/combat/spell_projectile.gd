@@ -40,6 +40,8 @@ var bounces: int = 0
 const BOUNCE_RANGE: float = 8.0
 
 var _traveled: float = 0.0
+## Atanın yerinde, atış anında dumandan ıskalama ihtimali (SmokeCover). Eksi: henüz okunmadı.
+var _smoke_miss: float = -1.0
 var _hit_ids: Dictionary = {}
 ## Mermiyi atan (ölçüm için, CombatLog). Mermi varmadan silinmiş olabilir.
 var _source: Variant = null
@@ -59,6 +61,9 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		_client_visual_step(delta)
 		return
+	if _smoke_miss < 0.0:
+		# İlk karede mermi hâlâ atanın elindedir.
+		_smoke_miss = SmokeCover.get_miss_chance(global_position)
 
 	if homing_target != null:
 		if not is_instance_valid(homing_target):
@@ -167,7 +172,9 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 	if health == null or health.is_dead():
 		return
 	var previous: Node = CombatLog.swap_source(_source)
-	if not CombatStats.roll_hit(attack_bonus, target_3d):
+	# Yoğun dumanda sadece normal saldırı ıskalar, yetenek ıskalamaz.
+	var is_lost_in_smoke: bool = not is_skill and SmokeCover.roll_miss(_smoke_miss, target_3d)
+	if is_lost_in_smoke or not CombatStats.roll_hit(attack_bonus, target_3d):
 		CombatLog.swap_source(previous)
 		return
 	var status := target_3d.get_node_or_null("StatusEffects") as StatusEffectComponent

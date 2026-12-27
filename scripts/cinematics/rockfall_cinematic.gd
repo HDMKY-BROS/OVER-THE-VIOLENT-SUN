@@ -112,6 +112,8 @@ func _on_shot_started(sequence: Node, shot: CinematicShot) -> void:
 		&"blast":
 			stage.blast()
 			_since_blast = 0.0
+			if gate.mountain_break != null:
+				gate.mountain_break.cover()
 			RockfallDust.blast(self, barrel_point.global_position)
 			TopDownCamera.shake_active(0.8)
 			AudioManager.play_sfx_at(self, "explosion", barrel_point.global_position, 5.0, 0.9, 40.0)
@@ -123,6 +125,7 @@ func _on_shot_started(sequence: Node, shot: CinematicShot) -> void:
 			stage.return_to_ledge()
 			if sequence == far_sequence:
 				gate.start_lingering_dust(false)
+				gate.start_ground_smoke()
 		&"leave":
 			gate.start_lingering_dust(false)
 			stage.leave_plaza()
@@ -137,6 +140,7 @@ func _process(delta: float) -> void:
 		if _since_blast >= wave_delay and not _wave_sent:
 			_wave_sent = true
 			_send_wave()
+			gate.start_ground_smoke()
 	if _is_following_rocks:
 		rock_look.global_position = rock_look.global_position.lerp(gate.get_falling_point(), 1.0 - exp(-rock_follow_speed * delta))
 

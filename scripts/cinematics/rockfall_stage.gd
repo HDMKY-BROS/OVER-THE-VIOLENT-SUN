@@ -26,7 +26,8 @@ const CHEST: Vector3 = Vector3(0.0, 1.0, 0.0)
 @export var passing_soldiers: Node3D
 @export var duel_soldiers: Node3D
 @export var duel_goblins: Node3D
-## Kayalığın kenarı. Çocukların "Geri" çocuğu patlamada kaçtıkları yer. İlki fitili yakar.
+## Kayalığın kenarı. Çocukların "Geri" çocuğu patlamada kaçtıkları yer, "Son" çocuğu patlamadan
+## sonra geldikleri yer. İlki fitili yakar.
 @export var ledge_goblins: Node3D
 @export var barrel: Node3D
 @export var fuse_light: OmniLight3D
@@ -144,7 +145,9 @@ func blast() -> void:
 func return_to_ledge() -> void:
 	for i: int in _ledge.size():
 		var spot: Node3D = _spots(ledge_goblins)[i]
-		_ledge[i].move_along(PackedVector3Array([spot.global_position]), 3.0 + 0.4 * i)
+		# Kenarın bir kısmı koptu: "Son" işareti olan, oyuğun yanındaki sağlam yere gelir.
+		var place: Node3D = spot.get_node_or_null(^"Son") as Node3D
+		_ledge[i].move_along(PackedVector3Array([(place if place != null else spot).global_position]), 3.0 + 0.4 * i)
 		_ledge[i].face(_eye)
 		_shout(_ledge[i], 1.6 + 0.4 * i)
 	_strike_left = 2.0
