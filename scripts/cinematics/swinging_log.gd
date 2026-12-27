@@ -1,6 +1,7 @@
 class_name SwingingLog
 extends Node3D
-## Ağaca iki halatla asılı kütük: gergi halatı kesilince savrulur, hedefe çarpar, yere düşüp seker,
+## Ağaca iki halatla asılı kütük: gergi halatı kesilince kopup savrulur, bir an sonra kütük kendi
+## ağırlığıyla sallanır, hedefe çarpar, yere düşüp seker,
 ## dönerek son yerine yuvarlanır (issue #170). Fizik simülasyonu değildir, hep aynı yolu izler.
 ##
 ## Kütük haritadadır (CaravanWreck.ram_log), sahnedeki yeri son yeridir, çarpışma kutusu da oradadır. Ağ notu: sadece görüntüdür, her bilgisayarda yerelde çalışır.
@@ -8,7 +9,7 @@ extends Node3D
 signal struck
 signal landed
 
-enum State { RESTING, HELD, SWINGING, FLYING }
+enum State { RESTING, HELD, LOOSE, SWINGING, FLYING }
 
 const GRAVITY: float = 9.8
 
@@ -23,7 +24,11 @@ const GRAVITY: float = 9.8
 @export_range(10.0, 85.0, 1.0, "suffix:°") var pull_angle: float = 60.0
 ## En alt noktayı bu kadar geçince çarpar.
 @export_range(0.0, 60.0, 1.0, "suffix:°") var strike_angle: float = 22.0
-@export_range(0.2, 4.0, 0.05, "suffix:s") var fly_time: float = 1.15
+@export_range(0.2, 4.0, 0.05, "suffix:s") var fly_time: float = 1.3
+## Halat kopunca kütük bu kadar sonra harekete geçer.
+@export_range(0.0, 1.0, 0.01, "suffix:s") var loose_time: float = 0.25
+## Halat, bağlı olduğu yerden bu kadar uzakta kesilir.
+@export_range(0.1, 3.0, 0.05, "suffix:m") var cut_distance: float = 0.95
 ## Yere vurunca bu kadar seker.
 @export_range(0.0, 2.0, 0.05, "suffix:m") var bounce_height: float = 0.28
 ## Yerde kendi ekseninde kaç tam tur döner.
@@ -40,7 +45,11 @@ var _angle: float = 0.0
 var _speed: float = 0.0
 var _fly: float = 0.0
 var _from: Transform3D
+## İki askı halatı, kütükte kalan gergi parçası, ağaçta kalan parça.
 var _ropes: Array[MeshInstance3D] = []
+## Halat kopalı geçen süre.
+var _loose: float = 0.0
+var _cut_point: Vector3
 
 
 func _ready() -> void:
@@ -50,7 +59,7 @@ func _ready() -> void:
 	mesh.height = 1.0
 	mesh.radial_segments = 6
 	mesh.material = rope_material
-	for i: int in 3:
+	for i: int in 4:
 		var rope := MeshInstance3D.new()
 		rope.mesh = mesh
 		add_child(rope)
@@ -74,7 +83,9 @@ func hold() -> void:
 ## Gergi halatı koptu.
 func release() -> void:
 	if _state == State.HELD:
-		_state = State.SWINGING
+		_state = State.LOOSE
+		_loose = 0.0
+		_cut_point = tie_point.global_position.move_toward(_get_tail(), cut_distance)
 
 
 ## Hemen son yerine geçer.
@@ -87,7 +98,13 @@ func settle() -> void:
 
 func _process(delta: float) -> void:
 	match _state:
+		State.LOOSE:
+			_loose += delta
+			if _loose >= loose_time:
+				_state = State.SWINGING
+			_place_on_ropes()
 		State.SWINGING:
+			_loose += delta
 			_speed += -GRAVITY / rope_length * sin(_angle) * delta
 			_angle += _speed * delta
 			_place_on_ropes()
@@ -118,10 +135,34 @@ func _place_on_ropes() -> void:
 	_stretch(_ropes[0], pivot.global_position + along * 0.4, at + along)
 	_stretch(_ropes[1], pivot.global_position - along * 0.4, at - along)
 	if _state == State.HELD:
-		_stretch(_ropes[2], at - along * 1.3, tie_point.global_position)
+		_stretch(_ropes[2], _get_tail(), tie_point.global_position)
+		_ropes[3].hide()
 	else:
-		# Kopan halatın kalanı kütüğün arkasında savrulur.
-		_stretch(_ropes[2], at - along * 1.3, at - along * 1.3 - direction * 1.6 + Vector3.DOWN * 0.7)
+		_whip()
+
+
+## Gergi halatının kütükteki ucu.
+func _get_tail() -> Vector3:
+	return body.global_transform * Vector3(0.0, 0.0, half_length * 0.91)
+
+
+## Kopan halat: uzun parça gerginliğin boşalmasıyla kütüğe doğru savrulup sarkar, ağaçtaki kısa parça
+## yere düşer.
+func _whip() -> void:
+	var tail: Vector3 = _get_tail()
+	var snap: float = 1.0 - exp(-_loose * 9.0)
+	var back: Vector3 = _cut_point - tail
+	var length: float = back.length()
+	# Uç önce yukarı savrulur, sonra aşağı düşer.
+	var side: Vector3 = back.cross(Vector3.UP).normalized()
+	var end: Vector3 = back.normalized().lerp(Vector3.DOWN, clampf(_loose * 1.6 - 0.15, 0.0, 0.85)).normalized()
+	end += side * sin(_loose * 13.0) * 0.3 * exp(-_loose * 2.0) + Vector3.UP * sin(minf(_loose * 11.0, PI)) * 0.22
+	_stretch(_ropes[2], tail, tail + end.normalized() * length * lerpf(1.0, 0.62, snap))
+	var tie: Vector3 = tie_point.global_position
+	var stub: Vector3 = _cut_point - tie
+	var fall: float = clampf(_loose * 3.2, 0.0, 1.0)
+	var low: Vector3 = Vector3(stub.x, 0.0, stub.z).normalized() * stub.length() * 0.45 + Vector3.DOWN * stub.length() * 0.75
+	_stretch(_ropes[3], tie, tie + stub.lerp(low, fall * fall) - side * sin(fall * PI) * 0.3)
 
 
 func _place_in_air() -> void:

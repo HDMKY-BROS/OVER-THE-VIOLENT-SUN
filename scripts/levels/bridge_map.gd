@@ -4,7 +4,7 @@ extends Node3D
 ##
 ## Haritada yeni kahraman sistemi (Player + ArpgHeroData) oynanır. Bu script alt paneli kurar ve
 ## kahramanın öldürdüğü düşmanın ödülünü verir. Siviller, goblinler, kaya düşmesi ve
-## açılış sahnesi (RaidCinematic) kendi düğümlerindedir. Stat sistemi (Player.enable_stats) burada kapalıdır.
+## açılış sahnesi (CaravanRaid, BarokOpening) kendi düğümlerindedir. Stat sistemi (Player.enable_stats) burada kapalıdır.
 ##
 ## Ağ notu: harita şimdilik tek oyunculudur. Ödülü sadece sunucu verir (multiplayer.is_server()),
 ## panel sadece görüntüdür.
@@ -13,7 +13,7 @@ const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 
 @onready var _player: Player = $Player
 @onready var _enemies: Node3D = $Enemies
-@onready var _raid: RaidCinematic = $KervanBaskini
+@onready var _opening: BarokOpening = $BarokAcilisi
 
 
 func _ready() -> void:
@@ -32,7 +32,7 @@ func _ready() -> void:
 	$CivilianManager/CivilianCounter.add_to_group(CinematicDirector.HUD_GROUP)
 	if multiplayer.is_server():
 		_enemies.child_entered_tree.connect(_on_enemy_added)
-	_raid.open()
+	_opening.open()
 
 
 ## Sunucuda çalışır.

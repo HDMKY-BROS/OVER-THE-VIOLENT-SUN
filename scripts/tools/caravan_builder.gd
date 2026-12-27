@@ -67,6 +67,9 @@ func _run() -> void:
 	_save(_build_wreck(), "caravan_wreck")
 	_save(_build_log(), "ram_log")
 	_save(await _build_harness(), "horse_harness")
+	# Aynı arabaların başka yüklüsü: konvoy kopya gibi durmasın.
+	_save(_build_wagon(true), "caravan_wagon_b")
+	_save(_build_cart(true), "caravan_cart_b")
 	quit()
 
 
@@ -83,7 +86,8 @@ const A_WHEEL_X: float = 1.16
 const CURTAIN_TOP: float = 2.86
 const CURTAIN_Z: float = 1.74
 
-func _build_wagon() -> Node3D:
+## other_load: tavanda denkler yerine sandıklar ve variller.
+func _build_wagon(other_load: bool = false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CaravanWagon"
 	# Şasi: iki uzun kiriş, dingil yatakları ve dingiller.
@@ -98,7 +102,10 @@ func _build_wagon() -> Node3D:
 	_build_wagon_front()
 	_build_wagon_roof()
 	_shafts(-A_HALF_LENGTH - 0.25, -5.05, 0.62)
-	_build_wagon_luggage()
+	if other_load:
+		_build_wagon_crates()
+	else:
+		_build_wagon_luggage()
 	_tube(&"WoodDark", Vector3(-1.0, CURTAIN_TOP, CURTAIN_Z), Vector3(1.0, CURTAIN_TOP, CURTAIN_Z), 0.025, 6)
 	_commit(root, "Body")
 	for side: int in [-1, 1]:
@@ -198,6 +205,18 @@ func _build_wagon_luggage() -> void:
 			_tube(&"Rope", line[i], line[i + 1], 0.022, 5)
 
 
+## Tavandaki öteki yük: sandıklar, yatık variller, birkaç çuval.
+func _build_wagon_crates() -> void:
+	var y: float = A_ROOF + 0.115
+	_model(CRATE, Transform3D(Basis(Vector3.UP, 0.12).scaled(Vector3.ONE * 3.4), Vector3(-0.52, y, -1.10)), &"WoodLight")
+	_model(CRATE, Transform3D(Basis(Vector3.UP, -0.22).scaled(Vector3.ONE * 2.7), Vector3(0.46, y, -1.16)), &"Wood")
+	for i: int in 2:
+		_model(BARREL, Transform3D(Basis(Vector3.BACK, PI * 0.5).scaled(Vector3.ONE * 0.52), Vector3(0.36, y + 0.24, -0.34 + i * 0.52)), &"Barrel")
+	_roll(&"CanvasRed", Vector3(-0.98, y + 0.16, 0.86), Vector3(0.40, y + 0.16, 0.98), 0.16)
+	_sack(&"CanvasDark", Transform3D(Basis(Vector3.UP, 0.5), Vector3(-0.62, y + 0.24, -0.20)), Vector3(0.70, 0.50, 0.66))
+	_sack(&"Canvas", Transform3D(Basis(Vector3.UP, -0.4), Vector3(0.72, y + 0.20, 1.24)), Vector3(0.58, 0.42, 0.62))
+
+
 ## Arka açıklığın yanında toplanıp iple bağlanmış kalın perde. Asıldığı yerden (sıfır noktası) sallanır.
 func _curtain(side: int) -> void:
 	var rings: Array[PackedVector3Array] = []
@@ -237,15 +256,22 @@ const CARGO: Array[String] = ["Crate", "Barrel", "SackA", "SackB"]
 const CART_TRACE: Vector3 = Vector3(0.34, 0.91, -1.50)
 const CART_REIN: Array[Vector3] = [Vector3(0.72, 1.40, -1.42), Vector3(0.74, 1.30, -1.48), Vector3(0.76, 0.55, -1.52), Vector3(0.78, 0.02, -1.70), Vector3(0.62, 0.02, -2.30)]
 
-func _build_cart() -> Node3D:
+## other_load: sandık ve varil yerine üstü bezle örtülü yüksek yük.
+func _build_cart(other_load: bool = false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CaravanCart"
 	_cart_frame(1.0)
 	for side: int in [-1, 1]:
 		_planks_wall(side * (B_HALF_WIDTH + 0.02), B_FLOOR, B_FLOOR + 0.52, -B_HALF_LENGTH, B_HALF_LENGTH, 3)
 	_shafts(-B_HALF_LENGTH + 0.1, -4.45, 0.60)
-	for part: String in CARGO:
-		_cargo(part)
+	if other_load:
+		_bundle(&"CanvasDark", Transform3D(Basis(Vector3.UP, 0.04), Vector3(-0.02, B_FLOOR + 0.38, 0.10)), Vector3(1.36, 0.76, 1.10))
+		_bundle(&"Canvas", Transform3D(Basis(Vector3.UP, -0.16), Vector3(0.08, B_FLOOR + 0.98, 0.16)), Vector3(1.00, 0.46, 0.84))
+		_sack(&"CanvasDark", Transform3D(Basis(Vector3.UP, 0.7), Vector3(-0.36, B_FLOOR + 0.24, 1.02)), Vector3(0.60, 0.48, 0.52))
+		_roll(&"CanvasRed", Vector3(-0.10, B_FLOOR + 0.18, 1.12), Vector3(0.66, B_FLOOR + 0.18, 1.02), 0.16)
+	else:
+		for part: String in CARGO:
+			_cargo(part)
 	_commit(root, "Body")
 	_torn_straps(CART_TRACE, CART_REIN, -3.64)
 	_commit(root, "TornStraps")

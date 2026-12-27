@@ -201,20 +201,25 @@ const BURNED_RADII := Vector2(55, 40)
 
 # --- İşaret noktaları ---
 ## Kahraman başlangıcı: arabasının arkası, Kral Yolu'nun kenarı.
-const PLAYER_START := Vector2(-171.8, 100)
+const PLAYER_START := Vector2(-177.95, 102.92)
 ## HordeSpawner'ın kullandığı 3 krater (başlangıca yakın, A-B arası).
 const SPAWN_POINTS: Array[Vector2] = [Vector2(-150, 80), Vector2(-75, 55), Vector2(-120, -55)]
 ## Diğer yanık kraterler (ileride güneş yaratığı spawn'u, issue listesi 12).
 const CRATERS: Array[Vector2] = [Vector2(0, -35), Vector2(-30, 100), Vector2(75, -80), Vector2(98, 95)]
 const MONUMENT_POS := Vector2(8, -9)
 ## Kervan arabaları, önden arkaya: [ad, sahne, Kral Yolu üstündeki x, yola göre yana kayma (m, + güney),
-## yön sapması (derece)]. İlk ikisinin yeri açılış sahnesine bağlıdır (raid_cinematic.tscn).
+## yön sapması (derece)]. İlk dördünün yeri açılış sahnesine bağlıdır (caravan_raid.tscn). Konvoy
+## haritanın batı ucuna, ağaçların arkasına kadar uzanır: sonu görünmesin.
 const CARAVAN_CARTS: Array[Array] = [
 	["OndekiAraba", "caravan_wreck", -160.6, -0.4, 0.0],
-	["BizimAraba", "caravan_wagon", -170.1, 0.8, 0.0],
-	["YukArabasi1", "caravan_cart", -181.9, -0.3, 0.0],
-	["KapaliAraba", "caravan_wagon", -192.4, 0.4, 2.0],
-	["YukArabasi2", "caravan_cart", -202.4, -0.4, -3.0],
+	["YukArabasi1", "caravan_cart", -168.3, -2.0, 4.0],
+	["BizimAraba", "caravan_wagon", -176.3, 0.9, 0.0],
+	["YukArabasi2", "caravan_cart_b", -188.6, -0.4, 2.0],
+	["KapaliAraba1", "caravan_wagon_b", -199.0, 0.5, -2.0],
+	["YoldanCikan", "caravan_cart", -209.0, 3.4, -40.0],
+	["KapaliAraba2", "caravan_wagon", -217.5, -0.4, 2.0],
+	["YukArabasi3", "caravan_cart_b", -227.2, 0.4, -3.0],
+	["KapaliAraba3", "caravan_wagon_b", -237.2, -0.4, 3.0],
 ]
 const ANIMAL_SPOTS: Array[Vector2] = [Vector2(-226, -132), Vector2(-160, -146), Vector2(-30, -148), Vector2(-82, 12), Vector2(-130, 136), Vector2(-42, 62), Vector2(95, 115), Vector2(70, -40)]
 ## Bölge merkezleri (krokideki harfler): [ad, konum, açıklama].
@@ -237,7 +242,7 @@ const REGIONS: Array = [
 ]
 ## Saklanan sivil grupları: [bölge, konum, kişi sayısı]. Toplam 20.
 const CIVILIAN_SPOTS: Array = [
-	["A", Vector2(-180.8, 102.9), 2], ["C", Vector2(-190, -22), 5], ["E", Vector2(10, -100), 4],
+	["A", Vector2(-186.9, 105.9), 2], ["C", Vector2(-190, -22), 5], ["E", Vector2(10, -100), 4],
 	["G", Vector2(15, 125), 4], ["D", Vector2(-56, -24), 3], ["B", Vector2(-116, 42), 2],
 ]
 ## Loot / inceleme noktaları: [bölge, konum]. Dağdakiler en yakın patika/platforma çekilir.

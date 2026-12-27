@@ -14,6 +14,7 @@ const GROUND_RAY: float = 6.0
 const FIGHT_LUNGE: float = 0.55
 const HORSE_SCENE: PackedScene = preload("res://assets/models/animals/Horse.glb")
 const HORSE_HEIGHT: float = 2.35
+const GOBLIN_HAND: StringName = &"handslot.r"
 
 ## Yürüme hızı (m/s).
 var speed: float = 5.0
@@ -22,6 +23,7 @@ var _human: HumanModel
 ## Goblin, kahraman ya da at.
 var _rig: StylizedRig
 var _is_goblin: bool = false
+var _knees: KneeBend
 var _is_dead: bool = false
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_index: int = 0
@@ -122,6 +124,33 @@ func strike() -> void:
 		_rig.trigger_attack_anim()
 	else:
 		_human.play_action(HumanModel.ATTACK_CLIP, 1.4)
+
+
+## Tek bir hareketi verilen hızda oynar (bkz. StylizedRig.play_step).
+func perform(step: Dictionary) -> void:
+	_rig.play_step(step)
+
+
+## Goblinin sağ eline kısa, geniş bir satır verir.
+func hold_cleaver() -> void:
+	var cleaver := SwordModel.new()
+	cleaver.blade_length = 0.55
+	cleaver.blade_width = 0.2
+	cleaver.gold_color = Color(0.2, 0.17, 0.14)
+	cleaver.rune_color = cleaver.steel_color
+	cleaver.rune_glow = 0.0
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = GOBLIN_HAND
+	_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(hand)
+	hand.add_child(cleaver)
+
+
+## Dizlerini kırar: kalça depth metre alçalır, ayaklar yerinde kalır (sadece Mixamo kahramanı).
+func bend_knees(depth: float) -> void:
+	if _knees == null:
+		_knees = KneeBend.new()
+		_rig.find_children("*", "Skeleton3D", true, false)[0].add_child(_knees)
+	_knees.depth = depth
 
 
 ## Kahraman bir yeteneğinin hareketini yapar. Etkisi yoktur, sadece görüntü.

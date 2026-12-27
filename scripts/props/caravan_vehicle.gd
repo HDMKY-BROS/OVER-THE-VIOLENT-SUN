@@ -30,6 +30,8 @@ const MAX_SWAY: float = 0.16
 @export var torn_straps: Node3D
 ## Arka açıklığın perdeleri (kapalı arabada). Asıldıkları yerden sallanırlar.
 @export var curtains: Array[Node3D] = []
+## Küçük parçalar (perde, kopuk koşum) kameradan bu kadar uzakta çizilmez.
+@export_range(0.0, 200.0, 1.0, "suffix:m") var detail_range: float = 45.0
 
 var _horse: StageActor
 var _loops: Node3D
@@ -41,6 +43,9 @@ var _sway_speed: float = 0.0
 
 func _ready() -> void:
 	set_process(false)
+	for part: Node3D in curtains + [torn_straps]:
+		if part is GeometryInstance3D:
+			(part as GeometryInstance3D).visibility_range_end = detail_range
 
 
 ## Arabayı distance metre ilerletmiş gibi tekerlekleri çevirir, perdeyi hafifçe sallar.
