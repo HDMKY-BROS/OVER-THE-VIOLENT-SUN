@@ -56,6 +56,7 @@
 [ext_resource type="PackedScene" path="res://scenes/cinematics/cinematic_director.tscn" id="52_cine"]
 [ext_resource type="Script" path="res://scripts/cinematics/cinematic_shot.gd" id="53_shot"]
 [ext_resource type="PackedScene" path="res://scenes/cinematics/rockfall_cinematic.tscn" id="54_rock"]
+[ext_resource type="PackedScene" path="res://scenes/cinematics/raid_cinematic.tscn" id="57_raid"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_f43kd"]
 
@@ -3802,7 +3803,7 @@ max_alive = 6
 respawn_delay = 15.0
 
 [node name="Player" parent="." unique_id=601426033 instance=ExtResource("2_x1jei")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -186, 0, 102)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -170.6, 0, 101)
 
 [node name="TopDownCamera" parent="." unique_id=1430347474 node_paths=PackedStringArray("target") instance=ExtResource("3_agkkk")]
 target = NodePath("../Player")
@@ -4411,3 +4412,15 @@ gate = NodePath("..")
 hero_head = NodePath("../Sinematik/KahramanYani/Bas")
 hero_shoulder = NodePath("../Sinematik/KahramanYani/OmuzKamera")
 exit_point = NodePath("../SoldierRallyPoint")
+
+[node name="KervanBaskini" parent="." node_paths=PackedStringArray("director", "player", "spawner", "hero_head", "caravan_cart") instance=ExtResource("57_raid")]
+editor_description = "Açılış sahnesi (issue #170): scripts/cinematics/raid_cinematic.gd. Bakış noktaları, süreler ve görüntü oyuncuları bu sahnenin içinde."
+director = NodePath("../GecitDuzeni/Sinematik")
+player = NodePath("../Player")
+spawner = NodePath("../GoblinSpawner")
+hero_head = NodePath("../GecitDuzeni/Sinematik/KahramanYani/Bas")
+caravan_cart = NodePath("../Level/Props/Caravan/Cart4")
+cleared_bushes = Dictionary[NodePath, PackedInt32Array]({
+NodePath("../Level/Nature/WestBushes/Bush_1"): PackedInt32Array(174, 1630, 1784, 1791, 2069),
+NodePath("../Level/Nature/WestBushes/Bush_2"): PackedInt32Array(15, 877, 925, 2139, 2261, 3089)
+})

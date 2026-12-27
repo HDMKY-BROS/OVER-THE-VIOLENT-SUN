@@ -1,9 +1,9 @@
 class_name StageActor
 extends Node3D
-## Sinematikte koşan, dövüşen görüntü goblin, asker ya da sivil (issue #169).
+## Sinematikte koşan, dövüşen görüntü goblin, asker, sivil, kahraman ya da at (issue #169, #170).
 ##
 ## Sadece görüntüdür: canı, çarpışması, grubu yoktur. Sayaca, spawner'a ve ödüle karışmaz.
-## Yönetimi RockfallStage'dedir. Her bilgisayarda yerelde çalışır.
+## Yönetimi RockfallStage ve RaidStage'dedir. Her bilgisayarda yerelde çalışır.
 
 signal arrived
 
@@ -12,12 +12,17 @@ const TURN_SPEED: float = 9.0
 const ARRIVE_DISTANCE: float = 0.35
 const GROUND_RAY: float = 6.0
 const FIGHT_LUNGE: float = 0.55
+const HORSE_SCENE: PackedScene = preload("res://assets/models/animals/Horse.glb")
+const HORSE_HEIGHT: float = 2.35
 
 ## Yürüme hızı (m/s).
 var speed: float = 5.0
 
 var _human: HumanModel
-var _goblin: StylizedRig
+## Goblin, kahraman ya da at.
+var _rig: StylizedRig
+var _is_goblin: bool = false
+var _is_dead: bool = false
 var _path: PackedVector3Array = PackedVector3Array()
 var _path_index: int = 0
 var _velocity: float = 0.0
@@ -36,7 +41,8 @@ static func create_goblin(archetype_id: String) -> StageActor:
 	var actor := StageActor.new()
 	var archetype := EnemyArchetype.new()
 	archetype.id = archetype_id
-	actor._goblin = EnemyVisualBuilder.apply_enemy_visuals(actor, null, archetype)
+	actor._is_goblin = true
+	actor._rig = EnemyVisualBuilder.apply_enemy_visuals(actor, null, archetype)
 	return actor
 
 
@@ -52,8 +58,27 @@ static func create_human(kind: HumanModel.Kind, look_name: String) -> StageActor
 	return actor
 
 
+## Kahraman modeli ve kendi animasyonları. Yerdeki seçim halkası gösterilmez.
+static func create_hero(hero: ArpgHeroData) -> StageActor:
+	var actor := StageActor.new()
+	actor._rig = HeroVisualBuilder.apply_hero_visuals(actor, null, hero)
+	for part: Node in actor._rig.get_children():
+		if part is MeshInstance3D and (part as MeshInstance3D).mesh is PlaneMesh:
+			(part as MeshInstance3D).hide()
+	return actor
+
+
+## tint: aynı model, farklı renkte atlar için.
+static func create_horse(tint: Color) -> StageActor:
+	var actor := StageActor.new()
+	actor._rig = StylizedRig.new()
+	actor.add_child(actor._rig)
+	actor._rig.bind_glb_model(HORSE_SCENE, HORSE_HEIGHT, tint, ["Idle", "Idle_2"], ["Gallop"], ["Idle_HitReact1"], ["Gallop_Jump"])
+	return actor
+
+
 func is_goblin() -> bool:
-	return _goblin != null
+	return _is_goblin
 
 
 func move_along(path: PackedVector3Array, new_speed: float) -> void:
@@ -88,10 +113,31 @@ func stop_fighting() -> void:
 
 
 func strike() -> void:
-	if _goblin != null:
-		_goblin.trigger_attack_anim()
+	if _rig != null:
+		_rig.trigger_attack_anim()
 	else:
 		_human.play_action(HumanModel.ATTACK_CLIP, 1.4)
+
+
+## Yere yığılır ve öyle kalır (sadece insan).
+func die() -> void:
+	stop_fighting()
+	stop()
+	_is_dead = true
+	if _human != null:
+		_human.play_death()
+
+
+## Eğilip korkar. time: ne kadar sürer.
+func cower(time: float) -> void:
+	if _human != null and not _is_dead:
+		_human.play_action(HumanModel.DUCK_CLIP, HumanModel.DUCK_LENGTH / time)
+
+
+## Nefes nefese durur: rate 1'den büyükse bekleme animasyonu hızlanır.
+func pant(rate: float) -> void:
+	if _human != null:
+		_human.idle_rate = rate
 
 
 ## Patlamada irkilir: durur, goblin yana sarsılır, asker eğilir.
@@ -106,6 +152,8 @@ func startle(time: float, from: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	if _is_dead:
+		return
 	if _freeze_left > 0.0:
 		_freeze_left -= delta
 		_turn_to(_face_at, delta)

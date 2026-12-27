@@ -201,7 +201,7 @@ const BURNED_RADII := Vector2(55, 40)
 
 # --- İşaret noktaları ---
 ## Kahraman başlangıcı: kervanın ortası, Kral Yolu üstünde.
-const PLAYER_START := Vector2(-186, 102)
+const PLAYER_START := Vector2(-170.6, 101)
 ## HordeSpawner'ın kullandığı 3 krater (başlangıca yakın, A-B arası).
 const SPAWN_POINTS: Array[Vector2] = [Vector2(-150, 80), Vector2(-75, 55), Vector2(-120, -55)]
 ## Diğer yanık kraterler (ileride güneş yaratığı spawn'u, issue listesi 12).

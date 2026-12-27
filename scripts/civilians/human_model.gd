@@ -23,6 +23,8 @@ const DEATH_CLIP: StringName = &"Death"
 const ATTACK_CLIP: StringName = &"Sword_Attack"
 const FLINCH_CLIP: StringName = &"RecieveHit"
 const DUCK_CLIP: StringName = &"PickUp"
+## DUCK_CLIP'in uzunluğu (s).
+const DUCK_LENGTH: float = 1.25
 ## Gizlenen parçalar: köylünün asası ve sivri omuzluğu olmasın.
 const HIDDEN_PARTS: Array[StringName] = [&"Cleric_Staff", &"ShoulderPads"]
 ## Boy ölçülürken sayılmayan parça.
@@ -58,6 +60,9 @@ const TELEPORT_SPEED: float = 30.0
 ## Açıksa gittiği yöne kendisi döner, durunca ilk yönüne geri döner. Sivilde kapalı: gövdesini
 ## Civilian döndürür.
 @export var turns_to_movement: bool = false
+
+## Beklerken animasyonun hızı. Sinematikte nefes nefese duran asker için artar.
+var idle_rate: float = 1.0
 
 var _anim: AnimationPlayer
 var _speed: float = 0.0
@@ -163,7 +168,7 @@ func _physics_process(delta: float) -> void:
 
 func _update_clip() -> void:
 	var clip: StringName = IDLE_CLIPS[kind]
-	var rate: float = 1.0
+	var rate: float = idle_rate
 	if _speed > RUN_SPEED:
 		clip = RUN_CLIPS[kind]
 		rate = clampf(_speed / RUN_CLIP_SPEED, 0.6, 1.5)
