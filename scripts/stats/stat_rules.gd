@@ -71,6 +71,8 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(1, 100) var health_per_downed_point: int = 10
 ## Bu kadar puan altına inen ölür (3.5: -10).
 @export_range(1, 50) var death_points: int = 10
+## Düşüren vuruş canı en fazla bu kadar puan eksiye indirir, fazlası sayılmaz (issue #147).
+@export_range(1, 10) var fall_points: int = 1
 ## Can çekişirken bir tur.
 @export_range(0.5, 30.0, 0.5, "suffix:s") var downed_turn_seconds: float = 3.0
 ## Her tur kendiliğinden stabil olma ihtimali.
@@ -96,6 +98,8 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## Kaldıran ya da yerdeki hasar alınca ilerleme bu hıza düşer ve bu kadar sürer.
 @export_range(0.0, 1.0, 0.05) var revive_hurt_speed: float = 0.5
 @export_range(0.0, 10.0, 0.1, "suffix:s") var revive_hurt_seconds: float = 1.0
+## Kaldırılan ya da İkinci Nefes'le kalkan bu kadar süre hasar almaz (issue #147).
+@export_range(0.0, 10.0, 0.1, "suffix:s") var revive_protection_seconds: float = 1.5
 
 @export_group("Ölüm ve hayatta kalma")
 ## Normal modda ölünce kaybedilen: seviyenin toplam XP'sinin ve altının oranı.

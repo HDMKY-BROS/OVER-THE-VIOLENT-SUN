@@ -5,7 +5,8 @@ extends Node
 ## Haritanın altına "MissionState" adıyla eklenir, setup() ile bağlanır (CombatTestMap).
 ##
 ## Test botları (issue #87) görev kurallarına girmez: ölünce bedel, ceset ve yeni karakter seçimi yoktur, görev
-## bitince canlanırlar. Görev, bütün gerçek oyuncular ölünce başarısız olur.
+## bitince canlanırlar. Görev, bütün gerçek oyuncular ölünce başarısız olur. Botlar dahil ayakta kimse kalmadıysa
+## yerdeki oyuncular beklemeden ölür (issue #147), yoksa Stabil olan sonsuza kadar yerde kalırdı.
 ##
 ## Hayatta kalma denemesinde (SurvivalRun, issue #146) ölümün bedeli ve ceset yoktur, Hardcore da geçmez.
 ##
@@ -101,6 +102,7 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
 	var playing: Array[Player] = _map.get_real_players().filter(func(p: Player) -> bool: return not _choosing.has(p))
+	_end_hopeless_fight()
 	if playing.is_empty() or playing.any(func(p: Player) -> bool: return not p.health.is_dead()):
 		_wipe_timer = 0.0
 		return
@@ -116,6 +118,18 @@ func _physics_process(delta: float) -> void:
 	if _wipe_timer >= WIPE_DELAY:
 		_wipe_timer = 0.0
 		_end_mission()
+
+
+## Sunucuda çalışır: herkes yerdeyse ve hiçbir oyuncu İkinci Nefes kullanamıyorsa yerdeki oyuncular ölür.
+## Aciz ve İnatçı ayakta sayılır. Botlar İkinci Nefes kullanmaz, ama ayaktaki bot oyuncuyu kaldırabilir.
+func _end_hopeless_fight() -> void:
+	if _map.get_all_players().any(func(p: Player) -> bool: return p.health.can_be_hit()):
+		return
+	var lying: Array[Player] = _map.get_real_players().filter(func(p: Player) -> bool: return p.is_lying())
+	if lying.any(func(p: Player) -> bool: return p.downed.has_second_wind):
+		return
+	for player: Player in lying:
+		player.health.set_health(player.health.death_threshold)
 
 
 func _is_survival() -> bool:

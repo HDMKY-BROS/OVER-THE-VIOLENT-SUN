@@ -34,6 +34,9 @@ var current_health: int = 0
 ## Yere düşebilen kahramanda DownedState bunu eksi yapar (issue #85).
 var death_threshold: int = 0
 
+## Yere düşebilen kahramanda DownedState kendini buraya yazar (issue #147). Düşman, sivil ve eski haritalarda null.
+var downed: DownedState
+
 ## Gelen hasarı candan önce emen geçici kalkan ve kaçınma dokunulmazlığı (i-frame).
 var current_shield: int = 0
 var _shield_timer: float = 0.0
@@ -76,8 +79,24 @@ func set_protected(value: bool, linger: float = 0.0) -> void:
 	_protection_left = 0.0 if value else linger
 
 
+## Sunucu çağırır: seconds boyunca hasar sessizce yok sayılır (kaldırılan kahraman).
+func protect_for(seconds: float) -> void:
+	if multiplayer.is_server():
+		_protection_left = maxf(_protection_left, seconds)
+
+
 func is_dead() -> bool:
 	return current_health <= death_threshold
+
+
+## Ölmemiş ve yerde değil. Yerdeki kahramana hiçbir hasar işlemez, düşmanlar da onu hedef almaz.
+func can_be_hit() -> bool:
+	return not is_dead() and not is_lying()
+
+
+## Kahraman yerde mi? Yere düşme sistemi yoksa hep false.
+func is_lying() -> bool:
+	return downed != null and downed.is_lying()
 
 
 ## Sunucuda çalışır: kahraman veya düşman tipine göre maksimum can ve zırhı ayarlar.
@@ -135,7 +154,7 @@ func set_health(value: int) -> void:
 func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = false) -> int:
 	if not multiplayer.is_server():
 		return 0
-	if amount <= 0 or is_dead():
+	if amount <= 0 or not can_be_hit():
 		return 0
 	if _is_protected or _protection_left > 0.0:
 		return 0
@@ -163,12 +182,15 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 
 	if remaining > 0:
 		var old_health: int = current_health
-		current_health = maxi(current_health - remaining, death_threshold)
+		var lowest: int = downed.get_lowest_health_after_hit() if downed != null else death_threshold
+		current_health = maxi(current_health - remaining, lowest)
 		health_changed.emit(current_health, max_health)
 		CombatLog.report_damage(get_parent(), old_health - current_health)
 
+	# DownedState bu sinyalde 3 Yara'lı kahramanı öldürebilir, died ikinci kez yayılmasın.
+	var is_fatal: bool = is_dead()
 	damaged.emit(final_damage, is_critical)
-	if is_dead():
+	if is_fatal:
 		_die()
 
 	return final_damage

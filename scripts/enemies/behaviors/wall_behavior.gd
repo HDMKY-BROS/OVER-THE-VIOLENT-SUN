@@ -1,7 +1,7 @@
 class_name WallBehavior
 extends EnemyBehavior
 ## Duvar (issue #86): yavaş yürür, menzile girince de durmaz, hedefe dayanana kadar ilerler ve değdiği
-## oyuncuyu hafifçe iter. Diğer düşmanlar ona yol verir, böylece dar yerde yolu tıkar.
+## ayaktaki oyuncuyu hafifçe iter. Diğer düşmanlar ona yol verir, böylece dar yerde yolu tıkar.
 ##
 ## Ağ notu: sadece sunucuda çalışır. İtilen oyuncunun yeri istemciye Player.NetSync ile gider.
 
@@ -29,7 +29,7 @@ func holds_position(target: Node3D) -> bool:
 
 func tick(delta: float) -> void:
 	var forward: Vector3 = -_enemy.global_basis.z.normalized()
-	for player: Player in _get_players(true):
+	for player: Player in _get_players():
 		var offset: Vector3 = _flat_offset(_enemy.global_position, player.global_position)
 		var distance: float = offset.length()
 		if distance < 0.01 or distance > _get_contact_distance() + PUSH_GAP:

@@ -35,7 +35,7 @@ func damaged() -> void:
 
 
 func pick_target() -> Node3D:
-	var players: Array[Player] = _get_players(false)
+	var players: Array[Player] = _get_players()
 	var nearest: Node3D = _enemy._find_nearest_target()
 	if players.size() < 2 or not (nearest is Player):
 		return nearest

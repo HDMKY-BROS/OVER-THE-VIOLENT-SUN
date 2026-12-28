@@ -31,7 +31,7 @@ var _circle_time: float = 0.0
 
 func pick_target() -> Node3D:
 	var nearest: Node3D = _enemy._find_nearest_target()
-	var players: Array[Player] = _get_players(false)
+	var players: Array[Player] = _get_players()
 	if not (nearest is Player) or players.size() < 2:
 		return nearest
 	var lowest_ac: int = 1000

@@ -386,7 +386,7 @@ func is_siege_active() -> bool:
 	return siege_enabled and not is_survival
 
 
-## Her kahramanın dibindeki düşmanları sayar ve bonusu kahramana yazar. Vuruşta CombatStats okur.
+## Her kahramanın dibindeki düşmanları sayar ve bonusu kahramana yazar, yerdekine 0. Vuruşta CombatStats okur.
 func _update_siege() -> void:
 	var points := PackedVector2Array()
 	if is_siege_active():
@@ -400,7 +400,7 @@ func _update_siege() -> void:
 		for point: Vector2 in points:
 			if point.distance_squared_to(center) <= radius_squared:
 				count += 1
-		player.net_siege = 0 if player.health.is_dead() else StatRules.siege_bonus(count)
+		player.net_siege = 0 if not player.health.can_be_hit() else StatRules.siege_bonus(count)
 
 
 ## Sadece yakın dövüşe girebilen düşman kuşatır. can_process: F2 > "Dondur" ile durdurulan sayılmaz.

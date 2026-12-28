@@ -104,7 +104,8 @@ func _apply_tick() -> void:
 		offset.y = 0.0
 		if offset.length() <= radius:
 			var h := heal_target.get_node_or_null("Health") as Health
-			if h != null and not h.is_dead():
+			# Yerdeki kahraman kendi alanıyla bedavaya kalkmasın (issue #147).
+			if h != null and not h.is_dead() and not h.is_lying():
 				var gained: int = h.heal(heal_per_tick)
 				if gained > 0:
 					VfxHelper.spawn_floating_text(get_parent(), heal_target.global_position, "+%d" % gained, Color(0.35, 0.95, 0.45))
@@ -182,7 +183,7 @@ func _apply_burst() -> void:
 
 func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 	var health := target_3d.get_node_or_null("Health") as Health
-	if health == null or health.is_dead():
+	if health == null or not health.can_be_hit():
 		return
 	var status := target_3d.get_node_or_null("StatusEffects") as StatusEffectComponent
 	var was_frozen: bool = status != null and status.is_frozen()
