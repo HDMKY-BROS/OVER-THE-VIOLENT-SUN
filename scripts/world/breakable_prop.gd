@@ -32,7 +32,7 @@ func shatter(_breaker: Player = null) -> void:
 		return
 	is_broken = true
 	remove_from_group("breakables")
-	AudioManager.play_sfx("melee_hit", -5.0)
+	AudioManager.play_combat("melee_hit", global_position, -5.0)
 	TopDownCamera.shake_active(0.15)
 
 	var parent_node: Node = get_parent()

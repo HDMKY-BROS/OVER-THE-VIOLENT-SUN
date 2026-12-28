@@ -23,6 +23,7 @@ var _pause: float = 0.0
 
 
 func _ready() -> void:
+	_voice.bus = SfxLibrary.VOICE_BUS
 	stop()
 
 
@@ -74,7 +75,6 @@ func _show_next() -> void:
 	_box.show()
 	if line.voice != null:
 		_voice.stream = line.voice
-		_voice.volume_db = linear_to_db(maxf(SettingsManager.sfx_volume, 0.0001))
 		_voice.play()
 		_left = maxf(_left, line.voice.get_length())
 	line_shown.emit(line)

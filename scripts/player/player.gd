@@ -192,10 +192,10 @@ const SWING_RANGE_TOLERANCE: float = 0.65
 const COMBO_RESET_TIME: float = 1.5
 ## Kılıç izi isabetten bu kadar önce başlar (sn).
 const SLASH_ARC_LEAD: float = 0.05
-## Başkasının (bot, müttefik) savurması bu mesafeden uzaksa duyulmaz (m).
-const SWING_HEARING_DISTANCE: float = 14.0
 const SLASH_COLORS: Dictionary = {"barok": Color(1.0, 0.66, 0.2), "korgath": Color(0.95, 0.2, 0.1)}
 var _swing_target: Enemy
+## Sunucuda: savurmanın hasarı şu an veriliyor. İsabet sesini Enemy değil bu kahraman çalar.
+var is_landing_swing: bool = false
 var _is_swinging: bool = false
 var _swing_timer: float = 0.0
 var _has_swing_arc: bool = false
@@ -515,7 +515,7 @@ func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
 	_cancel_swing()
 	var start_pos: Vector3 = global_position
 	health.set_invulnerable(0.38)
-	AudioManager.play_sfx("swing", -4.0)
+	AudioManager.play_combat("swing", global_position, -4.0, 1.0, is_locally_controlled())
 	if _hero_rig != null:
 		_hero_rig.trigger_roll_anim()
 	_turn_towards(dir, 1.0)
@@ -1167,13 +1167,13 @@ func _play_cast_feedback(skill_id: String) -> void:
 	match arpg_hero_data.id:
 		"korgath":
 			if skill_id == "korgath_w":
-				AudioManager.play_sfx("stagger_shatter", -5.0, 0.72)
+				AudioManager.play_combat("stagger_shatter", global_position, -5.0, 0.72, is_locally_controlled())
 			else:
-				AudioManager.play_sfx("slam", -5.0, 0.78)
+				AudioManager.play_combat("slam", global_position, -5.0, 0.78, is_locally_controlled())
 		"aelira":
-			AudioManager.play_sfx("swing", -9.0, 1.32)
+			AudioManager.play_combat("swing", global_position, -9.0, 1.32, is_locally_controlled())
 		_:
-			AudioManager.play_sfx("slam" if skill_id.ends_with("_r") else "swing", -5.0)
+			AudioManager.play_combat("slam" if skill_id.ends_with("_r") else "swing", global_position, -5.0, 1.0, is_locally_controlled())
 	var shake: float = _hero_rig.get_cast_shake(skill_id) if _hero_rig != null else 0.0
 	if shake > 0.0 and is_locally_controlled():
 		TopDownCamera.shake_active(shake)
@@ -1471,12 +1471,15 @@ func _finish_swing() -> void:
 		return
 	var hit_position: Vector3 = target_enemy.global_position
 	var previous: Node = CombatLog.swap_source(self)
-	if _attack.try_attack(target_enemy.health):
+	is_landing_swing = true
+	var has_attacked: bool = _attack.try_attack(target_enemy.health)
+	is_landing_swing = false
+	if has_attacked:
 		_combo_step = (step + 1) % _hero_rig.get_combo_size()
 		# Yavaş saldırıda kombo iki vuruş arasında sıfırlanmasın.
 		_combo_timer = maxf(COMBO_RESET_TIME, 1.0 / maxf(_attack.attack_speed, 0.1) + 0.5)
 		if _attack.last_attack_hit:
-			# Düşmanın parlaması ve ortak vuruş sesi Enemy._on_damaged'da.
+			# Düşmanın parlaması Enemy._on_damaged'da.
 			VfxHelper.spawn_sparks(get_parent(), hit_position + Vector3.UP * 0.4, arpg_hero_data.accent_color, 5, 1.3)
 			_play_impact_feedback(step)
 			_relay_rig_action(&"impact", step)
@@ -1501,26 +1504,23 @@ func _cancel_swing() -> void:
 ## Her bilgisayarda çalışır: savurma sesi. Korgath tok, son kombo vuruşu ağır.
 ## Başkasının savurması kısık duyulur, uzaktaysa hiç duyulmaz.
 func _play_swing_sfx(combo_step: int) -> void:
-	var volume: float = -9.0
-	if not is_locally_controlled():
-		volume = -20.0
-		var camera: TopDownCamera = TopDownCamera.active_camera
-		if not is_instance_valid(camera):
-			return
-		var view_center: Vector2 = camera.get_ground_view_rect().get_center()
-		if view_center.distance_to(Vector2(global_position.x, global_position.z)) > SWING_HEARING_DISTANCE:
-			return
+	var is_own: bool = is_locally_controlled()
+	var volume: float = -9.0 if is_own else -20.0
 	var pitch: float = 0.78 if arpg_hero_data.id == "korgath" else 1.08
-	AudioManager.play_sfx("swing", volume, pitch * [1.0, 1.1, 0.86][clampi(combo_step, 0, 2)])
+	AudioManager.play_combat("swing", global_position, volume, pitch * [1.0, 1.1, 0.86][clampi(combo_step, 0, 2)], is_own)
 
 
-## Kahramanın sahibinin bilgisayarında çalışır: isabetin tok sesi ve çok hafif kamera darbesi.
+## Her bilgisayarda çalışır: isabetin tek sesi. Başkasınınki kısıktır. Sahibinde ayrıca çok hafif kamera darbesi.
 func _play_impact_feedback(combo_step: int) -> void:
-	if not is_locally_controlled() or arpg_hero_data == null:
+	if arpg_hero_data == null:
 		return
+	var is_own: bool = is_locally_controlled()
 	var is_finisher: bool = combo_step == 2
 	var pitch: float = 0.68 if arpg_hero_data.id == "korgath" else 0.95
-	AudioManager.play_sfx("melee_hit", -7.0 if is_finisher else -10.0, pitch * (0.88 if is_finisher else 1.0))
+	var volume: float = (-5.0 if is_finisher else -6.5) if is_own else -13.0
+	AudioManager.play_combat("melee_hit", global_position, volume, pitch * (0.88 if is_finisher else 1.0), is_own)
+	if not is_own:
+		return
 	TopDownCamera.shake_active(0.2 if is_finisher else 0.12)
 
 
@@ -1595,11 +1595,16 @@ func _on_shield_changed(current_shield: int) -> void:
 
 func _on_damaged(amount: int, _is_critical: bool) -> void:
 	if not is_bot():
-		AudioManager.play_sfx("player_hurt", -7.0)
+		_play_hurt_sound()
 		TopDownCamera.shake_active(0.26)
 	if _hero_rig != null:
 		_hero_rig.trigger_hit_flash()
 	VfxHelper.spawn_floating_text(get_parent(), global_position, "-%d" % amount, Color(1.0, 0.35, 0.32), false)
+
+
+## Her bilgisayarda çalışır: bu kahraman hasar aldı. Başkasınınki kısıktır.
+func _play_hurt_sound() -> void:
+	AudioManager.play_combat("player_hurt", global_position, -7.0 if is_locally_controlled() else -15.0)
 
 
 ## Karakteri verilen yöne yumuşakça çevirir. Kapsülün önü -Z yönüdür.
@@ -1823,6 +1828,8 @@ func _show_rig_action(kind: StringName, slot_index: int) -> void:
 	if kind == &"cast_impact":
 		_play_cast_feedback(_hero_rig.get_cast_id(slot_index))
 		return
+	if kind == &"hit" and not is_bot():
+		_play_hurt_sound()
 	if kind == &"attack":
 		_hero_rig.attack_speed = _attack.attack_speed
 		if arpg_hero_data != null and not arpg_hero_data.is_ranged:

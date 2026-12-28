@@ -31,6 +31,11 @@ const HIDDEN_TRANSPARENCY: float = 0.82
 ## Fare düşmandan çekilince ad yazısı bu kadar sonra kaybolur. Player.ENEMY_HOVER_INTERVAL'dan uzun olmalı.
 const NAME_TAG_SECONDS: float = 0.15
 
+## İsabet sesini kim çalar (_get_hitter_code): kahramanın savurması kendi sesini çalar, burada susulur.
+const HIT_BY_SWING: int = -2
+## İsabetin sahibi bir oyuncu değil (bot, düşman, tuzak).
+const HIT_BY_OTHER: int = 0
+
 ## Sinematikten sonra düşmanlar saldırıya en fazla bu kadar gecikmeyle başlar, hepsi aynı anda vurmaz.
 const HOLD_RELEASE_SPREAD: float = 1.0
 
@@ -626,12 +631,28 @@ func _on_damaged(amount: int, is_critical: bool) -> void:
 	wake_up()
 	if behavior != null:
 		behavior.damaged()
-	AudioManager.play_sfx("melee_hit", -9.0)
+	_play_hit_sound(_get_hitter_code())
 	if _rig != null:
 		_rig.trigger_hit_flash()
 	var color: Color = Color(1.0, 0.85, 0.25) if is_critical else Color(1.0, 0.96, 0.9)
 	var text: String = "-%d!" % amount if is_critical else "-%d" % amount
 	VfxHelper.spawn_floating_text(get_parent(), global_position, text, color, is_critical)
+
+
+## Sunucuda, hasar anında çalışır: vuran oyuncunun ağ kimliği, HIT_BY_SWING ya da HIT_BY_OTHER.
+func _get_hitter_code() -> int:
+	var hero := CombatLog.source as Player
+	if hero == null:
+		return HIT_BY_OTHER
+	if hero.is_landing_swing:
+		return HIT_BY_SWING
+	return HIT_BY_OTHER if hero.is_bot() else hero.get_multiplayer_authority()
+
+
+## Her bilgisayarda çalışır: bir isabet tek ses. Savurmanın sesini Player._play_impact_feedback çalar.
+func _play_hit_sound(hitter_code: int) -> void:
+	if hitter_code != HIT_BY_SWING:
+		AudioManager.play_combat("melee_hit", global_position, -9.0, 1.0, hitter_code == multiplayer.get_unique_id())
 
 
 func _assign_elite_affix() -> void:
@@ -705,7 +726,7 @@ func _add_elite_aura() -> void:
 func _on_shattered(origin: Vector3, radius: float, shatter_damage: int) -> void:
 	if not multiplayer.is_server():
 		return
-	AudioManager.play_sfx("stagger_shatter", -5.0)
+	AudioManager.play_combat("stagger_shatter", origin, -5.0)
 	VfxHelper.spawn_burst(get_parent(), origin, radius, Color(0.5, 0.92, 1.0), 0.35)
 	VfxHelper.spawn_ring(get_parent(), origin, radius, Color(0.65, 0.96, 1.0), 0.45)
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
@@ -724,7 +745,7 @@ func _on_shattered(origin: Vector3, radius: float, shatter_damage: int) -> void:
 
 ## Sunucuda çalışır: yanan düşman ağır darbeyle patladı, kendisi ve çevresi hasar alır (issue #87).
 func _on_burn_blasted(origin: Vector3, radius: float, blast_damage: int) -> void:
-	AudioManager.play_sfx("slam", -6.0)
+	AudioManager.play_combat("slam", origin, -6.0)
 	VfxHelper.spawn_burst(get_parent(), origin, radius, Color(1.0, 0.45, 0.12), 0.35)
 	VfxHelper.spawn_ring(get_parent(), origin, radius, Color(1.0, 0.62, 0.2), 0.45)
 	for node: Node in get_tree().get_nodes_in_group("enemies"):
@@ -839,6 +860,8 @@ func _connect_rig_relay() -> void:
 func _relay_rig_action(kind: StringName, slot_index: int) -> void:
 	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		return
+	if kind == &"hit":
+		slot_index = _get_hitter_code()  # Vurulmada kullanılmıyor, istemci sesi buna göre çalar.
 	for peer_id: int in multiplayer.get_peers():
 		if _net_sync.get_visibility_for(peer_id):
 			_show_rig_action.rpc_id(peer_id, kind, slot_index)
@@ -849,6 +872,8 @@ func _relay_rig_action(kind: StringName, slot_index: int) -> void:
 func _show_rig_action(kind: StringName, slot_index: int) -> void:
 	if multiplayer.is_server() or multiplayer.get_remote_sender_id() != 1 or _rig == null:
 		return
+	if kind == &"hit":
+		_play_hit_sound(slot_index)
 	_rig.play_action(kind, slot_index)
 
 
