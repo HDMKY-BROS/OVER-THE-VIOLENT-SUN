@@ -39,6 +39,8 @@ var xp_multiplier: float = 1.0
 var sheet_level: int = 0
 ## Goblin Şefi (MinionSheet.is_chief).
 var is_chief: bool = false
+## Meydan okunabilir (MinionSheet.is_tauntable).
+var is_tauntable: bool = false
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -309,6 +311,7 @@ static func create_from_sheet(sheet: MinionSheet) -> EnemyArchetype:
 	a.display_name = sheet.display_name
 	a.sheet_level = sheet.level
 	a.is_chief = sheet.is_chief
+	a.is_tauntable = sheet.is_tauntable
 	a.challenge_rating = sheet.level
 	a.max_health = sheet.get_max_health(block)
 	a.damage = sheet.get_damage(block, a.is_ranged)

@@ -9,6 +9,7 @@ display_name = "Goblin Şefi 3"
 base_archetype_id = "goblin"
 behavior = &"chief_slam"
 is_chief = true
+is_tauntable = true
 base_health = 150
 weapon_damage = 32
 ac_armor = 7

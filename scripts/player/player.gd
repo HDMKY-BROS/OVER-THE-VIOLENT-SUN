@@ -116,7 +116,7 @@ var _stat_blocks: Dictionary = {}
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
 	".:net_mana", ".:net_progress", ".:net_cooldowns", ".:net_downed",
-	".:net_aura", ".:net_passive", ".:net_evade",
+	".:net_aura", ".:net_passive", ".:net_evade", ".:net_siege",
 	# En sonda: ekranlar yenilenirken can ve seviye de gelmiş olsun.
 	".:net_build",
 ]
@@ -164,6 +164,13 @@ var net_evade: Vector2 = Vector2(-1.0, 0.0):
 	set(value):
 		net_evade = value
 		_apply_net_evade()
+## Kuşatma bonusu (issue #147): dibindeki düşmanların ona yakın dövüş bonusu. 0: kuşatılmadı.
+## Sunucuda HordeDirector yazar, her bilgisayarda can barının yanında görünür.
+var net_siege: int = 0:
+	set(value):
+		net_siege = value
+		if is_node_ready():
+			($HealthBar as HealthBar).siege_bonus = value
 ## StatSync.pack: stat, feat ve yetenek ağacı (issue #94). Boş: stat sistemi kapalı.
 var net_build: PackedByteArray = PackedByteArray():
 	set(value):
@@ -252,6 +259,7 @@ func _ready() -> void:
 		_apply_net_aura()
 		_apply_net_passive()
 		_apply_net_evade()
+		net_siege = net_siege
 		_apply_net_build()
 
 

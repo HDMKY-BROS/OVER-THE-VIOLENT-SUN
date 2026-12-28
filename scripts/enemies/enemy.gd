@@ -65,6 +65,8 @@ var xp_reward: int = 20
 var sheet_level: int = 0
 ## Goblin Şefi (issue #147).
 var is_chief: bool = false
+## Kâğıdında "meydan okunabilir" açık (issue #147).
+var is_tauntable: bool = false
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
 ## Sinematikte açılır (issue #169): yürümez, saldırmaz, hedef aramaz. Hedefini unutmaz, animasyonu,
@@ -266,6 +268,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	display_name = a.display_name
 	sheet_level = a.sheet_level
 	is_chief = a.is_chief
+	is_tauntable = a.is_tauntable
 	move_speed = a.move_speed
 	is_ranged = a.is_ranged
 	is_boss = a.is_boss

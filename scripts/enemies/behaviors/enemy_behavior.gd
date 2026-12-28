@@ -54,7 +54,7 @@ func update_target() -> Node3D:
 
 ## Hedefi süre boyunca bu oyuncuya kilitler. Etkilenmeyen profilde false döner.
 func taunt(player: Player, seconds: float) -> bool:
-	if not can_be_taunted():
+	if not can_be_taunted() and not _enemy.is_tauntable:
 		return false
 	_taunter = player
 	_taunt_time = seconds
@@ -90,7 +90,7 @@ func pick_target() -> Node3D:
 	return best
 
 
-## false: Meydan okuma işlemez.
+## false: Meydan okuma işlemez (kâğıdında "meydan okunabilir" açık düşman hariç).
 func can_be_taunted() -> bool:
 	return true
 

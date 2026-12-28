@@ -72,6 +72,7 @@ static func _get_settings(director: HordeDirector) -> Dictionary:
 		var wave: SurvivalWave = director.survival_wave
 		return {
 			"survival_mode": true,
+			"siege": false,
 			"wave": "Hayatta kalma",
 			"enemy_level": wave.enemy_level if wave != null else 1,
 			"enemy_health": snappedf(wave.health_multiplier, 0.01) if wave != null else 0.0,
@@ -97,6 +98,7 @@ static func _get_settings(director: HordeDirector) -> Dictionary:
 		"virtual_players": director.virtual_players,
 		"scaled_player_count": director.get_player_count(),
 		"faction_war": director.faction_war,
+		"siege": director.siege_enabled,
 		"behavior_overrides": behaviors,
 		"death_mode": str(GameRules.DeathMode.find_key(GameRules.death_mode)).to_lower(),
 	}
@@ -117,6 +119,7 @@ static func _get_results(metrics: TestMetrics) -> Dictionary:
 		"max_enemies": metrics.max_enemies,
 		"average_clear_seconds": snappedf(metrics.get_average_clear_seconds(), 0.1),
 		"waves": metrics.waves.duplicate(true),
+		"enemy_types": metrics.get_enemy_types(),
 		"fps_average": metrics.get_average_fps(),
 		"fps_min": metrics.fps_min,
 	}
@@ -133,6 +136,7 @@ static func _get_player(stats: TestMetrics.PlayerStats, metrics: TestMetrics) ->
 		"damage_taken": stats.damage_taken,
 		"taken_share": metrics.get_taken_share(stats),
 		"enemy_seconds": snappedf(stats.enemy_seconds, 0.1),
+		"siege_seconds": snappedf(stats.siege_seconds, 0.1),
 		"combos_set": stats.combos_set,
 		"combos_detonated": stats.combos_detonated,
 		"kills": stats.kills,

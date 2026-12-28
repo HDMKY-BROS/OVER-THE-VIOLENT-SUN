@@ -17,6 +17,7 @@ const COLOR_MARKED := Color("ff4d4d")
 const COLOR_STUNNED := Color("ffd94a")
 const COLOR_CHILLED := Color("9ed8ff")
 const COLOR_HASTED := Color("ffb833")
+const COLOR_SIEGE := Color("ff8a3d")
 const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
 ## Sinematikte bütün barlar gizlenir (CinematicDirector). Bar her karede kendini açtığı için dışarıdan
@@ -30,6 +31,8 @@ static var is_suppressed: bool = false
 
 ## Aktif etkiler (StatusEffectComponent.Flag toplamı).
 var status_flags: int = 0
+## Kahramanı kuşatan düşmanların bonusu (Player.net_siege). 0: simge yok.
+var siege_bonus: int = 0
 
 var _anchor: Node3D
 
@@ -91,6 +94,22 @@ func _draw() -> void:
 		tick += step_hp
 
 	_draw_status_icons()
+	if siege_bonus > 0:
+		_draw_siege()
+
+
+## Barın sağında: ortadaki noktaya bakan üç ok ve bonus, ör. "+4".
+func _draw_siege() -> void:
+	var center := Vector2(size.x + ICON_SIZE, size.y * 0.5)
+	draw_circle(center, ICON_SIZE * 0.5 + 3.5, COLOR_ICON_SHADOW)
+	draw_circle(center, 1.5, Color.WHITE)
+	for i: int in 3:
+		var out: Vector2 = Vector2.UP.rotated(TAU * float(i) / 3.0)
+		var side: Vector2 = out.orthogonal() * 3.0
+		draw_colored_polygon(PackedVector2Array([center + out * 2.5, center + out * 7.5 + side, center + out * 7.5 - side]), COLOR_SIEGE)
+	var text_position := center + Vector2(ICON_SIZE, 5.0)
+	draw_string_outline(get_theme_default_font(), text_position, "+%d" % siege_bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, COLOR_ICON_SHADOW)
+	draw_string(get_theme_default_font(), text_position, "+%d" % siege_bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, COLOR_SIEGE)
 
 
 ## Gösterilecek etkiler, soldan sağa. Donmuş düşmanda ayrıca ayaz gösterilmez.

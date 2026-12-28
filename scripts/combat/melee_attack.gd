@@ -58,7 +58,7 @@ func try_attack(target_health: Health) -> bool:
 
 	var target := target_health.get_parent() as Node3D
 	# Yoğun dumanda ıska (SmokeCover), dumansız haritada etkisiz.
-	last_attack_hit = not _misses_in_smoke(target) and CombatStats.roll_hit(CombatStats.get_bonus_against(get_parent(), target), target)
+	last_attack_hit = not _misses_in_smoke(target) and CombatStats.roll_hit(CombatStats.get_melee_bonus_against(get_parent(), target), target)
 	if last_attack_hit:
 		target_health.take_damage(damage)
 	_cooldown = 1.0 / (attack_speed * speed_multiplier)

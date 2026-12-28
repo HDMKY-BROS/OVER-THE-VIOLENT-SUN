@@ -134,6 +134,15 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## Düşman hedef değiştirmek için en az bu kadar daha iyisini bekler.
 @export_range(0.0, 10.0, 0.1, "suffix:m") var threat_switch_margin: float = 1.5
 
+@export_group("Kuşatma")
+## Kahramana bu kadar yakın, dövüşebilen düşmanlar onu kuşatır (issue #147).
+@export_range(0.5, 10.0, 0.1, "suffix:m") var siege_radius: float = 2.5
+## Kuşatma bu kadar düşmanla başlar.
+@export_range(1, 20) var siege_min_enemies: int = 3
+## Kuşatanların yakın dövüş saldırı bonusu: ilk sayı siege_min_enemies düşmanda, sonrakiler her ek düşmanda.
+## Daha kalabalıkta son sayı geçerli.
+@export var siege_bonuses: PackedInt32Array = PackedInt32Array([2, 4, 6])
+
 static var _rules: StatRules
 
 
@@ -251,6 +260,13 @@ static func save_chance(save_bonus: int, dc: int) -> float:
 static func _d20_chance(bonus: int, target_number: int) -> float:
 	var rules := get_rules()
 	return clampf(float(bonus + 21 - target_number) / 20.0, rules.min_chance, rules.max_chance)
+
+
+## Kahramanın dibindeki düşman sayısına göre her birinin yakın dövüş saldırı bonusu (issue #147).
+static func siege_bonus(enemy_count: int) -> int:
+	var rules := get_rules()
+	var index: int = mini(enemy_count - rules.siege_min_enemies, rules.siege_bonuses.size() - 1)
+	return rules.siege_bonuses[index] if index >= 0 else 0
 
 
 # --- Stat etkileri ---

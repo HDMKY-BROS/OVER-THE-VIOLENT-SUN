@@ -14,6 +14,9 @@ extends EnemySheet
 @export var behavior: StringName = &""
 ## Goblin Şefi (issue #147): başka Şef onu hızlandırmaz, botlar güçlü yeteneklerini ona da harcar.
 @export var is_chief: bool = false
+## Meydan okunabilir (issue #147). Açık: davranışı ne olursa olsun tankın meydan okumasını dinler.
+## Kapalı: davranışı karar verir (Koşucu dinler; Kuşatıcı, Sürü ve Pusucu dinlemez).
+@export var is_tauntable: bool = false
 
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.

@@ -8,6 +8,7 @@ script = ExtResource("2_sheet")
 display_name = "Goblin Akıncı"
 base_archetype_id = "goblin"
 behavior = &"runner"
+is_tauntable = true
 weapon_damage = 9
 ac_armor = 2
 threat_points = 1

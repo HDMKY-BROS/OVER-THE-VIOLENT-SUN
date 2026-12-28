@@ -147,6 +147,9 @@ func _build_level_controls() -> void:
 		func(v: float) -> void: _director.virtual_players = int(v))
 	var war: Button = _panel._add_button(self, "Taraf savaşı", _on_faction_war_toggled, true, true)
 	war.tooltip_text = "Açıkken goblinler ve güneş yaratıkları birbirine de saldırır."
+	var siege: Button = _panel._add_button(self, "Kuşatma", func(on: bool) -> void: _director.siege_enabled = on, true, true)
+	siege.set_pressed_no_signal(_director.siege_enabled)
+	siege.tooltip_text = "Bir kahramanın dibinde 3 ya da daha çok düşman varsa yakın dövüşte daha isabetli vururlar.\nHayatta kalma modunda hep kapalıdır."
 
 
 func _build_behavior_controls() -> void:
