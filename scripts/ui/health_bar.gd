@@ -35,6 +35,8 @@ var status_flags: int = 0
 var siege_bonus: int = 0
 
 var _anchor: Node3D
+## Barın en son çizildiği değerler. Değişmedikçe yeniden çizilmez: kalabalıkta her karede çizmek FPS'i düşürüyordu.
+var _drawn_state: Array[int] = []
 
 
 func _ready() -> void:
@@ -67,7 +69,11 @@ func _process(_delta: float) -> void:
 		return
 	visible = true
 	position = camera.unproject_position(world_position) - size * 0.5
-	queue_redraw()
+	# Yer değişince çizim gerekmez. Boy değişince ve bar yeniden görününce Godot kendisi çizer.
+	var state: Array[int] = [health.current_health, health.max_health, health.current_shield, status_flags, siege_bonus]
+	if state != _drawn_state:
+		_drawn_state = state
+		queue_redraw()
 
 
 func _draw() -> void:
