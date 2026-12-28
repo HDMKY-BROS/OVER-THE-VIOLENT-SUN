@@ -27,7 +27,8 @@ const BLAST_RADIUS: float = 3.0
 const BLAST_DAMAGE: int = 60
 
 ## Görünen etkiler. Enemy.net_status bunları tek sayıda istemciye gönderir.
-enum Flag { FROZEN = 1, STUNNED = 2, BURNING = 4, CHILLED = 8, SLOWED = 16, MARKED = 32 }
+## HASTED (Şef hızlandırdı) ve HASTE_AURA (hızlandıran Şef'in kendisi) burada işlemez, Enemy ekler (issue #147).
+enum Flag { FROZEN = 1, STUNNED = 2, BURNING = 4, CHILLED = 8, SLOWED = 16, MARKED = 32, HASTED = 64, HASTE_AURA = 128 }
 
 var chill_stacks: int = 0
 var _chill_timer: float = 0.0

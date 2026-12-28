@@ -3,6 +3,8 @@ extends RefCounted
 ## Test botunun boss dövüşü (issue #159): işaretten kaçar, tank değilse sırta geçer, büyüyü bozmaya çalışır.
 ## İnsan gibi biraz geç fark eder ve bazen kaçırır; iki ayar da boss dosyasındadır (BossProfile, "Test botları").
 ##
+## Şef'in dairesinden de kaçar (issue #147), ayarı BotTuning'dedir. Sırta geçme ve büyü bozma sadece boss'tadır.
+##
 ## Hangi adımın ne zaman çalıştığını AllyBot._think belirler (issue #148).
 ##
 ## Ağ notu: AllyBot gibi sadece sunucuda çalışır ve emirleri oyuncununkiyle aynı yoldan verir.
@@ -46,7 +48,7 @@ func observe(delta: float, enemies: Array[Enemy]) -> void:
 	_clock += delta
 	_boss = find_boss(enemies)
 	_vaelor = _boss.behavior as VaelorBehavior if _boss != null else null
-	if _boss == null:
+	if _boss == null and _bot.get_tree().get_first_node_in_group(Telegraph.GROUP) == null:
 		_noticed_at.clear()
 
 
@@ -74,13 +76,24 @@ func is_in_danger(point: Vector3) -> bool:
 
 func _get_noticed_telegraphs() -> Array[Telegraph]:
 	var result: Array[Telegraph] = []
-	if _boss == null:
-		return result
 	for node: Node in _bot.get_tree().get_nodes_in_group(Telegraph.GROUP):
 		var telegraph := node as Telegraph
-		if not telegraph.has_struck() and _has_noticed(telegraph.get_instance_id(), _vaelor.profile):
+		if telegraph.has_struck():
+			continue
+		var is_from_boss: bool = (telegraph.get_parent() as Enemy).behavior is VaelorBehavior
+		if is_from_boss and _boss == null:
+			continue  # Boss çevrede değil.
+		var reaction: float = _vaelor.profile.bot_reaction_seconds if is_from_boss else _bot._tuning.telegraph_reaction_seconds
+		var mistake: float = _vaelor.profile.bot_mistake_chance if is_from_boss else _bot._tuning.telegraph_mistake_chance
+		if _has_noticed(telegraph.get_instance_id(), reaction, mistake):
 			result.append(telegraph)
 	return result
+
+
+## Hedef, sönmemiş bir dairenin içinde ve buradan vurulamıyor: bot içeri girip çıkmasın, dışarıda beklesin.
+## Boss dövüşünde çalışmaz, orada aynı işi fight() yapar.
+func must_wait_for_circle(enemy: Enemy) -> bool:
+	return _boss == null and is_in_danger(enemy.global_position) and not _player._attack.is_in_range(_player, enemy)
 
 
 ## Yürüyerek yetişemezse ya da yolda takıldıysa kaçınma atar.
@@ -129,7 +142,7 @@ func interrupt() -> bool:
 			_noticed_at.erase(key)
 		return false
 	_was_casting = true
-	if _boss.status.is_immobilized() or not _has_noticed(key, _vaelor.profile):
+	if _boss.status.is_immobilized() or not _has_noticed(key, _vaelor.profile.bot_reaction_seconds, _vaelor.profile.bot_mistake_chance):
 		return false
 	var can_approach: bool = false
 	for slot: int in [1, 2, 3, 4]:
@@ -223,7 +236,7 @@ func _is_tank() -> bool:
 # --- Yardımcılar ---
 
 ## İlk görüşte gecikmeyi ve hata zarını belirler.
-func _has_noticed(key: int, profile: BossProfile) -> bool:
+func _has_noticed(key: int, reaction_seconds: float, mistake_chance: float) -> bool:
 	if not _noticed_at.has(key):
-		_noticed_at[key] = INF if randf() < profile.bot_mistake_chance else _clock + profile.bot_reaction_seconds
+		_noticed_at[key] = INF if randf() < mistake_chance else _clock + reaction_seconds
 	return _clock >= _noticed_at[key]

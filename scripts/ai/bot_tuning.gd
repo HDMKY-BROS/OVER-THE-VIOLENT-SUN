@@ -1,7 +1,8 @@
 class_name BotTuning
 extends Resource
 ## Test botlarının bütün ayarları (issue #148). Sayılar scripts/ai/data/bot_tuning.tres dosyasındadır,
-## Inspector'dan değişir. Boss işaretini geç fark etme ve kaçırma ayarı boss dosyasındadır (BossProfile).
+## Inspector'dan değişir. Boss işaretini geç fark etme ve kaçırma ayarı boss dosyasındadır (BossProfile),
+## Şef'in dairesi için olanı buradadır.
 ##
 ## Ağ notu: botlar sadece sunucuda düşünür, bu ayarları da sadece sunucu okur.
 
@@ -28,6 +29,12 @@ const PATH: String = "res://scripts/ai/data/bot_tuning.tres"
 @export_range(0.5, 5.0, 0.1, "suffix:m") var danger_look_ahead: float = 1.5
 ## Destek, partinin ortasından en fazla bu kadar uzaklaşır.
 @export_range(1.0, 20.0, 0.5, "suffix:m") var support_leash: float = 5.0
+
+@export_group("Şef'in dairesi")
+## Bot, boss olmayan düşmanın yerdeki işaretini bu kadar geç fark eder (issue #147).
+@export_range(0.0, 2.0, 0.05, "suffix:s") var telegraph_reaction_seconds: float = 0.35
+## İşareti hiç fark etmeme ihtimali.
+@export_range(0.0, 1.0, 0.05) var telegraph_mistake_chance: float = 0.15
 
 @export_group("Diziliş")
 ## Uzak menzillilerin tankın ne kadar arkasında durduğu.

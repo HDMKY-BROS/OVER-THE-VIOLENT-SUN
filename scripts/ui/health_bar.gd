@@ -16,6 +16,7 @@ const COLOR_BURNING := Color("ff6b1f")
 const COLOR_MARKED := Color("ff4d4d")
 const COLOR_STUNNED := Color("ffd94a")
 const COLOR_CHILLED := Color("9ed8ff")
+const COLOR_HASTED := Color("ffb833")
 const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
 ## Sinematikte bütün barlar gizlenir (CinematicDirector). Bar her karede kendini açtığı için dışarıdan
@@ -98,6 +99,7 @@ func _get_icon_flags() -> Array[int]:
 	for flag: int in [
 		StatusEffectComponent.Flag.FROZEN, StatusEffectComponent.Flag.BURNING, StatusEffectComponent.Flag.MARKED,
 		StatusEffectComponent.Flag.STUNNED, StatusEffectComponent.Flag.CHILLED,
+		StatusEffectComponent.Flag.HASTED,
 	]:
 		if status_flags & flag:
 			icons.append(flag)
@@ -135,6 +137,11 @@ func _draw_status_icon(flag: int, center: Vector2) -> void:
 			draw_colored_polygon(star, COLOR_STUNNED)
 		StatusEffectComponent.Flag.CHILLED:
 			draw_circle(center, r * 0.5, COLOR_CHILLED)
+		StatusEffectComponent.Flag.HASTED:
+			# Yukarı bakan iki ok.
+			for y: float in [-0.1, 0.7]:
+				draw_polyline(PackedVector2Array([center + Vector2(-r * 0.7, r * y), center + Vector2(0.0, r * (y - 0.7)),
+					center + Vector2(r * 0.7, r * y)]), COLOR_HASTED, 2.0)
 
 
 func _draw_outlined_shape(center: Vector2, offsets: Array[Vector2], color: Color) -> void:

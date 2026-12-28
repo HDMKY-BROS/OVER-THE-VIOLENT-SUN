@@ -12,6 +12,8 @@ extends EnemySheet
 @export var base_archetype_id: String = "melee"
 ## BehaviorCatalog'daki davranış, ör. &"flanker". Boşsa hedefe düz koşan eski davranış.
 @export var behavior: StringName = &""
+## Goblin Şefi (issue #147): başka Şef onu hızlandırmaz, botlar güçlü yeteneklerini ona da harcar.
+@export var is_chief: bool = false
 
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.
@@ -22,6 +24,12 @@ extends EnemySheet
 @export_range(0, 30) var ac_armor: int = 0
 ## Dalga bütçesindeki bedeli. Henüz kullanılmıyor (issue #147).
 @export_range(0, 100) var threat_points: int = 1
+
+@export_group("Hız ve menzil (isteğe bağlı)")
+## 0: temel tipteki değer kullanılır. Üçü için de geçerli.
+@export_range(0.0, 10.0, 0.05, "suffix:vuruş/s") var attack_speed: float = 0.0
+@export_range(0.0, 20.0, 0.1, "suffix:m/s") var move_speed: float = 0.0
+@export_range(0.0, 20.0, 0.1, "suffix:m") var attack_range: float = 0.0
 
 
 func create_stat_block() -> StatBlock:

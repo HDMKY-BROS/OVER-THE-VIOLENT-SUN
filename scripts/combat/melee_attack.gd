@@ -15,6 +15,9 @@ extends Node
 ## Saniyede kaç vuruş yapılır. 2 ise yarım saniyede bir vurur.
 @export_range(0.1, 10.0, 0.1, "suffix:vuruş/s") var attack_speed: float = 1.0
 
+## Geçici hız çarpanı (Şef'in hızlandırması, issue #147). attack_speed'e yazılmaz, sadece sunucuda anlamlı.
+var speed_multiplier: float = 1.0
+
 ## Saldırı menzili. Saldıranın ve hedefin merkezleri arasındaki yatay mesafe.
 ## Kapsüller 0.4 m yarıçaplı olduğu için 0.8 m'nin altı değmeden vuramaz.
 @export_range(0.5, 20.0, 0.1, "suffix:m") var attack_range: float = 1.5
@@ -58,7 +61,7 @@ func try_attack(target_health: Health) -> bool:
 	last_attack_hit = not _misses_in_smoke(target) and CombatStats.roll_hit(CombatStats.get_bonus_against(get_parent(), target), target)
 	if last_attack_hit:
 		target_health.take_damage(damage)
-	_cooldown = 1.0 / attack_speed
+	_cooldown = 1.0 / (attack_speed * speed_multiplier)
 	return true
 
 
@@ -76,7 +79,7 @@ func try_attack_node(target: Node3D) -> bool:
 	last_attack_hit = not _misses_in_smoke(target)
 	if last_attack_hit:
 		target.call("take_damage", damage)
-	_cooldown = 1.0 / attack_speed
+	_cooldown = 1.0 / (attack_speed * speed_multiplier)
 	return true
 
 
