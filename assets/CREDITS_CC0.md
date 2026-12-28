@@ -8,7 +8,6 @@ Bu prototip dalında kullanılan tüm harici 3D modeller, PBR dokular ve sesler 
 - **Cairnfall Public CC0 Audio/Texture Pack** (`euuuuuuan/cairnfall-public` — CC0): Yosun PBR dokuları, gotik arka plan müzikleri (`dread.ogg`, `boss.ogg`) ve savaş ses efektleri.
 - **Joth** (`opengameart.org/content/chunky-explosion` — CC0): `Chunky Explosion` patlama sesi (`explosion.mp3`).
 - **themightyglider** (`opengameart.org/content/simple-fuse-sound` — CC0): `Simple Fuse Sound` fitil sesi (`fuse.ogg`). Kaynağı: j1987, `freesound.org/people/j1987/sounds/111325` (CC0).
-- **artisticdude** (`opengameart.org/content/goblins-sound-pack` — CC0): `Goblins Sound Pack` içinden goblin-3, goblin-4, goblin-12 ve goblin-9 (`goblin_shout_1..4.wav`).
 
 Kervan baskını sesleri (`assets/audio/sfx/raid/`), hepsi CC0:
 
@@ -20,6 +19,16 @@ Kervan baskını sesleri (`assets/audio/sfx/raid/`), hepsi CC0:
 - **StarNinjas** (`opengameart.org/content/20-sword-sound-effects-attacks-and-clashes`): sword_clash 1, 4 ve 7 (`blade_clash_1..3.ogg`).
 - **themightyglider** (`opengameart.org/content/catching-fire`): `Catching fire` (`fire_ignite.ogg`). Kaynağı: qubodup, `freesound.org/people/qubodup/sounds/159725`.
 - **Spring Spring** (`opengameart.org/content/synthesized-fire-sound-effect`): `Synthesized fire sound effect` (`fire_burn.mp3`).
+
+Vuruş ve goblin sesleri (`assets/audio/sfx/combat/`, `assets/audio/sfx/goblin/`), hepsi CC0. Kesildi, karıştırıldı, perdesi ve seviyesi ayarlandı:
+
+- **qubodup** (`opengameart.org/content/swish-bamboo-stick-weapon-swhoshes`): `Swish - bamboo stick weapon swhoshes` (`sword_swing_1..4.wav`, `heavy_swing_1..3.wav`, `miss_1..3.wav`).
+- **Independent.nu** (`opengameart.org/content/37-hitspunches`, yükleyen qubodup): `37 hits/punches` (`sword_hit_1..4.wav`, `heavy_hit_1..3.wav`).
+- **StarNinjas** (`opengameart.org/content/20-sword-sound-effects-attacks-and-clashes`): sword 5, 6 ve 8 (`sword_hit_1..3.wav`).
+- **rubberduck** (`opengameart.org/content/80-cc0-rpg-sfx`): blade_01 (`sword_hit_4.wav`).
+- **qubodup** (`opengameart.org/content/impact`): `Impact`, taş sesi (`heavy_hit_1..3.wav`).
+- **Vehicle** (`opengameart.org/content/fantasy-weapons-and-apparel-sfx-library`): sword-knife-clash 20, 24 ve 28 (`miss_1..3.wav`).
+- **StarNinjas** (`opengameart.org/content/16-monster-growls`): `16 monster growls` (`goblin/` altındaki bütün sesler).
 
 Oturma animasyonları (`assets/heroes/barok/model/sitting.res`, `assets/heroes/solarion/model/sitting.res`), CC0:
 

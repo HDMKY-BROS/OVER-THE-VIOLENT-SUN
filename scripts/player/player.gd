@@ -194,8 +194,6 @@ const COMBO_RESET_TIME: float = 1.5
 const SLASH_ARC_LEAD: float = 0.05
 const SLASH_COLORS: Dictionary = {"barok": Color(1.0, 0.66, 0.2), "korgath": Color(0.95, 0.2, 0.1)}
 var _swing_target: Enemy
-## Sunucuda: savurmanın hasarı şu an veriliyor. İsabet sesini Enemy değil bu kahraman çalar.
-var is_landing_swing: bool = false
 var _is_swinging: bool = false
 var _swing_timer: float = 0.0
 var _has_swing_arc: bool = false
@@ -515,7 +513,7 @@ func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
 	_cancel_swing()
 	var start_pos: Vector3 = global_position
 	health.set_invulnerable(0.38)
-	AudioManager.play_combat("swing", global_position, -4.0, 1.0, is_locally_controlled())
+	_play_roll_sound()
 	if _hero_rig != null:
 		_hero_rig.trigger_roll_anim()
 	_turn_towards(dir, 1.0)
@@ -1405,6 +1403,7 @@ func _perform_auto_attack(target_enemy: Enemy, is_mobile: bool = false) -> void:
 		return
 	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
 	_play_attack_anim(0)
+	_play_shot_sound()
 	_fire_auto_attack_projectile(target_enemy)
 	if _feat_effects != null:
 		# Çoklu Ok: ek oklar yana açılarak çıkar ki ayrı ayrı görünsün (issue #83).
@@ -1471,9 +1470,9 @@ func _finish_swing() -> void:
 		return
 	var hit_position: Vector3 = target_enemy.global_position
 	var previous: Node = CombatLog.swap_source(self)
-	is_landing_swing = true
+	var previous_sound: HitSound.Kind = HitSound.swap(HitSound.Kind.SWING)
 	var has_attacked: bool = _attack.try_attack(target_enemy.health)
-	is_landing_swing = false
+	HitSound.swap(previous_sound)
 	if has_attacked:
 		_combo_step = (step + 1) % _hero_rig.get_combo_size()
 		# Yavaş saldırıda kombo iki vuruş arasında sıfırlanmasın.
@@ -1501,13 +1500,32 @@ func _cancel_swing() -> void:
 		_hero_rig.cancel_attack_anim()
 
 
-## Her bilgisayarda çalışır: savurma sesi. Korgath tok, son kombo vuruşu ağır.
+## İsabet sesinin türü: Korgath ağır, diğer yakın dövüşçüler kılıç.
+func get_melee_hit_kind() -> HitSound.Kind:
+	return HitSound.Kind.HEAVY if arpg_hero_data.id == "korgath" else HitSound.Kind.SWORD
+
+
+## Her bilgisayarda çalışır: takla, kısık savurma sesi.
+func _play_roll_sound() -> void:
+	var is_own: bool = is_locally_controlled()
+	AudioManager.play_combat("sword_swing", global_position, SfxLibrary.ROLL_DB + (0.0 if is_own else SfxLibrary.OTHERS_DB), 1.0, is_own)
+
+
+## Her bilgisayarda çalışır: yaydan çıkan ok. Diğer menzilli kahramanların atışı sessizdir.
+func _play_shot_sound() -> void:
+	if arpg_hero_data == null or arpg_hero_data.id != "veyra":
+		return
+	var is_own: bool = is_locally_controlled()
+	AudioManager.play_combat("arrow_fly", global_position, 0.0 if is_own else SfxLibrary.OTHERS_DB, 1.0, is_own)
+
+
+## Her bilgisayarda çalışır: savurma sesi. Korgath ağır, diğerleri kılıç. Son kombo vuruşu daha güçlü.
 ## Başkasının savurması kısık duyulur, uzaktaysa hiç duyulmaz.
 func _play_swing_sfx(combo_step: int) -> void:
 	var is_own: bool = is_locally_controlled()
-	var volume: float = -9.0 if is_own else -20.0
-	var pitch: float = 0.78 if arpg_hero_data.id == "korgath" else 1.08
-	AudioManager.play_combat("swing", global_position, volume, pitch * [1.0, 1.1, 0.86][clampi(combo_step, 0, 2)], is_own)
+	var volume: float = (0.0 if is_own else SfxLibrary.OTHERS_DB) + (SfxLibrary.FINISHER_DB if combo_step == 2 else 0.0)
+	var sfx_id: String = "heavy_swing" if get_melee_hit_kind() == HitSound.Kind.HEAVY else "sword_swing"
+	AudioManager.play_combat(sfx_id, global_position, volume, [1.0, 1.04, 0.94][clampi(combo_step, 0, 2)], is_own)
 
 
 ## Her bilgisayarda çalışır: isabetin tek sesi. Başkasınınki kısıktır. Sahibinde ayrıca çok hafif kamera darbesi.
@@ -1516,9 +1534,9 @@ func _play_impact_feedback(combo_step: int) -> void:
 		return
 	var is_own: bool = is_locally_controlled()
 	var is_finisher: bool = combo_step == 2
-	var pitch: float = 0.68 if arpg_hero_data.id == "korgath" else 0.95
-	var volume: float = (-5.0 if is_finisher else -6.5) if is_own else -13.0
-	AudioManager.play_combat("melee_hit", global_position, volume, pitch * (0.88 if is_finisher else 1.0), is_own)
+	var volume: float = (0.0 if is_own else SfxLibrary.OTHERS_DB) + (SfxLibrary.FINISHER_DB if is_finisher else 0.0)
+	var sfx_id: String = "heavy_hit" if get_melee_hit_kind() == HitSound.Kind.HEAVY else "sword_hit"
+	AudioManager.play_combat(sfx_id, global_position, volume, 0.94 if is_finisher else 1.0, is_own)
 	if not is_own:
 		return
 	TopDownCamera.shake_active(0.2 if is_finisher else 0.12)
@@ -1547,6 +1565,7 @@ func _fire_auto_attack_projectile(target_enemy: Enemy, damage_mult: float = 1.0,
 	proj.color = arpg_hero_data.projectile_color
 	proj.projectile_scale = 0.75
 	if arpg_hero_data.id == "veyra":
+		proj.is_arrow = true
 		proj.chill_stacks = 1
 	if stat_block != null:
 		proj.mark_bonus = stat_block.get_tree_multiplier(SkillModifier.Effect.MARK) - 1.0
@@ -1830,9 +1849,13 @@ func _show_rig_action(kind: StringName, slot_index: int) -> void:
 		return
 	if kind == &"hit" and not is_bot():
 		_play_hurt_sound()
+	if kind == &"roll":
+		_play_roll_sound()
 	if kind == &"attack":
 		_hero_rig.attack_speed = _attack.attack_speed
-		if arpg_hero_data != null and not arpg_hero_data.is_ranged:
+		if arpg_hero_data != null and arpg_hero_data.is_ranged:
+			_play_shot_sound()
+		elif arpg_hero_data != null:
 			_play_swing_sfx(slot_index)
 	_hero_rig.play_action(kind, slot_index)
 

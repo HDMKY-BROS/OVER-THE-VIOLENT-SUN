@@ -31,11 +31,6 @@ const HIDDEN_TRANSPARENCY: float = 0.82
 ## Fare düşmandan çekilince ad yazısı bu kadar sonra kaybolur. Player.ENEMY_HOVER_INTERVAL'dan uzun olmalı.
 const NAME_TAG_SECONDS: float = 0.15
 
-## İsabet sesini kim çalar (_get_hitter_code): kahramanın savurması kendi sesini çalar, burada susulur.
-const HIT_BY_SWING: int = -2
-## İsabetin sahibi bir oyuncu değil (bot, düşman, tuzak).
-const HIT_BY_OTHER: int = 0
-
 ## Sinematikten sonra düşmanlar saldırıya en fazla bu kadar gecikmeyle başlar, hepsi aynı anda vurmaz.
 const HOLD_RELEASE_SPREAD: float = 1.0
 
@@ -85,6 +80,8 @@ var _base_color: Color = Color(0.9, 0.15, 0.15)
 var _accent_color: Color = Color(1.0, 0.45, 0.2)
 var _rig: StylizedRig
 var _target: Node3D
+## Sadece goblinde vardır.
+var _goblin_voice: GoblinVoice
 var _repath_timer: float = 0.0
 var _ranged_cooldown: float = 0.0
 var _boss_slam_timer: float = 4.2
@@ -262,6 +259,13 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 
 	_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, a)
 	_connect_rig_relay()
+	if GoblinVoice.is_goblin(archetype_id):
+		if _goblin_voice == null:
+			_goblin_voice = GoblinVoice.new()
+			_goblin_voice.setup(self, _rig)
+			add_child(_goblin_voice)
+		else:
+			_goblin_voice.setup(self, _rig)
 	if is_elite and _rig != null:
 		_rig.scale = Vector3.ONE * 1.18
 
@@ -631,7 +635,7 @@ func _on_damaged(amount: int, is_critical: bool) -> void:
 	wake_up()
 	if behavior != null:
 		behavior.damaged()
-	_play_hit_sound(_get_hitter_code())
+	_play_hit_sound(HitSound.get_code(health.is_dead()))
 	if _rig != null:
 		_rig.trigger_hit_flash()
 	var color: Color = Color(1.0, 0.85, 0.25) if is_critical else Color(1.0, 0.96, 0.9)
@@ -639,20 +643,15 @@ func _on_damaged(amount: int, is_critical: bool) -> void:
 	VfxHelper.spawn_floating_text(get_parent(), global_position, text, color, is_critical)
 
 
-## Sunucuda, hasar anında çalışır: vuran oyuncunun ağ kimliği, HIT_BY_SWING ya da HIT_BY_OTHER.
-func _get_hitter_code() -> int:
-	var hero := CombatLog.source as Player
-	if hero == null:
-		return HIT_BY_OTHER
-	if hero.is_landing_swing:
-		return HIT_BY_SWING
-	return HIT_BY_OTHER if hero.is_bot() else hero.get_multiplayer_authority()
-
-
-## Her bilgisayarda çalışır: bir isabet tek ses. Savurmanın sesini Player._play_impact_feedback çalar.
-func _play_hit_sound(hitter_code: int) -> void:
-	if hitter_code != HIT_BY_SWING:
-		AudioManager.play_combat("melee_hit", global_position, -9.0, 1.0, hitter_code == multiplayer.get_unique_id())
+## Her bilgisayarda çalışır: bir isabet tek vuruş sesi (HitSound). Goblin ayrıca inler ya da ölür.
+func _play_hit_sound(code: int) -> void:
+	HitSound.play(code, global_position, multiplayer.get_unique_id())
+	if _goblin_voice == null:
+		return
+	if HitSound.is_fatal(code):
+		_goblin_voice.die()
+	elif HitSound.get_kind(code) != HitSound.Kind.TICK:
+		_goblin_voice.hurt()
 
 
 func _assign_elite_affix() -> void:
@@ -861,7 +860,7 @@ func _relay_rig_action(kind: StringName, slot_index: int) -> void:
 	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		return
 	if kind == &"hit":
-		slot_index = _get_hitter_code()  # Vurulmada kullanılmıyor, istemci sesi buna göre çalar.
+		slot_index = HitSound.get_code(health.is_dead())  # Vurulmada kullanılmıyor, istemci sesi buna göre çalar.
 	for peer_id: int in multiplayer.get_peers():
 		if _net_sync.get_visibility_for(peer_id):
 			_show_rig_action.rpc_id(peer_id, kind, slot_index)

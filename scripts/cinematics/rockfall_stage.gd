@@ -14,7 +14,6 @@ const GOBLIN_META: StringName = &"goblin"
 const DEFAULT_GOBLIN: String = "goblin"
 const TORCH_SCENE: PackedScene = preload("res://assets/models/props/Torch.glb")
 ## Kadraj kontrolünde karakterin göğüs hizası.
-const SHOUTS: PackedStringArray = ["goblin_shout_1", "goblin_shout_2", "goblin_shout_3", "goblin_shout_4"]
 const CHEST: Vector3 = Vector3(0.0, 1.0, 0.0)
 
 ## Göze göre yerleşen işaretler. Önü (-Z) meydana bakar.
@@ -274,7 +273,7 @@ func _set_fade(value: float, node: Node3D) -> void:
 func _shout(goblin: StageActor, delay: float, pitch: float = 1.0) -> void:
 	var tween: Tween = goblin.create_tween()
 	tween.tween_interval(delay)
-	tween.tween_callback(func() -> void: AudioManager.play_sfx_at(goblin, SHOUTS[randi() % SHOUTS.size()], goblin.global_position + CHEST, -3.0, pitch))
+	tween.tween_callback(func() -> void: AudioManager.play_sfx_at(goblin, "goblin_shout", goblin.global_position + CHEST, SfxLibrary.SCENE_SHOUT_DB, pitch))
 
 
 ## Fitil sesi kısa, yandığı sürece tekrar eder.

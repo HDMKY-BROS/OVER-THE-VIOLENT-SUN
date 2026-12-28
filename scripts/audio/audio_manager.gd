@@ -48,6 +48,8 @@ var _last_file: Dictionary[String, int] = {}
 ## Kendi vuruşunun son sesi: kimlik -> (fizik karesi, seviye).
 var _own_last: Dictionary[String, Vector2] = {}
 var _stream_cache: Dictionary = {}
+## Sesin kendi zarı: oyunun rastgele sayılarını (isabet, hasar) hiç kullanmaz.
+static var _rng := RandomNumberGenerator.new()
 
 
 static func _ensure() -> AudioManager:
@@ -107,6 +109,7 @@ static func play_sfx(sfx_id: String, volume_db: float = -6.0, pitch_base: float 
 	var stream: AudioStream = mgr._pick_stream(sfx_id) if mgr != null else null
 	if stream == null:
 		return
+	volume_db += SfxLibrary.get_volume(sfx_id)
 	var priority: SfxLibrary.Priority = SfxLibrary.get_priority(sfx_id)
 	if not mgr._make_room(sfx_id, priority, volume_db):
 		mgr.sfx_dropped.emit(sfx_id, false)
@@ -121,7 +124,7 @@ static func play_sfx(sfx_id: String, volume_db: float = -6.0, pitch_base: float 
 	player.stream = stream
 	player.bus = SfxLibrary.get_bus(sfx_id)
 	player.volume_db = volume_db
-	player.pitch_scale = pitch_base * randf_range(SfxLibrary.PITCH_JITTER.x, SfxLibrary.PITCH_JITTER.y)
+	player.pitch_scale = pitch_base * _rng.randf_range(SfxLibrary.PITCH_JITTER.x, SfxLibrary.PITCH_JITTER.y)
 	player.play()
 	mgr._add_voice(player, sfx_id, priority, volume_db, false)
 
@@ -130,11 +133,13 @@ static func play_sfx(sfx_id: String, volume_db: float = -6.0, pitch_base: float 
 ## yatay uzaklık belirler (get_hearing_distance); sağı solu kameranın baktığı yöne göredir.
 ## is_own: bu bilgisayardaki oyuncunun kendi vuruşu, hiç elenmez. Tek darbe çok düşmana vurursa
 ## o karedeki ilk (ya da daha yüksek) ses korunur, kalanı sınıra uyar.
-static func play_combat(sfx_id: String, at: Vector3, volume_db: float = -6.0, pitch_base: float = 1.0, is_own: bool = false) -> void:
+## Çalan sesi döner (stop_voice için), elendiyse null.
+static func play_combat(sfx_id: String, at: Vector3, volume_db: float = -6.0, pitch_base: float = 1.0, is_own: bool = false) -> Voice:
 	var mgr: AudioManager = _ensure()
 	var stream: AudioStream = mgr._pick_stream(sfx_id) if mgr != null else null
 	if stream == null:
-		return
+		return null
+	volume_db += SfxLibrary.get_volume(sfx_id)
 	var priority: SfxLibrary.Priority = SfxLibrary.get_priority(sfx_id)
 	if is_own and priority != SfxLibrary.Priority.ALWAYS:
 		var frame: float = float(Engine.get_physics_frames())
@@ -151,11 +156,11 @@ static func play_combat(sfx_id: String, at: Vector3, volume_db: float = -6.0, pi
 		loss = maxf(loss, -SfxLibrary.ALWAYS_MAX_LOSS)
 	elif distance > SfxLibrary.FAR_DISTANCE:
 		mgr.sfx_dropped.emit(sfx_id, is_own)
-		return
+		return null
 	var loudness: float = volume_db + loss
 	if not mgr._make_room(sfx_id, priority, loudness):
 		mgr.sfx_dropped.emit(sfx_id, is_own)
-		return
+		return null
 	var player: AudioStreamPlayer3D
 	if mgr._idle_spatial.is_empty():
 		player = AudioStreamPlayer3D.new()
@@ -170,10 +175,26 @@ static func play_combat(sfx_id: String, at: Vector3, volume_db: float = -6.0, pi
 	player.stream = stream
 	player.bus = SfxLibrary.get_bus(sfx_id)
 	player.volume_db = loudness + PAN_MAKEUP_DB
-	player.pitch_scale = pitch_base * randf_range(SfxLibrary.PITCH_JITTER.x, SfxLibrary.PITCH_JITTER.y)
+	player.pitch_scale = pitch_base * _rng.randf_range(SfxLibrary.PITCH_JITTER.x, SfxLibrary.PITCH_JITTER.y)
 	player.global_position = at
 	player.play()
-	mgr._add_voice(player, sfx_id, priority, loudness, is_own)
+	return mgr._add_voice(player, sfx_id, priority, loudness, is_own)
+
+
+## Sesi yarıda keser. Zaten bittiyse bir şey yapmaz.
+static func stop_voice(voice: Voice) -> void:
+	if is_voice_playing(voice):
+		voice.node.call(&"stop")
+		_instance._release(voice.node)
+
+
+static func is_voice_playing(voice: Voice) -> bool:
+	return voice != null and is_instance_valid(_instance) and _instance._voices.has(voice)
+
+
+## 0 ile 1 arası, sadece ses kararları için.
+static func roll() -> float:
+	return _rng.randf()
 
 
 ## Sinematikte bir noktadan gelen (yönlü) efekt. parent silinince ses de susar. Bitince kendini siler.
@@ -188,7 +209,7 @@ static func play_sfx_at(parent: Node, sfx_id: String, at: Vector3, volume_db: fl
 	player.stream = stream
 	player.bus = SfxLibrary.CINEMATIC_BUS
 	player.volume_db = volume_db
-	player.pitch_scale = pitch_base * randf_range(0.9, 1.12)
+	player.pitch_scale = pitch_base * _rng.randf_range(0.9, 1.12)
 	player.unit_size = hearing_size
 	player.max_db = 6.0
 	parent.add_child(player)
@@ -219,7 +240,7 @@ func get_hearing_distance(at: Vector3) -> float:
 
 # --- Oynatıcılar ve sınır ---
 
-func _add_voice(player: Node, id: String, priority: SfxLibrary.Priority, loudness: float, is_own: bool) -> void:
+func _add_voice(player: Node, id: String, priority: SfxLibrary.Priority, loudness: float, is_own: bool) -> Voice:
 	var voice := Voice.new()
 	voice.node = player
 	voice.id = id
@@ -227,6 +248,7 @@ func _add_voice(player: Node, id: String, priority: SfxLibrary.Priority, loudnes
 	voice.loudness = loudness
 	_voices.append(voice)
 	sfx_started.emit(id, is_own)
+	return voice
 
 
 ## Yeni sese yer var mı? Doluysa önce önemsiz, sonra kısık (uzak) olan susar. En zayıfı yeni sesse false.
@@ -277,9 +299,9 @@ func _pick_stream(id: String) -> AudioStream:
 	if not SfxLibrary.SOUNDS.has(id):
 		return null
 	var files: Array = SfxLibrary.SOUNDS[id]["files"]
-	var index: int = randi() % files.size()
+	var index: int = _rng.randi() % files.size()
 	if files.size() > 1 and _last_file.get(id, -1) == index:
-		index = (index + 1 + randi() % (files.size() - 1)) % files.size()
+		index = (index + 1 + _rng.randi() % (files.size() - 1)) % files.size()
 	_last_file[id] = index
 	var path: String = files[index]
 	return _load_stream(path) if ResourceLoader.exists(path) else null

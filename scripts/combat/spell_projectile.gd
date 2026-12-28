@@ -19,6 +19,8 @@ var explode_radius: float = 0.0
 var color: Color = Color(0.5, 0.9, 1.0)
 var projectile_scale: float = 1.0
 var is_skill: bool = false
+## Ok mu (Veyra'nın normal saldırısı)? Sadece isabet sesini seçer.
+var is_arrow: bool = false
 ## Normal saldırı mermisinin saldırı bonusu (issue #81). NO_ROLL: zar yok, hep isabet eder.
 var attack_bonus: int = CombatStats.NO_ROLL
 
@@ -191,7 +193,9 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 		# Sivil (issue #77): kurtarılma kontrolü, sayaç ve hasar yazısı kendi take_damage'inde.
 		target_3d.call("take_damage", final_dmg, ignore_armor, is_crit)
 	else:
+		var previous_sound: HitSound.Kind = HitSound.swap(HitSound.Kind.ARROW if is_arrow else HitSound.Kind.DEFAULT)
 		health.take_damage(final_dmg, ignore_armor, is_crit)
+		HitSound.swap(previous_sound)
 	CombatLog.swap_enemy(previous_enemy)
 
 	if status != null and is_instance_valid(target_3d):

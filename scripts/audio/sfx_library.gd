@@ -33,8 +33,19 @@ const FAR_DISTANCE: float = 36.0
 ## ALWAYS olan ses uzakta en fazla bu kadar kısılır (dB).
 const ALWAYS_MAX_LOSS: float = 10.0
 
+## Başkasının (bot, müttefik) vuruşu kendininkinden bu kadar kısık (dB).
+const OTHERS_DB: float = -8.0
+## Kombo bitirişi bu kadar güçlü (dB).
+const FINISHER_DB: float = 1.5
+## Takla, savurma sesini bu kadar kısık kullanır (dB).
+const ROLL_DB: float = -4.0
+## Kaya sahnesindeki goblin bağırışı. Sahne kendi kanalında çaldığı için savaştakinden ayrı (dB).
+const SCENE_SHOUT_DB: float = 4.5
+
 const PITCH_JITTER: Vector2 = Vector2(0.94, 1.07)
 
+## "volume": dosyanın kendi seviyesi (dB), play_combat ve play_sfx'e verilen seviyeye eklenir.
+## Sayılar ölçülerek seçildi: kahramanın isabeti en önde, goblin sesleri hep onun gerisinde.
 const SOUNDS: Dictionary[String, Dictionary] = {
 	"melee_hit": {"files": ["res://assets/audio/sfx/melee_hit.wav"], "max": 5},
 	"swing": {"files": ["res://assets/audio/sfx/swing.wav"], "priority": Priority.LOW},
@@ -47,10 +58,17 @@ const SOUNDS: Dictionary[String, Dictionary] = {
 	"ui_click": {"files": ["res://assets/audio/sfx/ui_click.wav"], "bus": UI_BUS, "priority": Priority.HIGH},
 	"explosion": {"files": ["res://assets/audio/sfx/explosion.mp3"], "priority": Priority.HIGH},
 	"fuse": {"files": ["res://assets/audio/sfx/fuse.ogg"]},
-	"goblin_shout_1": {"files": ["res://assets/audio/sfx/goblin_shout_1.wav"]},
-	"goblin_shout_2": {"files": ["res://assets/audio/sfx/goblin_shout_2.wav"]},
-	"goblin_shout_3": {"files": ["res://assets/audio/sfx/goblin_shout_3.wav"]},
-	"goblin_shout_4": {"files": ["res://assets/audio/sfx/goblin_shout_4.wav"]},
+	"sword_swing": {"files": ["res://assets/audio/sfx/combat/sword_swing_1.wav", "res://assets/audio/sfx/combat/sword_swing_2.wav", "res://assets/audio/sfx/combat/sword_swing_3.wav", "res://assets/audio/sfx/combat/sword_swing_4.wav"], "volume": -2.0, "priority": Priority.LOW},
+	"heavy_swing": {"files": ["res://assets/audio/sfx/combat/heavy_swing_1.wav", "res://assets/audio/sfx/combat/heavy_swing_2.wav", "res://assets/audio/sfx/combat/heavy_swing_3.wav"], "volume": -3.0, "priority": Priority.LOW},
+	"sword_hit": {"files": ["res://assets/audio/sfx/combat/sword_hit_1.wav", "res://assets/audio/sfx/combat/sword_hit_2.wav", "res://assets/audio/sfx/combat/sword_hit_3.wav", "res://assets/audio/sfx/combat/sword_hit_4.wav"], "volume": 0.5},
+	"heavy_hit": {"files": ["res://assets/audio/sfx/combat/heavy_hit_1.wav", "res://assets/audio/sfx/combat/heavy_hit_2.wav", "res://assets/audio/sfx/combat/heavy_hit_3.wav"], "volume": 0.0},
+	"arrow_fly": {"files": ["res://assets/audio/sfx/raid/arrow_fly.wav"], "volume": -8.0, "priority": Priority.LOW},
+	"arrow_hit": {"files": ["res://assets/audio/sfx/raid/arrow_hit.wav"], "volume": 4.5},
+	"miss": {"files": ["res://assets/audio/sfx/combat/miss_1.wav", "res://assets/audio/sfx/combat/miss_2.wav", "res://assets/audio/sfx/combat/miss_3.wav"], "volume": -4.0, "priority": Priority.HIGH, "max": 8},
+	"goblin_attack": {"files": ["res://assets/audio/sfx/goblin/goblin_attack_1.wav", "res://assets/audio/sfx/goblin/goblin_attack_2.wav", "res://assets/audio/sfx/goblin/goblin_attack_3.wav"], "volume": -8.0, "priority": Priority.LOW, "max": 3},
+	"goblin_hurt": {"files": ["res://assets/audio/sfx/goblin/goblin_hurt_1.wav", "res://assets/audio/sfx/goblin/goblin_hurt_2.wav", "res://assets/audio/sfx/goblin/goblin_hurt_3.wav"], "volume": -9.0, "priority": Priority.LOW, "max": 2},
+	"goblin_death": {"files": ["res://assets/audio/sfx/goblin/goblin_death_1.wav", "res://assets/audio/sfx/goblin/goblin_death_2.wav", "res://assets/audio/sfx/goblin/goblin_death_3.wav"], "volume": -5.0},
+	"goblin_shout": {"files": ["res://assets/audio/sfx/goblin/goblin_shout_1.wav", "res://assets/audio/sfx/goblin/goblin_shout_2.wav", "res://assets/audio/sfx/goblin/goblin_shout_3.wav"], "volume": -5.5, "priority": Priority.HIGH, "max": 2},
 }
 
 
@@ -64,6 +82,10 @@ static func get_priority(id: String) -> Priority:
 
 static func get_max(id: String) -> int:
 	return SOUNDS[id].get("max", DEFAULT_MAX_PER_ID)
+
+
+static func get_volume(id: String) -> float:
+	return SOUNDS[id].get("volume", 0.0)
 
 
 ## Uzaklığın sesten götürdüğü (dB, 0 ya da eksi).
