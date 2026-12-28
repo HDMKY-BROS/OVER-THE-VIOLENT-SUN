@@ -15,7 +15,8 @@ extends RefCounted
 ## - goblin_archer  -> KayKit Skeleton_Rogue.glb, küçük ve yeşil (yer tutucu, issue #78)
 ## - goblin_raider  -> goblin ile aynı (issue #168)
 ## - goblin_warrior -> KayKit Skeleton_Rogue.glb, daha iri ve kukuletalı (yer tutucu, issue #168)
-## - goblin_veteran -> KayKit Skeleton_Warrior.glb, en iri ve miğferli (yer tutucu, issue #168)
+## - goblin_veteran -> KayKit Skeleton_Warrior.glb, iri ve miğferli (yer tutucu, issue #168)
+## - goblin_chief_1/2/3 -> KayKit Skeleton_Warrior.glb, Gazi'den iri, her kademe ayrı renk (yer tutucu, issue #147)
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
 const SKELETON_MINION: PackedScene = preload("res://assets/models/enemies/Skeleton_Minion.glb")
@@ -104,6 +105,12 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 				["1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Diagonal"],
 				["Taunt", "1H_Melee_Attack_Chop"]
 			)
+		"goblin_chief_1":
+			_bind_goblin_chief(rig, 2.5, Color(0.92, 0.74, 0.24))
+		"goblin_chief_2":
+			_bind_goblin_chief(rig, 2.65, Color(0.25, 0.78, 0.80))
+		"goblin_chief_3":
+			_bind_goblin_chief(rig, 2.8, Color(0.98, 0.36, 0.22))
 		"goblin_archer":
 			rig.bind_glb_model(
 				SKELETON_ROGUE,
@@ -212,6 +219,18 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 			)
 
 	return rig
+
+
+static func _bind_goblin_chief(rig: StylizedRig, height: float, tint: Color) -> void:
+	rig.bind_glb_model(
+		SKELETON_WARRIOR,
+		height,
+		tint,
+		["Idle_Combat", "2H_Melee_Idle", "Idle"],
+		["Running_A", "Walking_D_Skeletons"],
+		["2H_Melee_Attack_Chop", "1H_Melee_Attack_Chop"],
+		["Taunt", "2H_Melee_Attack_Chop"]
+	)
 
 
 static func _add_ground_aura(rig: StylizedRig, aura_size: float, aura_color: Color, spin_spd: float) -> void:

@@ -374,6 +374,11 @@ func _follow(leader: Player) -> void:
 # --- Emirler ---
 
 func _attack(enemy: Enemy) -> void:
+	if _boss_tactics.must_wait_for_circle(enemy):
+		intent = "İşaretin sönmesini bekliyor"
+		if not _player.is_idle():
+			_player.halt()
+		return
 	if not _player._has_attack_target or _player._attack_target != enemy:
 		_player._request_attack_path(enemy.get_path())
 

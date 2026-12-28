@@ -16,6 +16,8 @@ const COLOR_BURNING := Color("ff6b1f")
 const COLOR_MARKED := Color("ff4d4d")
 const COLOR_STUNNED := Color("ffd94a")
 const COLOR_CHILLED := Color("9ed8ff")
+const COLOR_HASTED := Color("ffb833")
+const COLOR_SIEGE := Color("ff8a3d")
 const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
 ## Sinematikte bütün barlar gizlenir (CinematicDirector). Bar her karede kendini açtığı için dışarıdan
@@ -29,8 +31,12 @@ static var is_suppressed: bool = false
 
 ## Aktif etkiler (StatusEffectComponent.Flag toplamı).
 var status_flags: int = 0
+## Kahramanı kuşatan düşmanların bonusu (Player.net_siege). 0: simge yok.
+var siege_bonus: int = 0
 
 var _anchor: Node3D
+## Barın en son çizildiği değerler. Değişmedikçe yeniden çizilmez: kalabalıkta her karede çizmek FPS'i düşürüyordu.
+var _drawn_state: Array[int] = []
 
 
 func _ready() -> void:
@@ -63,7 +69,11 @@ func _process(_delta: float) -> void:
 		return
 	visible = true
 	position = camera.unproject_position(world_position) - size * 0.5
-	queue_redraw()
+	# Yer değişince çizim gerekmez. Boy değişince ve bar yeniden görününce Godot kendisi çizer.
+	var state: Array[int] = [health.current_health, health.max_health, health.current_shield, status_flags, siege_bonus]
+	if state != _drawn_state:
+		_drawn_state = state
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -90,6 +100,22 @@ func _draw() -> void:
 		tick += step_hp
 
 	_draw_status_icons()
+	if siege_bonus > 0:
+		_draw_siege()
+
+
+## Barın sağında: ortadaki noktaya bakan üç ok ve bonus, ör. "+4".
+func _draw_siege() -> void:
+	var center := Vector2(size.x + ICON_SIZE, size.y * 0.5)
+	draw_circle(center, ICON_SIZE * 0.5 + 3.5, COLOR_ICON_SHADOW)
+	draw_circle(center, 1.5, Color.WHITE)
+	for i: int in 3:
+		var out: Vector2 = Vector2.UP.rotated(TAU * float(i) / 3.0)
+		var side: Vector2 = out.orthogonal() * 3.0
+		draw_colored_polygon(PackedVector2Array([center + out * 2.5, center + out * 7.5 + side, center + out * 7.5 - side]), COLOR_SIEGE)
+	var text_position := center + Vector2(ICON_SIZE, 5.0)
+	draw_string_outline(get_theme_default_font(), text_position, "+%d" % siege_bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, COLOR_ICON_SHADOW)
+	draw_string(get_theme_default_font(), text_position, "+%d" % siege_bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, COLOR_SIEGE)
 
 
 ## Gösterilecek etkiler, soldan sağa. Donmuş düşmanda ayrıca ayaz gösterilmez.
@@ -98,6 +124,7 @@ func _get_icon_flags() -> Array[int]:
 	for flag: int in [
 		StatusEffectComponent.Flag.FROZEN, StatusEffectComponent.Flag.BURNING, StatusEffectComponent.Flag.MARKED,
 		StatusEffectComponent.Flag.STUNNED, StatusEffectComponent.Flag.CHILLED,
+		StatusEffectComponent.Flag.HASTED,
 	]:
 		if status_flags & flag:
 			icons.append(flag)
@@ -135,6 +162,11 @@ func _draw_status_icon(flag: int, center: Vector2) -> void:
 			draw_colored_polygon(star, COLOR_STUNNED)
 		StatusEffectComponent.Flag.CHILLED:
 			draw_circle(center, r * 0.5, COLOR_CHILLED)
+		StatusEffectComponent.Flag.HASTED:
+			# Yukarı bakan iki ok.
+			for y: float in [-0.1, 0.7]:
+				draw_polyline(PackedVector2Array([center + Vector2(-r * 0.7, r * y), center + Vector2(0.0, r * (y - 0.7)),
+					center + Vector2(r * 0.7, r * y)]), COLOR_HASTED, 2.0)
 
 
 func _draw_outlined_shape(center: Vector2, offsets: Array[Vector2], color: Color) -> void:

@@ -47,6 +47,8 @@ class PlayerStats:
 	## Kurduğu ve patlattığı kombolar. Aynı kişinin kendi kurduğunu patlatması sayılmaz.
 	var combos_set: int = 0
 	var combos_detonated: int = 0
+	## Kuşatma altında geçen süre (issue #147).
+	var siege_seconds: float = 0.0
 
 
 ## Ekranda gösterilen özet. Sunucuda hesaplanır, istemcide sunucudan gelir. Boşsa henüz ölçüm yok.
@@ -78,6 +80,11 @@ var _director: HordeDirector
 var _stats: Dictionary[int, PlayerStats] = {}
 ## Yaşayan dalga düşmanları: instance id -> {"wave", "born", "hurt", "has_hit"}. Süreler elapsed, hurt yoksa -1.
 var _enemy_lives: Dictionary[int, Dictionary] = {}
+## Tip -> {"count", "killed", "life_seconds" (ölenlerin toplamı), "damage_dealt"} (issue #147). F2'den tek tek
+## çağrılanlar da sayılır. Deneme başlamadan doğanın yaşam süresi denemeyle başlar.
+var _types: Dictionary[String, Dictionary] = {}
+## Yaşayan düşmanlar: instance id -> görüldüğü an (elapsed).
+var _type_born: Dictionary[int, float] = {}
 ## Son saniyelerin parti hasarı, saniye başına bir kutu.
 var _recent: PackedInt32Array = []
 var _fps_total: int = 0
@@ -135,6 +142,8 @@ func start() -> void:
 	fight_time = 0.0
 	max_enemies = 0
 	_enemy_lives.clear()
+	_types.clear()
+	_type_born.clear()
 	waves.clear()
 	fps_min = 0
 	_fps_total = 0
@@ -144,6 +153,8 @@ func start() -> void:
 	_stats.clear()
 	for player: Player in _map.get_all_players():
 		_get_stats(player)
+	for enemy: Enemy in _director._get_enemies():
+		_track_type(enemy)
 
 
 ## Sunucuda çalışır: süren denemeyi kaydetmeden siler. Yenisi ilk dalgada ya da vuruşta başlar.
@@ -241,9 +252,13 @@ func _physics_process(delta: float) -> void:
 		_recent[int(elapsed) % RECENT_SECONDS] = 0
 
 
-## Sunucuda çalışır: her düşman, o an kovaladığı oyuncunun hanesine yazılır.
+## Sunucuda çalışır: her düşman, o an kovaladığı oyuncunun hanesine yazılır. Kuşatılan oyuncunun süresi de artar.
 func _count_targets() -> void:
+	for player: Player in _map.get_all_players():
+		if player.net_siege > 0:
+			_get_stats(player).siege_seconds += SAMPLE_INTERVAL
 	for enemy: Enemy in _director._get_enemies():
+		_track_type(enemy)
 		if is_instance_valid(enemy._target) and enemy._target is Player:
 			_get_stats(enemy._target as Player).enemy_seconds += SAMPLE_INTERVAL
 
@@ -353,9 +368,13 @@ func _on_damage(target: Node, lost_health: int) -> void:
 			_add_wave_damage(target as Player, lost_health)
 			if not CombatLog.enemy_source.is_empty() and _enemy_lives.has(CombatLog.enemy_source[1]):
 				_enemy_lives[CombatLog.enemy_source[1]]["has_hit"] = true
+			if not CombatLog.enemy_source.is_empty():
+				_get_type(CombatLog.enemy_source[0])["damage_dealt"] += lost_health
 		return
 	if _enemy_lives.has(target.get_instance_id()):
 		_update_enemy_life(target as Enemy)
+	if is_active:
+		_update_type_life(target)
 	var attacker := CombatLog.source as Player
 	# Kuklaya vurmak ölçülmez, kuklanın kendi DPS yazısı var.
 	if attacker == null or not (target is Enemy) or target is TrainingDummy:
@@ -364,6 +383,7 @@ func _on_damage(target: Node, lost_health: int) -> void:
 		if not _can_auto_start:
 			return
 		start()
+		_update_type_life(target)
 	var stats: PlayerStats = _get_stats(attacker)
 	stats.damage_dealt += lost_health
 	_recent[int(elapsed) % RECENT_SECONDS] += lost_health
@@ -392,6 +412,46 @@ func _update_enemy_life(enemy: Enemy) -> void:
 		for pair: Array in [["enemy_life_seconds", elapsed - life["born"]], ["enemy_fight_seconds", elapsed - life["hurt"]],
 				["enemies_hit_percent", 100.0 if life["has_hit"] else 0.0]]:
 			wave[pair[0]] = snappedf((wave[pair[0]] * count + pair[1]) / (count + 1.0), 0.01)
+
+
+func _get_type(archetype_id: String) -> Dictionary:
+	if not _types.has(archetype_id):
+		_types[archetype_id] = {"count": 0, "killed": 0, "life_seconds": 0.0, "damage_dealt": 0}
+	return _types[archetype_id]
+
+
+func _track_type(enemy: Enemy) -> void:
+	if enemy is TrainingDummy or _type_born.has(enemy.get_instance_id()):
+		return
+	_type_born[enemy.get_instance_id()] = elapsed
+	_get_type(enemy.archetype_id)["count"] += 1
+
+
+## Düşman hasar aldı: öldüyse yaşam süresini tipine ekler.
+func _update_type_life(target: Node) -> void:
+	var enemy := target as Enemy
+	if enemy == null or enemy is TrainingDummy:
+		return
+	_track_type(enemy)
+	if not enemy.health.is_dead():
+		return
+	var type: Dictionary = _get_type(enemy.archetype_id)
+	type["killed"] += 1
+	type["life_seconds"] += elapsed - _type_born[enemy.get_instance_id()]
+
+
+## Kayıt için: tip başına sayı, ölen, ortalama yaşam süresi (ölen yoksa -1) ve kahramanlara verdiği toplam hasar.
+func get_enemy_types() -> Dictionary:
+	var result: Dictionary = {}
+	for archetype_id: String in _types:
+		var type: Dictionary = _types[archetype_id]
+		result[archetype_id] = {
+			"count": type["count"],
+			"killed": type["killed"],
+			"average_life_seconds": snappedf(type["life_seconds"] / float(type["killed"]), 0.01) if type["killed"] > 0 else -1.0,
+			"damage_dealt": type["damage_dealt"],
+		}
+	return result
 
 
 func _add_wave_damage(player: Player, lost_health: int) -> void:

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="MinionSheet" format=3]
+
+[ext_resource type="Resource" path="res://scripts/enemies/sheets/data/goblin_class.tres" id="1_class"]
+[ext_resource type="Script" path="res://scripts/enemies/sheets/minion_sheet.gd" id="2_sheet"]
+
+[resource]
+script = ExtResource("2_sheet")
+display_name = "Goblin Şefi 1"
+base_archetype_id = "goblin"
+behavior = &"runner"
+is_chief = true
+is_tauntable = true
+base_health = 150
+weapon_damage = 24
+ac_armor = 5
+threat_points = 6
+attack_speed = 0.9
+move_speed = 3.9
+attack_range = 1.7
+archetype_id = "goblin_chief_1"
+level = 5
+stats = PackedInt32Array(18, 12, 16, 8, 12, 14)
+class_data = ExtResource("1_class")
+feats = Array[StringName]([&"agir_darbe"])

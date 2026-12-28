@@ -171,7 +171,7 @@ func _is_in_reach(skill: ArpgSkillData, enemy: Enemy) -> bool:
 
 ## Ulti tek zayıf düşmana harcanmaz.
 func _is_worth_ultimate(target: Enemy, enemies: Array[Enemy]) -> bool:
-	return target.is_elite or target.is_boss or target.is_miniboss \
+	return target.is_elite or target.is_boss or target.is_miniboss or target.is_chief \
 			or _bot._count_near(enemies, target.global_position, _tuning.cluster_radius) >= 3
 
 
@@ -183,7 +183,7 @@ func _cast(slot: int, point: Vector3) -> void:
 ## Yeteneğin atılacağı nokta. INF: şimdi atma.
 func _get_cast_point(skill: ArpgSkillData, is_ultimate: bool, target: Enemy, enemies: Array[Enemy]) -> Vector3:
 	var needed: int = 3 if is_ultimate else 2
-	if target.is_elite or target.is_boss or target.is_miniboss:
+	if target.is_elite or target.is_boss or target.is_miniboss or target.is_chief:
 		needed = 1
 	var distance: float = _bot._distance_to(target)
 	match skill.target_type:

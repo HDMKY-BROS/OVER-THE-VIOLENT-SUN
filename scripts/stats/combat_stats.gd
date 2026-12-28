@@ -74,6 +74,18 @@ static func get_bonus_against(attacker: Node, target: Node) -> int:
 	return a.attack_bonus
 
 
+## get_bonus_against gibi, ama yakın dövüş için: kahramanı kuşatan düşman ek bonus alır (issue #147).
+## Mermi ve yerdeki işaret bunu kullanmaz.
+static func get_melee_bonus_against(attacker: Node, target: Node) -> int:
+	var bonus: int = get_bonus_against(attacker, target)
+	var hero := target as Player
+	if bonus == NO_ROLL or hero == null or hero.net_siege <= 0 or not (attacker is Enemy):
+		return bonus
+	var offset: Vector3 = hero.global_position - (attacker as Enemy).global_position
+	offset.y = 0.0
+	return bonus + hero.net_siege if offset.length() <= StatRules.get_rules().siege_radius else bonus
+
+
 ## Sunucuda çalışır: isabet zarını atar. Iska olursa yazısını gösterir ve false döner.
 static func roll_hit(bonus: int, target: Node3D) -> bool:
 	var stats: CombatStats = find(target)

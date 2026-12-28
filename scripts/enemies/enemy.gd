@@ -63,6 +63,10 @@ var gold_reward: int = 12
 var xp_reward: int = 20
 ## Karakter kâğıdındaki seviye. 0: kâğıdı yok (issue #168).
 var sheet_level: int = 0
+## Goblin Şefi (issue #147).
+var is_chief: bool = false
+## Kâğıdında "meydan okunabilir" açık (issue #147).
+var is_tauntable: bool = false
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
 ## Sinematikte açılır (issue #169): yürümez, saldırmaz, hedef aramaz. Hedefini unutmaz, animasyonu,
@@ -88,6 +92,10 @@ var _boss_slam_timer: float = 4.2
 var _boss_phase2: bool = false
 var _is_awake: bool = true
 var _pending_archetype: EnemyArchetype = null
+## Şef'in hızlandırması (issue #147). Sadece sunucuda dolar, temel hızlara yazılmaz (retune onları yeniden yazar).
+var _haste_multiplier: float = 1.0
+var _haste_time: float = 0.0
+var _haste_ring: MeshInstance3D
 
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
 const NET_SYNC_PROPERTIES: PackedStringArray = [
@@ -197,6 +205,24 @@ func retune(a: EnemyArchetype) -> void:
 		behavior.retuned()
 
 
+## Sunucuda çalışır: yürüme ve saldırı hızı seconds boyunca multiplier katı olur. Üst üste binmez, süre yenilenir.
+func apply_haste(multiplier: float, seconds: float) -> void:
+	if not multiplayer.is_server():
+		return
+	_haste_multiplier = multiplier
+	_haste_time = seconds
+	_attack.speed_multiplier = multiplier
+
+
+func _tick_haste(delta: float) -> void:
+	if _haste_time <= 0.0:
+		return
+	_haste_time -= delta
+	if _haste_time <= 0.0:
+		_haste_multiplier = 1.0
+		_attack.speed_multiplier = 1.0
+
+
 ## Her bilgisayarda: boss'un yön halkası ve büyü çubuğu.
 func _apply_net_boss() -> void:
 	if _boss_visual == null:
@@ -241,6 +267,8 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	faction = a.faction
 	display_name = a.display_name
 	sheet_level = a.sheet_level
+	is_chief = a.is_chief
+	is_tauntable = a.is_tauntable
 	move_speed = a.move_speed
 	is_ranged = a.is_ranged
 	is_boss = a.is_boss
@@ -298,6 +326,15 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 				_health_bar.height = 2.3
 			"goblin_veteran":
 				_health_bar.height = 2.75
+			"goblin_chief_1":
+				_health_bar.height = 2.95
+				_health_bar.size = Vector2(72.0, 9.0)
+			"goblin_chief_2":
+				_health_bar.height = 3.1
+				_health_bar.size = Vector2(78.0, 9.0)
+			"goblin_chief_3":
+				_health_bar.height = 3.25
+				_health_bar.size = Vector2(84.0, 9.0)
 			_:
 				_health_bar.height = 2.35
 
@@ -313,6 +350,10 @@ func _physics_process(delta: float) -> void:
 
 	if _ranged_cooldown > 0.0:
 		_ranged_cooldown -= delta
+	_tick_haste(delta)
+	var chief := behavior as ChiefBehavior
+	if chief != null:
+		chief.tick_haste(delta)
 
 	# Geri itme (knockback) varsa uygula.
 	var kb: Vector3 = status.get_knockback_velocity()
@@ -428,7 +469,7 @@ func _physics_process(delta: float) -> void:
 		var direction: Vector3 = _nav_agent.get_next_path_position() - global_position
 		direction.y = 0.0
 		if direction.length_squared() > 0.0001:
-			var current_speed: float = move_speed * status.get_speed_multiplier()
+			var current_speed: float = move_speed * status.get_speed_multiplier() * _haste_multiplier
 			if behavior != null:
 				current_speed *= behavior.get_speed_multiplier()
 			desired_velocity = direction.normalized() * current_speed
@@ -444,7 +485,7 @@ func _physics_process(delta: float) -> void:
 func _try_ranged_attack(target_player: Node3D) -> void:
 	if _ranged_cooldown > 0.0 or not _is_target_valid(target_player):
 		return
-	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed, 0.1)
+	_ranged_cooldown = 1.0 / maxf(_attack.attack_speed * _attack.speed_multiplier, 0.1)
 	if _rig != null:
 		_rig.trigger_attack_anim()
 	if behavior != null:
@@ -936,8 +977,14 @@ func _update_visual_tint() -> void:
 		return
 	if multiplayer.is_server():
 		net_status = status.get_flags()
+		if _haste_time > 0.0:
+			net_status |= StatusEffectComponent.Flag.HASTED
+		var chief := behavior as ChiefBehavior
+		if chief != null and chief.has_haste_aura():
+			net_status |= StatusEffectComponent.Flag.HASTE_AURA
 	_rig.set_status_tint(StatusEffectComponent.get_tint(net_status))
 	_update_mark_ring(net_status & StatusEffectComponent.Flag.MARKED != 0)
+	_update_haste_ring(net_status & StatusEffectComponent.Flag.HASTE_AURA != 0)
 	if _health_bar != null:
 		_health_bar.set_status_flags(0 if net_hidden or health.is_dead() else net_status)
 
@@ -960,3 +1007,26 @@ func _update_mark_ring(is_marked: bool) -> void:
 		_mark_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_mark_ring)
 	_mark_ring.visible = is_marked
+
+
+## Her bilgisayarda: Şef'in hızlandırma alanı, yerde soluk halka. Şef donunca ya da sersemleyince kaybolur.
+func _update_haste_ring(is_active: bool) -> void:
+	if _haste_ring == null:
+		if not is_active:
+			return
+		var torus := TorusMesh.new()
+		torus.outer_radius = ChiefTuning.get_tuning().haste_radius
+		torus.inner_radius = torus.outer_radius - 0.1
+		torus.rings = 96
+		torus.ring_segments = 4
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = Color(1.0, 0.72, 0.2, 0.45)
+		torus.material = material
+		_haste_ring = MeshInstance3D.new()
+		_haste_ring.mesh = torus
+		_haste_ring.position.y = 0.08
+		_haste_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_haste_ring)
+	_haste_ring.visible = is_active

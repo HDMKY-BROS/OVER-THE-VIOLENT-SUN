@@ -55,7 +55,8 @@ func add_skill_threat(points: float) -> void:
 	_add(points * StatRules.enemy_health_multiplier(_player.level))
 
 
-## Sunucuda çalışır: düşmanı süre boyunca bu kahramana kilitler (Kuşatıcı, Pusucu, Sürü ve boss'lar hariç).
+## Sunucuda çalışır: düşmanı süre boyunca bu kahramana kilitler (boss'lar ve kâğıdında
+## "meydan okunabilir" kapalı olan Kuşatıcı, Pusucu ve Sürü hariç).
 func taunt(enemy: Enemy, seconds: float) -> void:
 	if enemy.behavior != null and enemy.behavior.taunt(_player, seconds):
 		taunt_time = maxf(taunt_time, seconds)

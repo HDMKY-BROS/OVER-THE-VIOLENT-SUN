@@ -37,6 +37,10 @@ var challenge_rating: int = 1
 var xp_multiplier: float = 1.0
 ## Karakter kâğıdındaki seviye (issue #168). 0: kâğıdı yok, üstüne gelince ad yazmaz.
 var sheet_level: int = 0
+## Goblin Şefi (MinionSheet.is_chief).
+var is_chief: bool = false
+## Meydan okunabilir (MinionSheet.is_tauntable).
+var is_tauntable: bool = false
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -306,9 +310,17 @@ static func create_from_sheet(sheet: MinionSheet) -> EnemyArchetype:
 	a.id = sheet.archetype_id
 	a.display_name = sheet.display_name
 	a.sheet_level = sheet.level
+	a.is_chief = sheet.is_chief
+	a.is_tauntable = sheet.is_tauntable
 	a.challenge_rating = sheet.level
 	a.max_health = sheet.get_max_health(block)
 	a.damage = sheet.get_damage(block, a.is_ranged)
+	if sheet.attack_speed > 0.0:
+		a.attack_speed = sheet.attack_speed
+	if sheet.move_speed > 0.0:
+		a.move_speed = sheet.move_speed
+	if sheet.attack_range > 0.0:
+		a.attack_range = sheet.attack_range
 	a._apply_stat_block(block)
 	return a
 

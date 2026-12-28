@@ -38,6 +38,8 @@ const ELITE_DAMAGE: float = 1.3
 const ELITE_AFFIXES: PackedStringArray = ["molten", "frost", "vampiric", "hasted"]
 ## Hayatta kalma düşmanının bağlı olduğu SurvivalWave.
 const SURVIVAL_META: StringName = &"survival_wave"
+## Kuşatma sayımı bu aralıkla yapılır, her vuruşta değil (issue #147).
+const SIEGE_INTERVAL: float = 0.2
 
 # --- Ayarlar (F2 > Horde). Değiştirdikten sonra apply_settings() çağır. ---
 var speed_multiplier: float = 1.0
@@ -54,6 +56,8 @@ var level_offset: int = 0
 var virtual_players: int = 1
 ## Kapalıyken bütün düşmanlar aynı taraftadır. Açıkken goblinler ve güneş yaratıkları birbirine saldırır.
 var faction_war: bool = false
+## Kuşatma (issue #147): kahramanın dibindeki kalabalık daha isabetli vurur. Hayatta kalma modunda hep kapalıdır.
+var siege_enabled: bool = true
 ## Tip -> profil. Yoksa BehaviorCatalog.DEFAULTS geçerlidir.
 var behavior_overrides: Dictionary[String, StringName] = {}
 var selected_wave: HordeWave
@@ -79,6 +83,7 @@ var _is_dirty: bool = false
 var _wave_timer: float = 0.0
 var _spawn_timer: float = 0.0
 var _is_queue_paused: bool = false
+var _siege_timer: float = 0.0
 ## Doğmayı bekleyenler: {"entry": HordeWaveEntry, "is_elite": bool, "gate": Dictionary, "wave": int,
 ## "survival": SurvivalWave ya da null, "delay": float}. delay: bundan sonrakinin kaç saniye bekleyeceği.
 var _queue: Array[Dictionary] = []
@@ -111,6 +116,10 @@ func _physics_process(delta: float) -> void:
 		_retune_enemies()
 	for number: int in _waves:
 		_waves[number]["time"] += delta
+	_siege_timer -= delta
+	if _siege_timer <= 0.0:
+		_siege_timer = SIEGE_INTERVAL
+		_update_siege()
 	# Parti ölüyken dalga beklesin (Arena'daki gibi).
 	if _get_targets().is_empty():
 		return
@@ -369,6 +378,39 @@ func _get_enemies() -> Array[Enemy]:
 		if enemy != null and not enemy.is_queued_for_deletion() and not enemy.health.is_dead():
 			result.append(enemy)
 	return result
+
+
+# --- Kuşatma (sunucu, issue #147) ---
+
+func is_siege_active() -> bool:
+	return siege_enabled and not is_survival
+
+
+## Her kahramanın dibindeki düşmanları sayar ve bonusu kahramana yazar. Vuruşta CombatStats okur.
+func _update_siege() -> void:
+	var points := PackedVector2Array()
+	if is_siege_active():
+		for enemy: Enemy in _get_enemies():
+			if _can_besiege(enemy):
+				points.append(Vector2(enemy.global_position.x, enemy.global_position.z))
+	var radius_squared: float = pow(StatRules.get_rules().siege_radius, 2.0)
+	for player: Player in _map.get_all_players():
+		var center := Vector2(player.global_position.x, player.global_position.z)
+		var count: int = 0
+		for point: Vector2 in points:
+			if point.distance_squared_to(center) <= radius_squared:
+				count += 1
+		player.net_siege = 0 if player.health.is_dead() else StatRules.siege_bonus(count)
+
+
+## Sadece yakın dövüşe girebilen düşman kuşatır. can_process: F2 > "Dondur" ile durdurulan sayılmaz.
+func _can_besiege(enemy: Enemy) -> bool:
+	if enemy.is_ranged or enemy.net_hidden or enemy.is_held or enemy is TrainingDummy:
+		return false
+	if enemy.status.is_immobilized() or not enemy.can_process():
+		return false
+	var retreater := enemy.behavior as RetreaterBehavior
+	return retreater == null or not retreater.is_retreating()
 
 
 # --- Doğurma (sunucu) ---

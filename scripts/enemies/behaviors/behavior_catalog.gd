@@ -10,6 +10,8 @@ const WALL: StringName = &"wall"
 const SWARM: StringName = &"swarm"
 const AMBUSHER: StringName = &"ambusher"
 const RETREATER: StringName = &"retreater"
+const CHIEF_HASTE: StringName = &"chief_haste"
+const CHIEF_SLAM: StringName = &"chief_slam"
 
 const NAMES: Dictionary[StringName, String] = {
 	RUNNER: "Koşucu",
@@ -19,6 +21,8 @@ const NAMES: Dictionary[StringName, String] = {
 	SWARM: "Sürü",
 	AMBUSHER: "Pusucu",
 	RETREATER: "Geri çekilen",
+	CHIEF_HASTE: "Şef, hızlandıran",
+	CHIEF_SLAM: "Şef, daire vuran",
 }
 
 ## Düşman tipi -> profil. Karakter kâğıtlı düşmanınki kâğıdındadır (MinionSheet.behavior).
@@ -51,4 +55,8 @@ static func create(behavior_id: StringName) -> EnemyBehavior:
 			return AmbusherBehavior.new()
 		RETREATER:
 			return RetreaterBehavior.new()
+		CHIEF_HASTE:
+			return ChiefBehavior.new(false)
+		CHIEF_SLAM:
+			return ChiefBehavior.new(true)
 	return null
