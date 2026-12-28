@@ -77,7 +77,9 @@ func on_melee_kill(victim: Enemy) -> void:
 			break
 		hits += 1
 		VfxHelper.spawn_ring(_player.get_parent(), to, 1.1, Color(1.0, 0.72, 0.25), 0.3)
+		var previous_sound: HitSound.Kind = HitSound.swap(_player.get_melee_hit_kind())
 		target.health.take_damage(_player._attack.damage)
+		HitSound.swap(previous_sound)
 		if not is_great or not target.health.is_dead():
 			break
 		from = to

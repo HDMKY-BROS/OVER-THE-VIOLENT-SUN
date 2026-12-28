@@ -18,6 +18,8 @@ const MIN_PAN_SPEED: float = 5.0
 const MAX_PAN_SPEED: float = 60.0
 const MIN_MINIMAP_SIZE: int = 130
 const MAX_MINIMAP_SIZE: int = 300
+## Bu ses seviyesinin altı kapalı sayılır.
+const MUTE_THRESHOLD: float = 0.001
 
 ## İmleç boyutları: piksel -> menüde görünen ad.
 const CURSOR_SIZES: Dictionary[int, String] = {32: "Küçük (32 px)", 48: "Orta (48 px)", 64: "Büyük (64 px)"}
@@ -58,7 +60,7 @@ var minimap_size: int = 190:
 	set(value):
 		minimap_size = clampi(value, MIN_MINIMAP_SIZE, MAX_MINIMAP_SIZE)
 		_on_changed()
-## Müzik ve efekt sesi: 0 kapalı, 1 tam. AudioManager okur.
+## Müzik ve efekt sesi: 0 kapalı, 1 tam. Kanallara _apply_volumes uygular, çalan ses de hemen değişir.
 var music_volume: float = 0.8:
 	set(value):
 		music_volume = clampf(value, 0.0, 1.0)
@@ -74,7 +76,9 @@ var _is_loading: bool = false
 func _ready() -> void:
 	# Tuş çakışması kontrolü oyunun bütün tuşlarını görsün.
 	GameInput.ensure_actions()
+	changed.connect(_apply_volumes)
 	load_settings()
+	_apply_volumes()
 
 
 # --- Kayıt ---
@@ -135,6 +139,24 @@ func _on_changed() -> void:
 		return
 	save_settings()
 	changed.emit()
+
+
+# --- Ses ---
+
+## Seviye sadece kanala uygulanır, seslerin kendisine değil (iki kez kısılmasın).
+func _apply_volumes() -> void:
+	_set_bus_volume(SfxLibrary.MUSIC_BUS, music_volume)
+	for bus: StringName in SfxLibrary.SFX_BUSES:
+		_set_bus_volume(bus, sfx_volume)
+
+
+func _set_bus_volume(bus: StringName, volume: float) -> void:
+	var index: int = AudioServer.get_bus_index(bus)
+	if index < 0:
+		push_error("SettingsManager: ses kanalı yok: " + bus)
+		return
+	AudioServer.set_bus_mute(index, volume <= MUTE_THRESHOLD)
+	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(volume, MUTE_THRESHOLD)))
 
 
 # --- Tuşlar ---

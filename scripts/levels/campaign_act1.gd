@@ -686,7 +686,7 @@ func _spawn_monster(zone_tag: String, pos: Vector3, archetype_id: String, tier: 
 func _on_boss_summon_requested(origin: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
-	AudioManager.play_sfx("slam")
+	AudioManager.play_combat("slam", origin)
 	for i: int in 3:
 		var ang: float = TAU * float(i) / 3.0
 		var pos := Vector3(origin.x + cos(ang) * 4.8, 0.0, origin.z + sin(ang) * 4.8)
@@ -700,7 +700,10 @@ func _on_monster_killed(enemy: Enemy, gold_reward: int, xp_reward: int) -> void:
 		return
 
 	var major_kill: bool = enemy.is_boss or enemy.is_miniboss
-	AudioManager.play_sfx("victory_sting" if major_kill else "minion_die", -2.0 if major_kill else -6.0)
+	if major_kill:
+		AudioManager.play_sfx("victory_sting", -2.0)
+	else:
+		AudioManager.play_combat("minion_die", enemy.global_position)
 	if player != null and is_instance_valid(player) and not player.health.is_dead():
 		player.add_rewards(0, xp_reward)
 		player.register_kill(enemy.global_position)

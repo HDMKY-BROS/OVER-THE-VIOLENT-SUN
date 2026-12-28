@@ -46,6 +46,7 @@ const SECTIONS: Array = [
 			["KayKit / Kay Lousberg (kaylousberg.itch.io)", "İskelet düşman modelleri"],
 			["Poly Haven (polyhaven.com)", "Taş zemin ve taş duvar dokuları"],
 			["Cairnfall Public CC0 Audio/Texture Pack", "Yosun dokuları, müzikler ve savaş ses efektleri"],
+			["qubodup, Independent.nu, StarNinjas, rubberduck, Vehicle (opengameart.org)", "Silah, vuruş, ıska ve goblin sesleri"],
 		],
 	},
 ]

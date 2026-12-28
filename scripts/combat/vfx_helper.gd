@@ -269,12 +269,15 @@ const FLOATING_TEXT_GROUP: StringName = &"floating_texts"
 static var is_text_suppressed: bool = false
 
 
-static func spawn_floating_text(parent: Node, pos: Vector3, text: String, color: Color, big: bool = false) -> void:
+## sfx_id doluysa yazıyla aynı anda o ses de çalar (ör. ıska), yazı görünen her bilgisayarda.
+static func spawn_floating_text(parent: Node, pos: Vector3, text: String, color: Color, big: bool = false, sfx_id: String = "") -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
-	_relay(parent, &"spawn_floating_text", [pos, text, color, big])
+	_relay(parent, &"spawn_floating_text", [pos, text, color, big, sfx_id])
 	if is_text_suppressed:
 		return
+	if not sfx_id.is_empty():
+		AudioManager.play_combat(sfx_id, pos, 0.0)
 	var label := Label3D.new()
 	label.add_to_group(FLOATING_TEXT_GROUP)
 	label.text = text

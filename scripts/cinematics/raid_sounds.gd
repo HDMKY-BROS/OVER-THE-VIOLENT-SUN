@@ -56,6 +56,7 @@ var _fading: Dictionary[AudioStreamPlayer3D, float] = {}
 ## near: sesin kısılmadan duyulduğu uzaklık (m). 0: uzaklığa bakılmaz, hep aynı duyulur.
 func play(id: StringName, at: Vector3, volume_db: float = 0.0, pitch: float = 1.0, near: float = 10.0) -> AudioStreamPlayer3D:
 	var player := AudioStreamPlayer3D.new()
+	player.bus = SfxLibrary.CINEMATIC_BUS
 	player.stream = STREAMS[id].pick_random()
 	player.pitch_scale = pitch * randf_range(0.95, 1.05)
 	if near > 0.0:
@@ -93,11 +94,12 @@ func set_muffled(value: bool) -> void:
 		AudioServer.add_bus()
 		var index: int = AudioServer.bus_count - 1
 		AudioServer.set_bus_name(index, MUFFLED_BUS)
+		AudioServer.set_bus_send(index, SfxLibrary.CINEMATIC_BUS)
 		var filter := AudioEffectLowPassFilter.new()
 		filter.cutoff_hz = MUFFLED_CUTOFF
 		AudioServer.add_bus_effect(index, filter)
 	for player: AudioStreamPlayer3D in _levels:
-		player.bus = MUFFLED_BUS if value else &"Master"
+		player.bus = MUFFLED_BUS if value else SfxLibrary.CINEMATIC_BUS
 
 
 func fade_out(player: AudioStreamPlayer3D, seconds: float) -> void:
@@ -136,10 +138,10 @@ func _process(delta: float) -> void:
 		_apply_level(player)
 
 
+## Efekt ayarı kanala uygulanır (SettingsManager), burada sadece konuşma kısması var.
 func _apply_level(player: AudioStreamPlayer3D) -> void:
-	var shift: float = _duck + linear_to_db(maxf(SettingsManager.sfx_volume, 0.0001))
-	player.volume_db = maxf(_levels[player] + shift, SILENT_DB)
-	player.max_db = clampf(LOUDEST_DB + shift, -24.0, 6.0)
+	player.volume_db = maxf(_levels[player] + _duck, SILENT_DB)
+	player.max_db = clampf(LOUDEST_DB + _duck, -24.0, 6.0)
 
 
 func _remove(player: AudioStreamPlayer3D) -> void:

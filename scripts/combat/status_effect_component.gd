@@ -124,7 +124,9 @@ func _physics_process(delta: float) -> void:
 			_burn_tick_accum -= BURN_TICK_INTERVAL
 			var tick_dmg: int = maxi(roundi(_burn_dps * BURN_TICK_INTERVAL), 1)
 			var previous: Node = CombatLog.swap_source(_burn_source)
+			var previous_sound: HitSound.Kind = HitSound.swap(HitSound.Kind.TICK)
 			_health.take_damage(tick_dmg, true, false)
+			HitSound.swap(previous_sound)
 			CombatLog.swap_source(previous)
 		if burn_timer <= 0.0:
 			burn_timer = 0.0

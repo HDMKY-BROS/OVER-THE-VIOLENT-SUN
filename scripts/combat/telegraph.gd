@@ -114,7 +114,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if not _has_struck:
 		_has_struck = true
-		AudioManager.play_sfx("slam", -6.0)
+		AudioManager.play_combat("telegraph", _surface.global_position, -6.0)
 		if multiplayer.is_server():
 			_strike()
 	var fade: float = (_elapsed - fill_seconds) / maxf(flash_seconds, 0.001)
