@@ -146,7 +146,7 @@ func _strike() -> void:
 	var previous_enemy: Array = CombatLog.swap_enemy(enemy_source)
 	for node: Node in get_tree().get_nodes_in_group(&"players"):
 		var player := node as Player
-		if player == null or player.health.is_dead() or not contains(player.global_position):
+		if player == null or not player.health.can_be_hit() or not contains(player.global_position):
 			continue
 		var damage: float = float(player.health.max_health) * health_fraction
 		if CombatStats.roll_ref_save(save_dc, player):

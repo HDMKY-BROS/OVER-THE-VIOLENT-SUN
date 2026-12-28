@@ -41,7 +41,7 @@ func removed() -> void:
 func update_target() -> Node3D:
 	if _taunt_time > 0.0:
 		_taunt_time -= _enemy.repath_interval
-		if is_instance_valid(_taunter) and _enemy._is_target_valid(_taunter) and not (_taunter as Player).is_lying():
+		if is_instance_valid(_taunter) and _enemy._is_target_valid(_taunter):
 			_current_target = _taunter
 			return _current_target
 		_taunt_time = 0.0
@@ -72,8 +72,8 @@ func tick(_delta: float) -> void:
 ## Tehdidi yüksek oyuncu daha yakınmış gibi sayılır.
 func pick_target() -> Node3D:
 	var nearest: Node3D = _enemy._find_nearest_target()
-	var players: Array[Player] = _get_players(false)
-	# Yakındaki sivil, rakip düşman ve tek kalan oyuncu için eski kural geçerli.
+	var players: Array[Player] = _get_players()
+	# Yakındaki sivil, rakip düşman ve ayakta tek kalan oyuncu için eski kural geçerli.
 	if not (nearest is Player) or players.size() < 2:
 		return nearest
 	var highest: float = 0.0
@@ -144,12 +144,12 @@ func damaged() -> void:
 
 # --- Yardımcılar ---
 
-## Yaşayan, saldırılabilir oyuncular.
-func _get_players(include_lying: bool) -> Array[Player]:
+## Saldırılabilir, yani ayaktaki oyuncular.
+func _get_players() -> Array[Player]:
 	var result: Array[Player] = []
 	for node: Node in _enemy.get_tree().get_nodes_in_group(&"players"):
 		var player := node as Player
-		if player != null and _enemy._is_target_valid(player) and (include_lying or not player.is_lying()):
+		if player != null and _enemy._is_target_valid(player):
 			result.append(player)
 	return result
 

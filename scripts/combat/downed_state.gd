@@ -6,6 +6,9 @@ extends Node
 ##
 ## Can 0'ın altına iner (Health.death_threshold). 1 puan = StatRules.health_per_downed_point can.
 ##
+## Düşüren vuruşun fazlası sayılmaz (StatRules.fall_points). Yerdeyken hiçbir hasar işlemez ve düşmanlar kahramanı
+## bırakır (Health.can_be_hit, issue #147): kalan süreyi sadece kanama belirler. İnatçı ayakta sayılır, hasar alır.
+##
 ## Ağ notu: geçişler, tur zarı, kaldırma ve Yara sadece sunucuda hesaplanır (multiplayer.is_server()).
 ## İstemci kaldırma tuşunun basılı olduğunu bildirir (_request_hold); durum, Yara ve ilerleme
 ## Player.net_downed ile geri gelir. Tek oyunculuda bu bilgisayar istemcisi olmayan bir host'tur.
@@ -77,6 +80,7 @@ func _ready() -> void:
 	add_to_group(GROUP)
 	GameInput.ensure_actions()
 	_player.hero_changed.connect(_on_hero_changed)
+	_player.health.downed = self
 	if multiplayer.is_server():
 		_player.health.damaged.connect(_on_damaged)
 		_player.health.death_threshold = -StatRules.get_rules().death_points * StatRules.get_rules().health_per_downed_point
@@ -101,6 +105,14 @@ func get_player() -> Player:
 ## 0 ile -10 arası puan. Canı 0'ın üstündeyse 0.
 func get_points() -> int:
 	return StatRules.downed_points(_player.health.current_health)
+
+
+## Sunucuda, Health sorar: tek vuruş canı en fazla buraya indirir.
+func get_lowest_health_after_hit() -> int:
+	var rules := StatRules.get_rules()
+	var fall_health: int = -rules.fall_points * rules.health_per_downed_point
+	# Zaten bunun altındaysa (İnatçı) vuruş tam işler.
+	return fall_health if _player.health.current_health > fall_health else _player.health.death_threshold
 
 
 func get_speed_multiplier() -> float:
@@ -183,14 +195,20 @@ func _physics_process(delta: float) -> void:
 	_haste_timer = maxf(_haste_timer - delta, 0.0)
 	has_second_wind = _can_use_second_wind()
 	_update_state()
-	if state == State.DYING:
-		_turn_timer += delta
-		# Oyun hızı artınca da tur atlanmasın.
-		while _turn_timer >= StatRules.get_rules().downed_turn_seconds and state == State.DYING:
-			_turn_timer -= StatRules.get_rules().downed_turn_seconds
-			_take_turn()
+	_update_bleeding(delta)
 	_update_revive(delta)
 	_update_survival(delta)
+
+
+## Kanama. Can çekişenin canını azaltan tek yer: hızlandıracak bir etki (issue #160) delta'yı burada çarpar.
+func _update_bleeding(delta: float) -> void:
+	if state != State.DYING:
+		return
+	_turn_timer += delta
+	# Oyun hızı artınca da tur atlanmasın.
+	while _turn_timer >= StatRules.get_rules().downed_turn_seconds and state == State.DYING:
+		_turn_timer -= StatRules.get_rules().downed_turn_seconds
+		_take_turn()
 
 
 ## Ayaktayken her dakika bonus bir basamak artar. Aciz'ken sayaç durur.
@@ -342,6 +360,8 @@ func _finish_revive(helper: DownedState) -> void:
 		has_second_wind = false
 	_player.health.set_health(1 + roundi(float(_player.health.max_health) * ratio))
 	_update_state()
+	# Kalabalığın içinde kalkan hemen yine düşmesin.
+	_player.health.protect_for(StatRules.get_rules().revive_protection_seconds)
 	revived.emit(helper._player)
 	_show_text("İKİNCİ NEFES" if helper == self else "KALKTI", Color(0.5, 1.0, 0.6))
 	VfxHelper.spawn_ring(_player.get_parent(), _player.global_position, 2.0, Color(0.5, 1.0, 0.6), 0.5)
@@ -372,6 +392,9 @@ func _get_feat(behavior: FeatData.Behavior) -> FeatData:
 
 func _on_damaged(_amount: int, _is_critical: bool) -> void:
 	_hurt_timer = StatRules.get_rules().revive_hurt_seconds
+	# Beklemeden: aynı karedeki sonraki vuruş ya da iyileşme, düşen kahramanı hâlâ ayakta sanmasın.
+	if not _player.health.is_dead():
+		_update_state()
 
 
 func _show_text(text: String, color: Color) -> void:

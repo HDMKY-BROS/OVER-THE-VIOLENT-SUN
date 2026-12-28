@@ -171,7 +171,7 @@ func _explode_at(center: Vector3) -> void:
 
 func _apply_single_hit(target_3d: Node3D) -> void:
 	var health := target_3d.get_node_or_null("Health") as Health
-	if health == null or health.is_dead():
+	if health == null or not health.can_be_hit():
 		return
 	var previous: Node = CombatLog.swap_source(_source)
 	# Yoğun dumanda sadece normal saldırı ıskalar, yetenek ıskalamaz.

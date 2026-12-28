@@ -1,7 +1,7 @@
 class_name SwarmBehavior
 extends EnemyBehavior
-## Sürü (issue #86): zayıf hedefe çullanır. Önce yere düşmüş oyuncuya, yoksa canı oranca en düşük
-## oyuncuya gider. "Yere düşen düşük öncelikli" kuralının (issue #85) tek istisnasıdır.
+## Sürü (issue #86): zayıf hedefe çullanır, ayaktakilerden canı oranca en düşük oyuncuya gider.
+## Yere düşeni o da bırakır (issue #147).
 ##
 ## Ağ notu: sadece sunucuda çalışır.
 
@@ -16,10 +16,8 @@ func pick_target() -> Node3D:
 		return nearest
 	var weakest: Player = null
 	var weakest_score: float = INF
-	for player: Player in _get_players(true):
+	for player: Player in _get_players():
 		var score: float = float(player.health.current_health) / float(maxi(player.health.max_health, 1))
-		if player.is_lying():
-			score -= 10.0
 		if player == _current_target:
 			score -= SWITCH_MARGIN
 		if score < weakest_score:
@@ -28,6 +26,6 @@ func pick_target() -> Node3D:
 	return weakest
 
 
-## Meydan okuma yerdekini kurtarmasın, yoksa yere düşme baskısı kaybolur (issue #87).
+## Meydan okuma zayıf oyuncuyu sürüden kurtarmaz (issue #87).
 func can_be_taunted() -> bool:
 	return false
