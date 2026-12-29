@@ -29,6 +29,7 @@ var _has_swung: bool = false
 
 func _init(can_slam: bool) -> void:
 	_can_slam = can_slam
+	turns_to_close_hero = true
 
 
 func setup(enemy: Enemy) -> void:

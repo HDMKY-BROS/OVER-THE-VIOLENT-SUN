@@ -137,6 +137,9 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(0.0, 50.0, 0.5, "suffix:m") var threat_pull: float = 10.0
 ## Düşman hedef değiştirmek için en az bu kadar daha iyisini bekler.
 @export_range(0.0, 10.0, 0.1, "suffix:m") var threat_switch_margin: float = 1.5
+## Koşucu ve Şef davranışındaki kâğıtlı goblin, bu kadar yakınında ayakta bir kahraman varken uzaktakine gitmez
+## (issue #147). 0: kapalı.
+@export_range(0.0, 20.0, 0.1, "suffix:m") var close_target_radius: float = 2.5
 
 @export_group("Kuşatma")
 ## Kahramana bu kadar yakın, dövüşebilen düşmanlar onu kuşatır (issue #147).
@@ -146,6 +149,11 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## Kuşatanların yakın dövüş saldırı bonusu: ilk sayı siege_min_enemies düşmanda, sonrakiler her ek düşmanda.
 ## Daha kalabalıkta son sayı geçerli.
 @export var siege_bonuses: PackedInt32Array = PackedInt32Array([2, 4, 6])
+## Sınıfının zırhı (ClassData.ac_armor) en az bu kadar olan kahraman ağır zırhlıdır. Feat ve ağaçtan gelen AC
+## sayılmaz: okçu feat'le ağır zırhlı olmasın.
+@export_range(0, 30) var heavy_armor_min: int = 6
+## Ağır zırhlı kahramana karşı kuşatma bonusunun bu kadarı geçerli (0.5 = yarısı).
+@export_range(0.0, 1.0, 0.05) var heavy_armor_siege_share: float = 0.5
 
 static var _rules: StatRules
 
@@ -267,10 +275,12 @@ static func _d20_chance(bonus: int, target_number: int) -> float:
 
 
 ## Kahramanın dibindeki düşman sayısına göre her birinin yakın dövüş saldırı bonusu (issue #147).
-static func siege_bonus(enemy_count: int) -> int:
+## ac_armor: kahramanın sınıf zırhı.
+static func siege_bonus(enemy_count: int, ac_armor: int = 0) -> int:
 	var rules := get_rules()
 	var index: int = mini(enemy_count - rules.siege_min_enemies, rules.siege_bonuses.size() - 1)
-	return rules.siege_bonuses[index] if index >= 0 else 0
+	var bonus: int = rules.siege_bonuses[index] if index >= 0 else 0
+	return roundi(float(bonus) * rules.heavy_armor_siege_share) if ac_armor >= rules.heavy_armor_min else bonus
 
 
 # --- Stat etkileri ---

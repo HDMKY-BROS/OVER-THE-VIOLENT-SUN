@@ -7,7 +7,8 @@ extends RefCounted
 ## Arena, kampanya). Profili sadece combat_test_01'deki HordeDirector takar.
 ##
 ## Hedef, yakınlık ve tehdide göre seçilir (issue #87, StatRules.threat_score): işini yapan tank düşmanı
-## üstüne çeker. Meydan okuma (taunt) hedefi kısa süre kilitler.
+## üstüne çeker. Meydan okuma (taunt) hedefi kısa süre kilitler. Kâğıtlı goblin ise önce dibindeki kahramana
+## bakar (turns_to_close_hero, issue #147). Sıra: meydan okuma, dipteki kahraman, tehdit.
 ##
 ## Ağ notu: bütün yöntemler sadece sunucuda çağrılır (Enemy._physics_process).
 
@@ -15,6 +16,10 @@ extends RefCounted
 const SEARCH_INTERVAL: float = 0.5
 ## Kaçınmada Duvar'a (1.0) yol verilsin.
 const AVOIDANCE_PRIORITY: float = 0.5
+
+## Dibinde kahraman varken uzaktakine gitmez (StatRules.close_target_radius). Koşucu ve Şef'te açılır, sadece
+## karakter kâğıtlı düşmanda işler.
+var turns_to_close_hero: bool = false
 
 var _enemy: Enemy
 var _current_target: Node3D
@@ -76,6 +81,9 @@ func pick_target() -> Node3D:
 	# Yakındaki sivil, rakip düşman ve ayakta tek kalan oyuncu için eski kural geçerli.
 	if not (nearest is Player) or players.size() < 2:
 		return nearest
+	var close_players: Array[Player] = _get_close_players(players)
+	if not close_players.is_empty():
+		players = close_players
 	var highest: float = 0.0
 	for player: Player in players:
 		highest = maxf(highest, _get_threat(player))
@@ -152,6 +160,15 @@ func _get_players() -> Array[Player]:
 		if player != null and _enemy._is_target_valid(player):
 			result.append(player)
 	return result
+
+
+## Dibindeki kahramanlar. Kural bu düşmanda geçerli değilse boş.
+func _get_close_players(players: Array[Player]) -> Array[Player]:
+	if not turns_to_close_hero or _enemy.sheet_level <= 0:
+		return []
+	var radius: float = StatRules.get_rules().close_target_radius
+	return players.filter(func(player: Player) -> bool:
+		return _flat_offset(_enemy.global_position, player.global_position).length() <= radius)
 
 
 func _get_threat(player: Player) -> float:

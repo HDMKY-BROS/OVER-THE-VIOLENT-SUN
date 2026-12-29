@@ -403,7 +403,11 @@ func _update_siege() -> void:
 		for point: Vector2 in points:
 			if point.distance_squared_to(center) <= radius_squared:
 				count += 1
-		player.net_siege = 0 if not player.health.can_be_hit() else StatRules.siege_bonus(count)
+		player.net_siege = 0 if not player.health.can_be_hit() else StatRules.siege_bonus(count, _get_class_armor(player))
+
+
+func _get_class_armor(player: Player) -> int:
+	return player.stat_block.class_data.ac_armor if player.stat_block != null else 0
 
 
 ## Sadece yakın dövüşe girebilen düşman kuşatır. can_process: F2 > "Dondur" ile durdurulan sayılmaz.
