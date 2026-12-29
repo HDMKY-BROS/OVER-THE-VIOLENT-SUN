@@ -183,14 +183,14 @@ func _has_goblins_to_taunt(radius: float, enemies: Array[Enemy]) -> bool:
 			and enemies.any(func(enemy: Enemy) -> bool: return enemy.sheet_level > 0 and _bot._distance_to(enemy) <= radius)
 
 
-## Arka sırayı kovalayan yeterince goblin ya da başkasına giden bir Şef menzilde mi?
+## Arka sırayı kovalayan yeterince goblin ya da başkasına giden bir Şef veya takım lideri menzilde mi?
 func _is_worth_taunt(radius: float, enemies: Array[Enemy]) -> bool:
 	var chasers: int = 0
 	for enemy: Enemy in enemies:
 		var hero: Player = enemy._target as Player if is_instance_valid(enemy._target) else null
 		if enemy.sheet_level <= 0 or hero == null or hero == _player or _bot._distance_to(enemy) > radius:
 			continue
-		if enemy.is_chief:
+		if enemy.is_chief or enemy.is_squad_leader():
 			return true
 		if hero.arpg_hero_data.is_ranged:
 			chasers += 1

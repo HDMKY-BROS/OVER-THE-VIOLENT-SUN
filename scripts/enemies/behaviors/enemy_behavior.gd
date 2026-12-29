@@ -8,7 +8,7 @@ extends RefCounted
 ##
 ## Hedef, yakınlık ve tehdide göre seçilir (issue #87, StatRules.threat_score): işini yapan tank düşmanı
 ## üstüne çeker. Kâğıtlı goblin tehdide bakmaz, en yakın kahramana gider (issue #147): tank onu yeteneği ve
-## yeriyle çeker. Sıra: meydan okuma (taunt), kışkırtma (provoke), profilin kendi seçimi.
+## yeriyle çeker. Sıra: meydan okuma (taunt), kışkırtma (provoke), takımın hedefi (Squad), profilin kendi seçimi.
 ##
 ## Ağ notu: bütün yöntemler sadece sunucuda çağrılır (Enemy._physics_process).
 
@@ -26,6 +26,13 @@ var _taunt_time: float = 0.0
 ## Son kışkırtan oyuncu. Oyundan çıkmış olabilir.
 var _provoker: Variant = null
 var _provoke_time: float = 0.0
+## Koordineli dalgadaki takımı. Yoksa null.
+var squad: Squad
+## Kaotik dalga (issue #147): hedefini sık sık yeniden seçer.
+var is_chaotic: bool = false
+var _chaos_timer: float = 0.0
+## Kaotik düşmanın rastgele seçtiği kahraman. null: kendi kuralını izliyor. Oyundan çıkmış olabilir.
+var _chaos_target: Variant = null
 
 
 ## Düşman hazır olunca bir kez çağrılır.
@@ -53,10 +60,14 @@ func update_target() -> Node3D:
 	if provoker != null:
 		_current_target = provoker
 		return _current_target
+	var shared: Node3D = squad.get_shared_target(_enemy) if squad != null else null
+	if shared != null:
+		_current_target = shared
+		return _current_target
 	_search_timer -= _enemy.repath_interval
 	if _search_timer <= 0.0 or not is_instance_valid(_current_target) or not _enemy._is_target_valid(_current_target):
 		_search_timer = SEARCH_INTERVAL
-		_current_target = pick_target()
+		_current_target = _pick_chaotic_target() if is_chaotic else pick_target()
 	return _current_target
 
 
@@ -80,6 +91,11 @@ func provoke(player: Player, seconds: float) -> void:
 		_enemy._repath_timer = 0.0
 
 
+## Meydan okuma ya da kışkırtma sürüyor.
+func is_pulled() -> bool:
+	return _taunt_time > 0.0 or _provoke_time > 0.0
+
+
 ## Süreyi işletir. Kışkırtma sürüyorsa kışkırtanı, yoksa null döner.
 func _tick_provoke() -> Player:
 	if _provoke_time <= 0.0:
@@ -89,6 +105,40 @@ func _tick_provoke() -> Player:
 		return _provoker
 	_provoke_time = 0.0
 	return null
+
+
+## Kaotik: arada bir kendi kuralını bırakıp yakındaki kahramanlardan rastgele birine takılır.
+func _pick_chaotic_target() -> Node3D:
+	var tuning: SquadTuning = SquadTuning.get_tuning()
+	var near: Array[Player] = []
+	var nearest: Node3D = _enemy._find_nearest_target()
+	if nearest is Player:
+		var reach: float = _flat_offset(_enemy.global_position, nearest.global_position).length() + tuning.chaos_reach
+		near = _get_players().filter(func(player: Player) -> bool:
+			return _flat_offset(_enemy.global_position, player.global_position).length() <= reach)
+	_chaos_timer -= SEARCH_INTERVAL
+	if _chaos_timer <= 0.0:
+		_chaos_timer = randf_range(tuning.chaos_min_seconds, tuning.chaos_max_seconds)
+		_chaos_target = near.pick_random() if near.size() > 1 and randf() < tuning.chaos_chance else null
+	if is_instance_valid(_chaos_target) and _chaos_target in near:
+		return _chaos_target
+	return pick_target()
+
+
+# --- Takım emri (Squad): toplanırken ve dağılırken profilin kararlarından önce gelir ---
+
+func is_ordered() -> bool:
+	return squad != null and squad.has_order()
+
+
+func get_order_point() -> Vector3:
+	return squad.get_order_point(_enemy)
+
+
+## Emir varken tick yerine çağrılır. Toplanan takım kahramana bakar.
+func tick_order(delta: float) -> void:
+	if squad.is_gathering() and _enemy._target != null and _enemy._nav_agent.is_navigation_finished():
+		_enemy._face(_enemy._target.global_position - _enemy.global_position, delta)
 
 
 ## Her fizik karesinde çağrılır (sersem ya da donmuşken çağrılmaz).

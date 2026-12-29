@@ -4,6 +4,8 @@ extends Resource
 ## kâğıdındaki tehdit puanıyla satın alınır. Zorluk sadece sayıdan ve karışımdan gelir: düşmanın canı, hasarı ve
 ## seviyesi dalgayla da kişi sayısıyla da değişmez. Sayılar scripts/enemies/waves/data/threat_budget.tres'tedir.
 ##
+## Şef ya da Gazi'li dalga koordineli gelir (takımlar), diğerleri kaotik (HordeWave.Style).
+##
 ## Aynı dalga ve kişi sayısı hep aynı listeyi verir, sadece doğma sırası rastgeledir.
 ## Mola, iyileşme ve takılan düşman süreleri iki modda da SurvivalCurve'den gelir.
 ##
@@ -73,6 +75,7 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 	var wave := MixedWave.new()
 	var spent: int = 0
 	var total: int = 0
+	wave.style = HordeWave.Style.CHAOTIC
 	# Pahalıdan ucuza: ad, dalganın en güçlü düşmanından gelir.
 	for archetype_id: String in counts:
 		if counts[archetype_id] <= 0:
@@ -84,6 +87,8 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 		wave.entries.append(entry)
 		if sheet.is_chief:
 			wave.late_ids.append(archetype_id)
+		if sheet.can_lead:
+			wave.style = HordeWave.Style.COORDINATED
 		if total == 0:
 			wave.display_name = sheet.display_name
 		spent += entry.fixed_count * sheet.threat_points

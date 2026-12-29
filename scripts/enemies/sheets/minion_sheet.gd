@@ -17,6 +17,8 @@ extends EnemySheet
 ## Meydan okunabilir (issue #147). Açık: davranışı ne olursa olsun tankın meydan okumasını dinler.
 ## Kapalı: davranışı karar verir (Koşucu dinler; Kuşatıcı, Sürü ve Pusucu dinlemez).
 @export var is_tauntable: bool = false
+## Koordineli dalgada takım lideri olabilir (Squad, issue #147). Tehdit puanı en yüksek olan önce seçilir.
+@export var can_lead: bool = false
 
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.

@@ -18,6 +18,8 @@ const COLOR_STUNNED := Color("ffd94a")
 const COLOR_CHILLED := Color("9ed8ff")
 const COLOR_HASTED := Color("ffb833")
 const COLOR_SIEGE := Color("ff8a3d")
+## Takım liderinin tacı.
+const CROWN_SIZE: Vector2 = Vector2(24.0, 18.0)
 const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
 ## Sinematikte bütün barlar gizlenir (CinematicDirector). Bar her karede kendini açtığı için dışarıdan
@@ -51,6 +53,8 @@ func set_status_flags(flags: int) -> void:
 	if flags == status_flags:
 		return
 	status_flags = flags
+	# Kalabalıkta liderin tacı diğer barların altında kalmasın.
+	z_index = 1 if flags & StatusEffectComponent.Flag.LEADER else 0
 	queue_redraw()
 
 
@@ -102,6 +106,8 @@ func _draw() -> void:
 	_draw_status_icons()
 	if siege_bonus > 0:
 		_draw_siege()
+	if status_flags & StatusEffectComponent.Flag.LEADER:
+		_draw_crown()
 
 
 ## Barın sağında: ortadaki noktaya bakan üç ok ve bonus, ör. "+4".
@@ -116,6 +122,21 @@ func _draw_siege() -> void:
 	var text_position := center + Vector2(ICON_SIZE, 5.0)
 	draw_string_outline(get_theme_default_font(), text_position, "+%d" % siege_bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, COLOR_ICON_SHADOW)
 	draw_string(get_theme_default_font(), text_position, "+%d" % siege_bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, COLOR_SIEGE)
+
+
+## Barın solunda: takım liderinin tacı (issue #147).
+func _draw_crown() -> void:
+	var center := Vector2(-CROWN_SIZE.x * 0.5 - 5.0, size.y * 0.5 - 2.0)
+	var half: Vector2 = CROWN_SIZE * 0.5
+	var points := PackedVector2Array()
+	for corner: Vector2 in [Vector2(-0.8, 1.0), Vector2(-1.0, -0.6), Vector2(-0.45, 0.15), Vector2(0.0, -1.0),
+			Vector2(0.45, 0.15), Vector2(1.0, -0.6), Vector2(0.8, 1.0)]:
+		points.append(center + corner * half)
+	var outline: PackedVector2Array = points.duplicate()
+	outline.append(points[0])
+	draw_polyline(outline, COLOR_ICON_SHADOW, 6.0)
+	draw_colored_polygon(points, Squad.COLOR)
+	draw_polyline(outline, Color.WHITE, 1.0)
 
 
 ## Gösterilecek etkiler, soldan sağa. Donmuş düşmanda ayrıca ayaz gösterilmez.

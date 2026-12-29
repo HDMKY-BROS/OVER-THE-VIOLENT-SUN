@@ -38,8 +38,8 @@ const ELITE_DAMAGE: float = 1.3
 const ELITE_AFFIXES: PackedStringArray = ["molten", "frost", "vampiric", "hasted"]
 ## Hayatta kalma düşmanının bağlı olduğu SurvivalWave.
 const SURVIVAL_META: StringName = &"survival_wave"
-## Kuşatma sayımı bu aralıkla yapılır, her vuruşta değil (issue #147).
-const SIEGE_INTERVAL: float = 0.2
+## Kuşatma sayımı ve takımlar (Squad) bu aralıkla yürür, her karede değil (issue #147).
+const CROWD_INTERVAL: float = 0.2
 
 # --- Ayarlar (F2 > Horde). Değiştirdikten sonra apply_settings() çağır. ---
 var speed_multiplier: float = 1.0
@@ -61,6 +61,8 @@ var siege_enabled: bool = true
 ## Tip -> profil. Yoksa BehaviorCatalog.DEFAULTS geçerlidir.
 var behavior_overrides: Dictionary[String, StringName] = {}
 var selected_wave: HordeWave
+## Elle gönderilen dalganın tarzı (HordeWave.Style). -1: dalganın kendi tarzı. Hayatta kalmayı etkilemez.
+var style_override: int = -1
 ## Tip -> boss ayarları (issue #159). Harita doldurur; boşsa tip sabit değerleriyle kalır.
 var boss_profiles: Dictionary[String, BossProfile] = {}
 ## Tip -> normal düşmanın karakter kâğıdı (issue #168). Harita sunucuda da istemcide de doldurur; haritayla
@@ -85,9 +87,12 @@ var _is_dirty: bool = false
 var _wave_timer: float = 0.0
 var _spawn_timer: float = 0.0
 var _is_queue_paused: bool = false
-var _siege_timer: float = 0.0
+var _crowd_timer: float = 0.0
+## Bitmemiş takımlar (koordineli dalgalar).
+var _squads: Array[Squad] = []
 ## Doğmayı bekleyenler: {"entry": HordeWaveEntry, "is_elite": bool, "gate": Dictionary, "wave": int,
-## "survival": SurvivalWave ya da null, "delay": float}. delay: bundan sonrakinin kaç saniye bekleyeceği.
+## "survival": SurvivalWave ya da null, "delay": float, "squad": Squad ya da null, "is_leader": bool,
+## "is_chaotic": bool}. delay: bundan sonrakinin kaç saniye bekleyeceği.
 var _queue: Array[Dictionary] = []
 ## Bitmemiş dalgalar: numara -> {"remaining": int, "time": float, "is_valid": bool}.
 var _waves: Dictionary[int, Dictionary] = {}
@@ -118,10 +123,11 @@ func _physics_process(delta: float) -> void:
 		_retune_enemies()
 	for number: int in _waves:
 		_waves[number]["time"] += delta
-	_siege_timer -= delta
-	if _siege_timer <= 0.0:
-		_siege_timer = SIEGE_INTERVAL
+	_crowd_timer -= delta
+	if _crowd_timer <= 0.0:
+		_crowd_timer = CROWD_INTERVAL
 		_update_siege()
+		_update_squads()
 	# Parti ölüyken dalga beklesin (Arena'daki gibi).
 	if _get_targets().is_empty():
 		return
@@ -172,15 +178,31 @@ func _queue_wave(wave: HordeWave, count: int, directions: int, survival: Surviva
 	var first_angle: float = randf() * TAU
 	for i: int in directions:
 		gates.append({"angle": first_angle + TAU * float(i) / float(directions), "point": Vector3.INF})
+	var style: int = style_override if survival == null and style_override >= 0 else int(wave.style)
+	var rows: Array[Dictionary] = []
+	if style == HordeWave.Style.COORDINATED:
+		rows = Squad.arrange(list, minion_sheets)
+		list.assign(rows.map(func(row: Dictionary) -> HordeWaveEntry: return row["entry"]))
 	var elites_left: int = survival.elite_count if survival != null else 0
+	var new_squads: Array[Squad] = []
 	for i: int in list.size():
 		# Liste karışık geldiği için ilk uygunlar rastgeledir. Sabit sayılı satırlar (mini boss) elit yapılmaz.
 		var is_elite: bool = list[i].is_elite
 		if elites_left > 0 and not is_elite and list[i].fixed_count == 0:
 			is_elite = true
 			elites_left -= 1
-		_queue.append({"entry": list[i], "is_elite": is_elite, "gate": gates[i % gates.size()], "wave": wave_number,
-			"survival": survival, "delay": wave.spawn_seconds / float(list.size())})
+		var squad: Squad = rows[i]["squad"] if not rows.is_empty() else null
+		var gate_index: int = i
+		if squad != null:
+			# Takımın hepsi aynı yönden gelir, takımlar sırayla yön değiştirir.
+			if squad not in new_squads:
+				squad.set_lane(new_squads.size() / gates.size())
+				new_squads.append(squad)
+			gate_index = new_squads.find(squad)
+		_queue.append({"entry": list[i], "is_elite": is_elite, "gate": gates[gate_index % gates.size()], "wave": wave_number,
+			"survival": survival, "delay": wave.spawn_seconds / float(list.size()), "squad": squad,
+			"is_leader": squad != null and rows[i]["is_leader"], "is_chaotic": style != HordeWave.Style.NONE and squad == null})
+	_squads.append_array(new_squads)
 	_waves[wave_number] = {"remaining": list.size(), "time": 0.0, "is_valid": true}
 	wave_started.emit(wave_number, wave.display_name, list.size())
 
@@ -208,6 +230,8 @@ func clear_queue() -> void:
 	for item: Dictionary in _queue:
 		_waves.erase(item["wave"])
 	_queue.clear()
+	for squad: Squad in _squads:
+		squad.pending = 0
 
 
 func get_queue_size() -> int:
@@ -252,6 +276,9 @@ func reset_run() -> void:
 	_is_queue_paused = false
 	_queue.clear()
 	_waves.clear()
+	for squad: Squad in _squads:
+		squad.finish(false)
+	_squads.clear()
 
 
 # --- Seviye, çarpanlar ve davranış (sunucu) ---
@@ -406,6 +433,16 @@ func _update_siege() -> void:
 		player.net_siege = 0 if not player.health.can_be_hit() else StatRules.siege_bonus(count, _get_class_armor(player))
 
 
+## Takımları yürütür. Yerdeki kahraman yakında sayılmaz.
+func _update_squads() -> void:
+	if _squads.is_empty():
+		return
+	var heroes: Array[Player] = _get_targets().filter(func(player: Player) -> bool: return player.health.can_be_hit())
+	for squad: Squad in _squads:
+		squad.tick(CROWD_INTERVAL, heroes)
+	_squads.assign(_squads.filter(func(squad: Squad) -> bool: return squad.state != Squad.State.DONE))
+
+
 func _get_class_armor(player: Player) -> int:
 	return player.stat_block.class_data.ac_armor if player.stat_block != null else 0
 
@@ -416,6 +453,8 @@ func _can_besiege(enemy: Enemy) -> bool:
 		return false
 	if enemy.status.is_immobilized() or not enemy.can_process():
 		return false
+	if enemy.behavior != null and enemy.behavior.is_ordered():
+		return false  # Toplanan ya da dağılan takım.
 	var retreater := enemy.behavior as RetreaterBehavior
 	return retreater == null or not retreater.is_retreating()
 
@@ -441,6 +480,10 @@ func _process_queue(delta: float) -> void:
 		enemy.set_meta(SURVIVAL_META, survival)
 		# Doğarken F2'deki profili aldı: denemede tipin varsayılanı geçerlidir.
 		enemy.set_behavior(_create_behavior(entry.archetype_id, get_default_behavior_id(entry.archetype_id)))
+	if item["squad"] != null:
+		(item["squad"] as Squad).join(enemy, item["is_leader"], _get_targets())
+	elif item["is_chaotic"] and enemy.behavior != null and not enemy.is_miniboss:
+		enemy.behavior.is_chaotic = true
 	enemy.tree_exiting.connect(_on_wave_enemy_gone.bind(enemy, item["wave"]))
 	enemy_spawned.emit(enemy, item["wave"])
 

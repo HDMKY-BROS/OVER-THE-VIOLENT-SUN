@@ -24,6 +24,8 @@ const PATH: String = "res://scripts/enemies/behaviors/data/chief_tuning.tres"
 @export_range(1.0, 30.0, 0.5, "suffix:m") var slam_range: float = 8.0
 ## Hedef ilk kez slam_range'e girdikten sonra ilk daireye kadar.
 @export_range(0.0, 30.0, 0.5, "suffix:s") var slam_first_delay: float = 3.0
+## Birden çok Şef 3 varken partiye gelen iki dairenin başlangıcı arasında en az bu kadar. Tek Şef'i etkilemez.
+@export_range(0.0, 10.0, 0.1, "suffix:s") var slam_party_gap: float = 1.5
 
 static var _tuning: ChiefTuning
 

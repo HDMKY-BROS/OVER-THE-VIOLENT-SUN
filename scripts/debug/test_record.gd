@@ -75,6 +75,7 @@ static func _get_settings(director: HordeDirector) -> Dictionary:
 			"survival_mode": true,
 			"mode": SurvivalRun.MODE_IDS[1 if is_budgeted else 0],
 			"siege": director.is_siege_active(),
+			"style": HordeWave.STYLE_NAMES[wave.wave.style] if wave != null else "",
 			"wave": "Hayatta kalma (%s)" % SurvivalRun.MODE_NAMES[1] if is_budgeted else "Hayatta kalma",
 			"enemy_level": wave.enemy_level if wave != null else 1,
 			"enemy_health": snappedf(wave.health_multiplier, 0.01) if wave != null else 0.0,
@@ -88,6 +89,7 @@ static func _get_settings(director: HordeDirector) -> Dictionary:
 	return {
 		"survival_mode": false,
 		"wave": director.selected_wave.display_name if director.selected_wave != null else "",
+		"wave_style": HordeWave.STYLE_NAMES[director.style_override] if director.style_override >= 0 else "",
 		"wave_size": director.wave_size,
 		"wave_interval": director.wave_interval,
 		"max_alive": director.max_alive,

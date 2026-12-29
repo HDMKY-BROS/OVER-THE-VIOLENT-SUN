@@ -96,6 +96,7 @@ var _pending_archetype: EnemyArchetype = null
 var _haste_multiplier: float = 1.0
 var _haste_time: float = 0.0
 var _haste_ring: MeshInstance3D
+var _leader_ring: MeshInstance3D
 
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
 const NET_SYNC_PROPERTIES: PackedStringArray = [
@@ -182,11 +183,19 @@ func _ready() -> void:
 func set_behavior(new_behavior: EnemyBehavior) -> void:
 	if not multiplayer.is_server():
 		return
+	var squad: Squad = null
 	if behavior != null:
+		squad = behavior.squad
 		behavior.removed()
 	behavior = new_behavior
 	if behavior != null:
+		behavior.squad = squad
 		behavior.setup(self)
+
+
+## Sunucuda anlamlı: koordineli dalgada bir takımın lideri mi (issue #147)? İstemci net_status'e bakar.
+func is_squad_leader() -> bool:
+	return behavior != null and behavior.squad != null and behavior.squad.leader == self
 
 
 ## Sunucuda çalışır: yaşayan düşmanın sayılarını değiştirir (F2 kaydırıcıları). Model ve can oranı korunur.
@@ -386,6 +395,7 @@ func _physics_process(delta: float) -> void:
 	_repath_timer -= delta
 	if _repath_timer <= 0.0:
 		_repath_timer = repath_interval
+		var is_ordered: bool = behavior != null and behavior.is_ordered()
 		var candidate: Node3D = behavior.update_target() if behavior != null else _find_nearest_target()
 		if not _is_awake:
 			if candidate != null and global_position.distance_to(candidate.global_position) <= aggro_range:
@@ -394,7 +404,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			_target = candidate
 		if _is_awake and _target != null:
-			_nav_agent.target_position = behavior.get_move_point(_target) if behavior != null else _target.global_position
+			if is_ordered:
+				_nav_agent.target_position = behavior.get_order_point()
+			else:
+				_nav_agent.target_position = behavior.get_move_point(_target) if behavior != null else _target.global_position
 
 	if not _is_awake:
 		velocity = Vector3.ZERO
@@ -444,10 +457,14 @@ func _physics_process(delta: float) -> void:
 					var offset_dir: Vector3 = (_target.global_position - global_position).normalized()
 					_spawn_miniboss_slam(_target.global_position + offset_dir * 3.0)
 
-	if behavior != null:
+	# Toplanan ya da dağılan takım (Squad) saldırmaz, gösterilen yere yürür.
+	var obeys_squad: bool = behavior != null and behavior.is_ordered()
+	if obeys_squad:
+		behavior.tick_order(delta)
+	elif behavior != null:
 		behavior.tick(delta)
 	var desired_velocity: Vector3 = Vector3.ZERO
-	var in_range: bool = _target != null and _attack.is_in_range(self, _target)
+	var in_range: bool = not obeys_squad and _target != null and _attack.is_in_range(self, _target)
 	var stands: bool = in_range and (behavior == null or behavior.holds_position(_target))
 	if in_range and _attack_delay <= 0.0 and (behavior == null or behavior.can_attack(_target)):
 		_face(_target.global_position - global_position, delta)
@@ -935,7 +952,6 @@ func show_name_tag() -> void:
 		return
 	if _name_tag == null:
 		_name_tag = Label3D.new()
-		_name_tag.text = "%s, Sv %d" % [display_name, sheet_level]
 		_name_tag.outline_modulate = Color(0.04, 0.02, 0.05, 0.95)
 		_name_tag.outline_size = 9
 		_name_tag.font_size = 32
@@ -947,6 +963,8 @@ func show_name_tag() -> void:
 		_name_tag.position.y = _health_bar.height if _health_bar != null else 2.35
 		_name_tag.offset.y = 44.0  # Can barının ve durum simgelerinin üstünde kalsın.
 		add_child(_name_tag)
+	var is_leader: bool = net_status & StatusEffectComponent.Flag.LEADER != 0
+	_name_tag.text = "%s, Sv %d%s" % [display_name, sheet_level, ", lider" if is_leader else ""]
 	_name_tag_time = NAME_TAG_SECONDS
 	_name_tag.show()
 
@@ -980,9 +998,12 @@ func _update_visual_tint() -> void:
 		var chief := behavior as ChiefBehavior
 		if chief != null and chief.has_haste_aura():
 			net_status |= StatusEffectComponent.Flag.HASTE_AURA
+		if is_squad_leader():
+			net_status |= StatusEffectComponent.Flag.LEADER
 	_rig.set_status_tint(StatusEffectComponent.get_tint(net_status))
 	_update_mark_ring(net_status & StatusEffectComponent.Flag.MARKED != 0)
 	_update_haste_ring(net_status & StatusEffectComponent.Flag.HASTE_AURA != 0)
+	_update_leader_ring(net_status & StatusEffectComponent.Flag.LEADER != 0)
 	if _health_bar != null:
 		_health_bar.set_status_flags(0 if net_hidden or health.is_dead() else net_status)
 
@@ -1028,3 +1049,23 @@ func _update_haste_ring(is_active: bool) -> void:
 		_haste_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_haste_ring)
 	_haste_ring.visible = is_active
+
+
+## Her bilgisayarda: takım liderinin ayağındaki halka. Tacı can barı çizer (HealthBar).
+func _update_leader_ring(is_leader: bool) -> void:
+	if _leader_ring == null:
+		if not is_leader:
+			return
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.82
+		torus.outer_radius = 0.98
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Squad.COLOR
+		torus.material = material
+		_leader_ring = MeshInstance3D.new()
+		_leader_ring.mesh = torus
+		_leader_ring.position.y = 0.1
+		_leader_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_leader_ring)
+	_leader_ring.visible = is_leader

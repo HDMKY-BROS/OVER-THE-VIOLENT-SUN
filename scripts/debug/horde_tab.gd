@@ -102,6 +102,15 @@ func _build_wave_controls() -> void:
 		if not _warn_if_survival():
 			_director.set_running(not _director.is_running), true)
 	_run_button.tooltip_text = "Dalgalar, dalga aralığında bir kendiliğinden gelir."
+	row = _panel._add_row(self)
+	var style_label := Label.new()
+	style_label.text = "Dalga tarzı"
+	row.add_child(style_label)
+	var style_option: OptionButton = _add_option(row)
+	style_option.tooltip_text = "Sonraki dalgadan itibaren geçerli. Hayatta kalmayı etkilemez.\nKoordineli: Şef ve Gazi'lerin çevresinde takımlar. Lider yoksa dalga kaotik gelir."
+	for style_name: String in PackedStringArray(["Dalganın kendi tarzı"]) + HordeWave.STYLE_NAMES:
+		style_option.add_item(style_name)
+	style_option.item_selected.connect(func(index: int) -> void: _director.style_override = index - 1)
 	if _survival != null:
 		row = _panel._add_row(self)
 		_survival_button = _panel._add_button(row, "Hayatta kalma modu", _on_survival_toggled, true, true)

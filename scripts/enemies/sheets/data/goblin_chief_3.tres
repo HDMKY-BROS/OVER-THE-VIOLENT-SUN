@@ -10,6 +10,7 @@ base_archetype_id = "goblin"
 behavior = &"chief_slam"
 is_chief = true
 is_tauntable = true
+can_lead = true
 base_health = 4700
 weapon_damage = 80
 ac_armor = 7
