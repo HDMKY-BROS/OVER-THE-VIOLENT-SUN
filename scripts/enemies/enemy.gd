@@ -269,6 +269,9 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	sheet_level = a.sheet_level
 	is_chief = a.is_chief
 	is_tauntable = a.is_tauntable
+	# Davranıştan bağımsız: F2'den davranış değişince ya da retune'da direnç kalır. Vaelor kendininkini sonra yazar.
+	status.max_control_seconds = a.max_control_seconds
+	status.control_resist_seconds = a.control_resist_seconds
 	move_speed = a.move_speed
 	is_ranged = a.is_ranged
 	is_boss = a.is_boss

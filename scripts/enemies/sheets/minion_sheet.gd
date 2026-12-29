@@ -34,6 +34,12 @@ extends EnemySheet
 @export_range(0.0, 20.0, 0.1, "suffix:m/s") var move_speed: float = 0.0
 @export_range(0.0, 20.0, 0.1, "suffix:m") var attack_range: float = 0.0
 
+@export_group("Kontrol direnci (isteğe bağlı)")
+## Donma ve sersemletme en fazla bu kadar sürer. 0: sınır da direnç de yok. Hasar, yanma ve yavaşlatma etkilenmez.
+@export_range(0.0, 10.0, 0.1, "suffix:s") var max_control_seconds: float = 0.0
+## Etki bitince bu kadar süre yenisi tutmaz. max_control_seconds 0 ise kullanılmaz.
+@export_range(0.0, 60.0, 0.5, "suffix:s") var control_resist_seconds: float = 0.0
+
 
 func create_stat_block() -> StatBlock:
 	var block: StatBlock = super()
