@@ -28,6 +28,11 @@ func is_heavy_blow(_skill_id: String) -> bool:
 	return false
 
 
+## Yetenek düşmanları üstüne çekiyor mu (meydan okuma)? Test botları sorar (issue #147).
+func is_taunt(_skill_id: String) -> bool:
+	return false
+
+
 ## Yetenek gücüyle büyüyen miktar (hasar, kalkan, iyileştirme). bonus: ek çarpan, ör. ağacın kalkan bonusu.
 static func scale_amount(base: float, power: float, bonus: float = 1.0) -> int:
 	return roundi(base * power * bonus)

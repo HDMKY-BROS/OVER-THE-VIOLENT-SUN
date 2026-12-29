@@ -42,9 +42,7 @@ const DEFAULTS: Dictionary[String, StringName] = {
 static func create(behavior_id: StringName) -> EnemyBehavior:
 	match behavior_id:
 		RUNNER:
-			var runner := EnemyBehavior.new()
-			runner.turns_to_close_hero = true
-			return runner
+			return EnemyBehavior.new()
 		FLANKER:
 			return FlankerBehavior.new()
 		KEEP_DISTANCE:

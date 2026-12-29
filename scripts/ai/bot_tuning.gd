@@ -64,6 +64,14 @@ const PATH: String = "res://scripts/ai/data/bot_tuning.tres"
 ## Yakın dövüşçü en fazla bu kadar uzaktan yardıma gider.
 @export_range(1.0, 30.0, 0.5, "suffix:m") var guard_reach: float = 15.0
 
+@export_group("Kâğıtlı goblinler")
+## Tank, meydan okumayı arka sırayı kovalayan en az bu kadar goblin menzildeyken kullanır (issue #147).
+## Başkasına giden Şef tek başına yeter.
+@export_range(1, 20) var taunt_min_chasers: int = 2
+## Kovalanan uzak menzilli bot, öndeki kahramanın bu kadar arkasına kaçar. Goblin en yakına gittiği için kısa
+## olursa onu bırakmaz.
+@export_range(1.0, 12.0, 0.5, "suffix:m") var cover_depth: float = 4.0
+
 @export_group("Uzakta takılan düşman")
 ## Bu kadar ya da daha az düşman kaldıysa ve hiçbiri yakında değilse, far_wait sonra parti gidip bulur.
 @export_range(1, 20) var far_count: int = 3

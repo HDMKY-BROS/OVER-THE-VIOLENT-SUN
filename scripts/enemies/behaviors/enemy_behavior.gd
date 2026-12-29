@@ -7,8 +7,8 @@ extends RefCounted
 ## Arena, kampanya). Profili sadece combat_test_01'deki HordeDirector takar.
 ##
 ## Hedef, yakınlık ve tehdide göre seçilir (issue #87, StatRules.threat_score): işini yapan tank düşmanı
-## üstüne çeker. Meydan okuma (taunt) hedefi kısa süre kilitler. Kâğıtlı goblin ise önce dibindeki kahramana
-## bakar (turns_to_close_hero, issue #147). Sıra: meydan okuma, dipteki kahraman, tehdit.
+## üstüne çeker. Kâğıtlı goblin tehdide bakmaz, en yakın kahramana gider (issue #147): tank onu yeteneği ve
+## yeriyle çeker. Sıra: meydan okuma (taunt), kışkırtma (provoke), profilin kendi seçimi.
 ##
 ## Ağ notu: bütün yöntemler sadece sunucuda çağrılır (Enemy._physics_process).
 
@@ -17,16 +17,15 @@ const SEARCH_INTERVAL: float = 0.5
 ## Kaçınmada Duvar'a (1.0) yol verilsin.
 const AVOIDANCE_PRIORITY: float = 0.5
 
-## Dibinde kahraman varken uzaktakine gitmez (StatRules.close_target_radius). Koşucu ve Şef'te açılır, sadece
-## karakter kâğıtlı düşmanda işler.
-var turns_to_close_hero: bool = false
-
 var _enemy: Enemy
 var _current_target: Node3D
 var _search_timer: float = 0.0
 ## Meydan okuyan oyuncu. Oyundan çıkmış olabilir.
 var _taunter: Variant = null
 var _taunt_time: float = 0.0
+## Son kışkırtan oyuncu. Oyundan çıkmış olabilir.
+var _provoker: Variant = null
+var _provoke_time: float = 0.0
 
 
 ## Düşman hazır olunca bir kez çağrılır.
@@ -44,12 +43,16 @@ func removed() -> void:
 
 ## Enemy.repath_interval'da bir çağrılır, hedefi döndürür (yoksa null).
 func update_target() -> Node3D:
+	var provoker: Player = _tick_provoke()  # Meydan okuma sürerken de işler.
 	if _taunt_time > 0.0:
 		_taunt_time -= _enemy.repath_interval
 		if is_instance_valid(_taunter) and _enemy._is_target_valid(_taunter):
 			_current_target = _taunter
 			return _current_target
 		_taunt_time = 0.0
+	if provoker != null:
+		_current_target = provoker
+		return _current_target
 	_search_timer -= _enemy.repath_interval
 	if _search_timer <= 0.0 or not is_instance_valid(_current_target) or not _enemy._is_target_valid(_current_target):
 		_search_timer = SEARCH_INTERVAL
@@ -67,6 +70,27 @@ func taunt(player: Player, seconds: float) -> bool:
 	return true
 
 
+## Hedefi kısa süre bu oyuncuya çevirir (issue #147). Meydan okuma bitmeden geçerli olmaz, son kışkırtan kazanır.
+func provoke(player: Player, seconds: float) -> void:
+	if not can_be_taunted() and not _enemy.is_tauntable:
+		return
+	_provoker = player
+	_provoke_time = seconds
+	if _enemy._target != player:
+		_enemy._repath_timer = 0.0
+
+
+## Süreyi işletir. Kışkırtma sürüyorsa kışkırtanı, yoksa null döner.
+func _tick_provoke() -> Player:
+	if _provoke_time <= 0.0:
+		return null
+	_provoke_time -= _enemy.repath_interval
+	if is_instance_valid(_provoker) and _enemy._is_target_valid(_provoker):
+		return _provoker
+	_provoke_time = 0.0
+	return null
+
+
 ## Her fizik karesinde çağrılır (sersem ya da donmuşken çağrılmaz).
 func tick(_delta: float) -> void:
 	pass
@@ -74,19 +98,17 @@ func tick(_delta: float) -> void:
 
 # --- Profillerin değiştirdiği kararlar ---
 
-## Tehdidi yüksek oyuncu daha yakınmış gibi sayılır.
+## Tehdidi yüksek oyuncu daha yakınmış gibi sayılır. Kâğıtlı goblinde tehdit sayılmaz, sadece uzaklığa bakılır.
 func pick_target() -> Node3D:
 	var nearest: Node3D = _enemy._find_nearest_target()
 	var players: Array[Player] = _get_players()
 	# Yakındaki sivil, rakip düşman ve ayakta tek kalan oyuncu için eski kural geçerli.
 	if not (nearest is Player) or players.size() < 2:
 		return nearest
-	var close_players: Array[Player] = _get_close_players(players)
-	if not close_players.is_empty():
-		players = close_players
 	var highest: float = 0.0
-	for player: Player in players:
-		highest = maxf(highest, _get_threat(player))
+	if _enemy.sheet_level <= 0:
+		for player: Player in players:
+			highest = maxf(highest, _get_threat(player))
 	var best: Player = null
 	var best_score: float = INF
 	for player: Player in players:
@@ -160,15 +182,6 @@ func _get_players() -> Array[Player]:
 		if player != null and _enemy._is_target_valid(player):
 			result.append(player)
 	return result
-
-
-## Dibindeki kahramanlar. Kural bu düşmanda geçerli değilse boş.
-func _get_close_players(players: Array[Player]) -> Array[Player]:
-	if not turns_to_close_hero or _enemy.sheet_level <= 0:
-		return []
-	var radius: float = StatRules.get_rules().close_target_radius
-	return players.filter(func(player: Player) -> bool:
-		return _flat_offset(_enemy.global_position, player.global_position).length() <= radius)
 
 
 func _get_threat(player: Player) -> float:

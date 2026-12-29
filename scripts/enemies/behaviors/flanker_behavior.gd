@@ -61,8 +61,8 @@ func _get_armor_class(player: Player) -> int:
 
 
 func get_move_point(target: Node3D) -> Vector3:
-	if _taunt_time > 0.0:
-		return target.global_position  # Meydan okuyana dolanmadan koşar, süre dolanırken bitmesin.
+	if _taunt_time > 0.0 or _provoke_time > 0.0:
+		return target.global_position  # Meydan okuyana ve kışkırtana dolanmadan koşar, süre dolanırken bitmesin.
 	if target != _flank_target:
 		_start_flank(target)
 	var offset: Vector3 = _flat_offset(target.global_position, _enemy.global_position)
