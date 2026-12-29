@@ -48,7 +48,7 @@ var _mark_bonus: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _shattered_this_freeze: bool = false
 
-# Boss kuralları (issue #159). max_control_seconds 0 ise hiçbiri çalışmaz (diğer bütün düşmanlar).
+# Boss ve Goblin Şefi kuralları (issue #159, #147). max_control_seconds 0 ise hiçbiri çalışmaz (diğer bütün düşmanlar).
 enum ControlMode {
 	NORMAL,
 	OPEN, ## Direnç sayılmaz: büyü her zaman bozulur

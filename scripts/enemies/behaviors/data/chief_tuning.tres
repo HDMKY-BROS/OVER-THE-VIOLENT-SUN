@@ -4,3 +4,4 @@
 
 [resource]
 script = ExtResource("1")
+slam_first_delay = 2.0

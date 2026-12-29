@@ -41,6 +41,9 @@ var sheet_level: int = 0
 var is_chief: bool = false
 ## Meydan okunabilir (MinionSheet.is_tauntable).
 var is_tauntable: bool = false
+## Kontrol direnci (MinionSheet, issue #147). 0: yok.
+var max_control_seconds: float = 0.0
+var control_resist_seconds: float = 0.0
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -312,6 +315,8 @@ static func create_from_sheet(sheet: MinionSheet) -> EnemyArchetype:
 	a.sheet_level = sheet.level
 	a.is_chief = sheet.is_chief
 	a.is_tauntable = sheet.is_tauntable
+	a.max_control_seconds = sheet.max_control_seconds
+	a.control_resist_seconds = sheet.control_resist_seconds
 	a.challenge_rating = sheet.level
 	a.max_health = sheet.get_max_health(block)
 	a.damage = sheet.get_damage(block, a.is_ranged)
