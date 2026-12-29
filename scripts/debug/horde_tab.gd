@@ -22,6 +22,8 @@ var _waves: Array[HordeWave] = []
 var _wave_option: OptionButton
 var _run_button: Button
 var _survival_button: Button
+## SurvivalRun.Mode sırasıyla. Deneme sürerken kapalıdır.
+var _mode_buttons: Array[Button] = []
 var _level_slider: HSlider
 var _type_option: OptionButton
 var _behavior_option: OptionButton
@@ -62,6 +64,8 @@ func _process(delta: float) -> void:
 	var is_server: bool = multiplayer.is_server()
 	for slider: HSlider in _sliders:
 		slider.editable = is_server
+	for button: Button in _mode_buttons:
+		button.disabled = not is_server or _survival.is_active()
 	_level_slider.editable = is_server and _director.level_mode != HordeDirector.LevelMode.EQUAL
 	if not is_server:
 		_state_label.text = "Dalgaları host yönetir."
@@ -73,7 +77,8 @@ func _process(delta: float) -> void:
 		_director.wave_number, _director.get_alive_count(), _director.get_queue_size()]]
 	lines.append("Düşman seviyesi %d   Oyuncu sayısı %d" % [_director.get_wave_enemy_level(), _director.get_player_count()])
 	if _director.is_survival:
-		lines.append("Hayatta kalma sürüyor. Aşağıdaki ayarlardan sadece sanal oyuncu geçerli.")
+		lines.append("Hayatta kalma sürüyor: %s" % SurvivalRun.MODE_NAMES[_survival.mode])
+		lines.append("Aşağıdaki ayarlardan sadece sanal oyuncu geçerli.")
 	elif _director.is_running:
 		lines.append("Sonraki dalga: %d sn" % ceili(_director.get_seconds_to_next_wave()))
 	_state_label.text = "\n".join(lines)
@@ -100,11 +105,31 @@ func _build_wave_controls() -> void:
 	if _survival != null:
 		row = _panel._add_row(self)
 		_survival_button = _panel._add_button(row, "Hayatta kalma modu", _on_survival_toggled, true, true)
-		_survival_button.tooltip_text = "Seviye 1'den, boş yapıyla başlar. Bitince eski yapın geri gelir.\nZorluk: survival_curve.tres. Aşağıdaki kaydırıcılar bu modu etkilemez."
+		_survival_button.tooltip_text = "Seviye 1'den, boş yapıyla başlar. Bitince eski yapın geri gelir.\nAşağıdaki kaydırıcılar bu modu etkilemez."
 		_panel._add_button(row, "En iyi denemeler", _survival.card.show_scores)
+		_build_mode_choice()
 	_state_label = Label.new()
 	_state_label.add_theme_color_override(&"font_color", Color(1.0, 0.95, 0.6))
 	add_child(_state_label)
+
+
+## Hayatta kalmanın iki modu (issue #147). Panelin sunucu düğmelerine eklenmez: panel onları her tazelemede
+## açar, bunlar ise deneme sürerken kapalı kalmalı (_process).
+func _build_mode_choice() -> void:
+	var row := _panel._add_row(self)
+	var group := ButtonGroup.new()
+	var tooltips: PackedStringArray = [
+		"Düşmanlar dalgayla güçlenir. Kuşatma kapalı.\nZorluk: survival_curve.tres",
+		"Sadece goblinler. Canları ve hasarları hiç değişmez, sayıları ve karışımları büyür. Kuşatma açık.\nZorluk: threat_budget.tres",
+	]
+	for i: int in SurvivalRun.MODE_NAMES.size():
+		var button: Button = _panel._add_button(row, SurvivalRun.MODE_NAMES[i],
+			func() -> void: _survival.selected_mode = i as SurvivalRun.Mode)
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = i == _survival.selected_mode
+		button.tooltip_text = tooltips[i]
+		_mode_buttons.append(button)
 
 
 func _build_metrics_controls() -> void:
@@ -149,7 +174,7 @@ func _build_level_controls() -> void:
 	war.tooltip_text = "Açıkken goblinler ve güneş yaratıkları birbirine de saldırır."
 	var siege: Button = _panel._add_button(self, "Kuşatma", func(on: bool) -> void: _director.siege_enabled = on, true, true)
 	siege.set_pressed_no_signal(_director.siege_enabled)
-	siege.tooltip_text = "Bir kahramanın dibinde 3 ya da daha çok düşman varsa yakın dövüşte daha isabetli vururlar.\nHayatta kalma modunda hep kapalıdır."
+	siege.tooltip_text = "Bir kahramanın dibinde 3 ya da daha çok düşman varsa yakın dövüşte daha isabetli vururlar.\nHayatta kalmada bu düğme geçmez: eski eğride kapalı, tehdit bütçesinde açıktır."
 
 
 func _build_behavior_controls() -> void:

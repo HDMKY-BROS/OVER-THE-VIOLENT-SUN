@@ -68,6 +68,7 @@ var max_enemies: int = 0
 ## aldığıdır; damage_percent gerçek oyuncu başına, azami canın yüzdesidir (issue #146).
 ## Dalganın ölen düşmanları için: "enemy_life_seconds" doğumdan ölüme, "enemy_fight_seconds" ilk aldığı hasardan
 ## ölüme ortalama süre, "enemies_hit_percent" ölmeden önce en az bir kez can azaltanların yüzdesi.
+## Tehdit bütçesinde ayrıca "budget", "budget_spent" ve "types" (tip -> sayı) vardır (issue #147).
 var waves: Array[Dictionary] = []
 var fps_min: int = 0
 ## Son yazılan kayıt ya da hata yazısı (F2 gösterir).
@@ -515,6 +516,9 @@ func _on_wave_started(number: int, wave_name: String, enemy_count: int) -> void:
 		"clear_seconds": -1.0, "damage_taken": 0, "damage_percent": 0.0,
 		"enemies_killed": 0, "enemy_life_seconds": 0.0, "enemy_fight_seconds": 0.0, "enemies_hit_percent": 0.0,
 		"player_level": snappedf(float(total_level) / float(_map.get_real_players().size()), 0.1)})
+	var survival: SurvivalWave = _director.survival_wave
+	if survival != null and survival.is_budgeted():
+		waves.back().merge({"budget": survival.budget, "budget_spent": survival.budget_spent, "types": survival.get_type_counts()})
 
 
 func _on_wave_cleared(number: int, seconds: float) -> void:

@@ -70,10 +70,12 @@ static func open_folder() -> void:
 static func _get_settings(director: HordeDirector) -> Dictionary:
 	if director.is_survival:
 		var wave: SurvivalWave = director.survival_wave
+		var is_budgeted: bool = wave != null and wave.is_budgeted()
 		return {
 			"survival_mode": true,
-			"siege": false,
-			"wave": "Hayatta kalma",
+			"mode": SurvivalRun.MODE_IDS[1 if is_budgeted else 0],
+			"siege": director.is_siege_active(),
+			"wave": "Hayatta kalma (%s)" % SurvivalRun.MODE_NAMES[1] if is_budgeted else "Hayatta kalma",
 			"enemy_level": wave.enemy_level if wave != null else 1,
 			"enemy_health": snappedf(wave.health_multiplier, 0.01) if wave != null else 0.0,
 			"enemy_damage": snappedf(wave.damage_multiplier, 0.01) if wave != null else 0.0,

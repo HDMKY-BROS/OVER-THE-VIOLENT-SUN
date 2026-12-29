@@ -56,7 +56,7 @@ var level_offset: int = 0
 var virtual_players: int = 1
 ## Kapalıyken bütün düşmanlar aynı taraftadır. Açıkken goblinler ve güneş yaratıkları birbirine saldırır.
 var faction_war: bool = false
-## Kuşatma (issue #147): kahramanın dibindeki kalabalık daha isabetli vurur. Hayatta kalma modunda hep kapalıdır.
+## Kuşatma (issue #147): kahramanın dibindeki kalabalık daha isabetli vurur. Hayatta kalmada survival_siege geçerlidir.
 var siege_enabled: bool = true
 ## Tip -> profil. Yoksa BehaviorCatalog.DEFAULTS geçerlidir.
 var behavior_overrides: Dictionary[String, StringName] = {}
@@ -72,6 +72,8 @@ var minion_sheets: Dictionary[String, MinionSheet] = {}
 var is_running: bool = false
 ## Hayatta kalma denemesi sürüyor (SurvivalRun açar). Elle dalga gönderme ve otomatik akış kapalıdır.
 var is_survival: bool = false
+## Hayatta kalmada kuşatma (SurvivalRun yazar): eski eğride kapalı, tehdit bütçesinde açık.
+var survival_siege: bool = false
 ## Son gönderilen hayatta kalma dalgası. Deneme yoksa null.
 var survival_wave: SurvivalWave
 var wave_number: int = 0
@@ -243,6 +245,7 @@ static func format_time(seconds: float) -> String:
 func reset_run() -> void:
 	is_running = false
 	is_survival = false
+	survival_siege = false
 	survival_wave = null
 	wave_number = 0
 	_wave_timer = 0.0
@@ -383,7 +386,7 @@ func _get_enemies() -> Array[Enemy]:
 # --- Kuşatma (sunucu, issue #147) ---
 
 func is_siege_active() -> bool:
-	return siege_enabled and not is_survival
+	return survival_siege if is_survival else siege_enabled
 
 
 ## Her kahramanın dibindeki düşmanları sayar ve bonusu kahramana yazar, yerdekine 0. Vuruşta CombatStats okur.

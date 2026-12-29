@@ -25,7 +25,7 @@ extends EnemySheet
 @export_range(1, 1000) var weapon_damage: int = 10
 ## AC'ye eklenen zırh. Sınıfın zırhı yerine geçer.
 @export_range(0, 30) var ac_armor: int = 0
-## Dalga bütçesindeki bedeli. Henüz kullanılmıyor (issue #147).
+## Dalga bütçesindeki bedeli (ThreatBudget, issue #147). Tek kahramana göre ölçüldü.
 @export_range(0, 100) var threat_points: int = 1
 
 @export_group("Hız ve menzil (isteğe bağlı)")

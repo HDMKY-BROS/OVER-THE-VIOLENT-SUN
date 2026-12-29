@@ -23,10 +23,29 @@ var damage_multiplier: float = 1.0
 var max_alive: int = 40
 var direction_count: int = 2
 
+# --- ThreatBudget.get_wave doldurur, eski eğride 0 kalır (issue #147) ---
+var budget: int = 0
+var budget_spent: int = 0
+## StatRules.kill_xp'in çarpanı, partinin bütçe çarpanına bölünmüş hali.
+var kill_xp_multiplier: float = 1.0
+
 
 func is_boss_wave() -> bool:
 	return wave.entries.any(func(entry: HordeWaveEntry) -> bool:
 		return EnemyArchetype.create(entry.archetype_id).is_miniboss)
+
+
+## Dalga tehdit bütçesiyle mi kuruldu?
+func is_budgeted() -> bool:
+	return budget > 0
+
+
+## Bütçeli dalgada tip -> sayı.
+func get_type_counts() -> Dictionary:
+	var result: Dictionary = {}
+	for entry: HordeWaveEntry in wave.entries:
+		result[entry.archetype_id] = entry.fixed_count
+	return result
 
 
 ## Bir düşmanın seviyenin yüzde kaçını kazandırdığı.

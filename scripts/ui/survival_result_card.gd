@@ -68,6 +68,8 @@ func _ready() -> void:
 ## result: SurvivalRun._build_result. scores: SurvivalScores.add.
 func show_result(result: Dictionary, scores: Dictionary) -> void:
 	var lines: PackedStringArray = []
+	var mode_name: String = SurvivalRun.MODE_NAMES[SurvivalRun.MODE_IDS.find(result["mode"])]
+	lines.append("Mod: %s" % mode_name)
 	lines.append("%s   Süre: %s" % [REASONS.get(result["reason"], ""), HordeDirector.format_time(result["seconds"])])
 	if not result["killer"].is_empty():
 		lines.append("Son vuruş: %s" % result["killer"])
@@ -79,28 +81,35 @@ func show_result(result: Dictionary, scores: Dictionary) -> void:
 			continue
 		lines.append("Feat: %s" % (", ".join(member["feats"]) if not member["feats"].is_empty() else "yok"))
 		lines.append("Ağaç: %s" % (", ".join(member["tree"]) if not member["tree"].is_empty() else "yok"))
-	_open("DENEME BİTTİ: %d. DALGA" % result["wave"], lines, scores)
+	_add_scores(lines, scores, mode_name)
+	_open("DENEME BİTTİ: %d. DALGA" % result["wave"], lines)
 
 
-## Bütün kahramanların en iyi denemeleri (F2 > Horde).
+## Bütün kahramanların iki moddaki en iyi denemeleri (F2 > Horde).
 func show_scores() -> void:
-	var scores: Dictionary = SurvivalScores.load_all()
 	var lines: PackedStringArray = []
-	if scores.is_empty():
-		lines.append("Henüz biten deneme yok.")
-	_open("EN İYİ DENEMELER", lines, scores)
+	for i: int in SurvivalRun.MODE_IDS.size():
+		var scores: Dictionary = SurvivalScores.load_all(SurvivalRun.MODE_IDS[i])
+		if scores.is_empty():
+			lines.append("\n%s: henüz biten deneme yok." % SurvivalRun.MODE_NAMES[i])
+		_add_scores(lines, scores, SurvivalRun.MODE_NAMES[i])
+	_open("EN İYİ DENEMELER", lines)
 
 
-func _open(title: String, lines: PackedStringArray, scores: Dictionary) -> void:
+## Kahraman başına en iyi denemeleri lines'a ekler.
+func _add_scores(lines: PackedStringArray, scores: Dictionary, mode_name: String) -> void:
 	for hero_id: String in scores:
 		var hero: ArpgHeroData = HeroCatalog.get_by_net_id(hero_id)
 		lines.append("")
-		lines.append("En iyi %d - %s" % [SurvivalScores.MAX_PER_HERO, hero.display_name if hero != null else hero_id])
+		lines.append("En iyi %d - %s (%s)" % [SurvivalScores.MAX_PER_HERO, hero.display_name if hero != null else hero_id, mode_name])
 		for i: int in scores[hero_id].size():
 			var row: Dictionary = scores[hero_id][i]
 			var mark: String = "   (bu deneme)" if row.has("is_new") else ("   (bitmedi)" if row.get("in_progress", false) else "")
 			lines.append("%d.  dalga %d   %s   sv %d%s%s" % [i + 1, row["wave"], HordeDirector.format_time(row["seconds"]),
 				row["level"], "   %d kişi" % row["party"] if row["party"] > 1 else "", mark])
+
+
+func _open(title: String, lines: PackedStringArray) -> void:
 	_title.text = title
 	_text.text = "\n".join(lines).strip_edges()
 	_scroll.scroll_vertical = 0
