@@ -101,6 +101,8 @@ var _stats_enabled: bool = false
 var _feat_effects: FeatEffects
 ## Yere düşme durumu (issue #85). Stat sistemi kapalıysa null: can 0 olunca eskisi gibi ölür.
 var downed: DownedState
+## Zehir, sersemletme, yavaşlatma ve korku (issue #160). Stat sistemi kapalıysa null: etkiler işlemez.
+var effects: HeroStatusEffects
 ## Hardcore'da ölen kahramanlar (sunucuda): 1-5 ile bunlara dönülemez.
 var lost_hero_ids: Array[String] = []
 ## Test botunun numarası (issue #87, AllyBot): eksi sayı. 0: gerçek oyuncu. Gerçek peer id'leri hep artı
@@ -116,7 +118,7 @@ var _stat_blocks: Dictionary = {}
 const NET_SYNC_PROPERTIES: PackedStringArray = [
 	".:position", ".:rotation", ".:velocity", ".:net_hero_id", ".:net_vitals",
 	".:net_mana", ".:net_progress", ".:net_cooldowns", ".:net_downed",
-	".:net_aura", ".:net_passive", ".:net_evade", ".:net_siege",
+	".:net_aura", ".:net_passive", ".:net_evade", ".:net_siege", ".:net_effects",
 	# En sonda: ekranlar yenilenirken can ve seviye de gelmiş olsun.
 	".:net_build",
 ]
@@ -171,6 +173,11 @@ var net_siege: int = 0:
 		net_siege = value
 		if is_node_ready():
 			($HealthBar as HealthBar).siege_bonus = value
+## HeroStatusEffects.to_net. Boş: etkiler kapalı.
+var net_effects: PackedFloat32Array = PackedFloat32Array():
+	set(value):
+		net_effects = value
+		_apply_net_effects()
 ## StatSync.pack: stat, feat ve yetenek ağacı (issue #94). Boş: stat sistemi kapalı.
 var net_build: PackedByteArray = PackedByteArray():
 	set(value):
@@ -260,6 +267,7 @@ func _ready() -> void:
 		_apply_net_passive()
 		_apply_net_evade()
 		net_siege = net_siege
+		_apply_net_effects()
 		_apply_net_build()
 
 
@@ -309,6 +317,7 @@ func enable_stats() -> void:
 	if stat_block != null:
 		xp_to_next = StatRules.xp_to_next(level)
 		downed = DownedState.get_or_create(self)
+		effects = HeroStatusEffects.get_or_create(self)
 		# Tehdit, aura ve can simidi (issue #87).
 		Threat.get_or_create(self)
 		PartyAura.get_or_create(self)
@@ -493,7 +502,7 @@ func _recalculate_stats(reset_vitals: bool) -> void:
 
 ## Diablo IV / PoE2 tarzı i-frame'li Kaçınma Taklası (Shift tuşu).
 func trigger_evade(target_point: Vector3 = Vector3.INF) -> bool:
-	if not multiplayer.is_server() or is_input_locked() or health.is_dead() or is_down() or abilities.is_casting():
+	if not multiplayer.is_server() or is_input_locked() or health.is_dead() or is_down() or is_stunned() or abilities.is_casting():
 		return false
 	if evade_charges <= 0:
 		return false
@@ -1121,7 +1130,7 @@ func _request_cast_skill(slot_index: int, target_point: Vector3) -> void:
 
 ## Sunucuda çalışır: yeteneği ve animasyonunu başlatır. Büyü _update_cast'te çıkar.
 func _begin_cast(slot_index: int, target_point: Vector3) -> void:
-	if is_lying():
+	if is_lying() or is_stunned():
 		return
 	var previous: Node = CombatLog.swap_source(self)
 	var did_begin: bool = abilities.begin_cast(slot_index, target_point, get_skill_scale())
@@ -1296,6 +1305,10 @@ func _physics_process(delta: float) -> void:
 	# Atılma yukarıda biter; sinematikte yüksekliği sahne belirler.
 	if not is_cinematic_locked and not health.is_dead():
 		GroundFall.settle(self, delta)
+	# Sersemken durur. Verilen yürüme ve saldırı emirleri saklanır, geçince devreye girer.
+	if is_stunned():
+		velocity = Vector3.ZERO
+		return
 
 	# Bekleyen kırılabilir varil/sandık hedefi
 	if _pending_breakable != null:
@@ -1389,6 +1402,8 @@ func _physics_process(delta: float) -> void:
 	direction = direction.normalized()
 
 	velocity = direction * move_speed * (downed.get_speed_multiplier() if downed != null else 1.0)
+	if effects != null:
+		velocity *= effects.get_speed_multiplier()
 	move_and_slide()
 	_turn_towards(direction, delta)
 	_attack_while_moving()
@@ -1676,6 +1691,19 @@ func is_down() -> bool:
 	return downed != null and downed.is_down()
 
 
+## Sersemlemiş mi (issue #160)? Stat sistemi kapalıysa hep false.
+func is_stunned() -> bool:
+	return effects != null and effects.is_active(HeroStatusEffects.Kind.STUN)
+
+
+## Sunucuda çalışır (HeroStatusEffects): başlamış vuruş ve hazırlanan büyü kesilir. Büyünün manası ve bekleme
+## süresi geri gelmez. Havadaki atılma kesilmez: kahraman varır, kalan süre kadar orada sersem kalır.
+func on_stunned() -> void:
+	_cancel_swing()
+	if not abilities.is_dashing():
+		_cancel_cast()
+
+
 ## Duruyor ve saldırmıyor mu? Kaldırma için gerekir.
 func is_idle() -> bool:
 	return velocity.length_squared() < 0.01 and not _has_attack_target and not health.is_dead()
@@ -1822,6 +1850,8 @@ func _update_net_state() -> void:
 	net_vitals = Vector4i(health.current_health, health.max_health, health.current_shield, health.death_threshold)
 	if downed != null:
 		net_downed = downed.to_net()
+	if effects != null:
+		net_effects = effects.to_net()
 	var aura: PartyAura = PartyAura.find(self)
 	if aura != null:
 		net_aura = aura.radius
@@ -1915,6 +1945,15 @@ func _apply_net_downed() -> void:
 	if downed == null:
 		downed = DownedState.get_or_create(self)
 	downed.apply_net(net_downed)
+
+
+## İstemcide çalışır: durum etkileri. İlk gelişte HeroStatusEffects'i de kurar.
+func _apply_net_effects() -> void:
+	if not _is_net_client() or net_effects.is_empty():
+		return
+	if effects == null:
+		effects = HeroStatusEffects.get_or_create(self)
+	effects.apply_net(net_effects)
 
 
 ## İstemcide çalışır: auranın yerdeki halkası.

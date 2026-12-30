@@ -36,6 +36,10 @@ const PATH: String = "res://scripts/ai/data/bot_tuning.tres"
 ## İşareti hiç fark etmeme ihtimali.
 @export_range(0.0, 1.0, 0.05) var telegraph_mistake_chance: float = 0.15
 
+@export_group("Zehir")
+## İyileştirici bot, zehirli müttefikin canını bu kadar az sayar (0.2 = %20): önce ona gider (issue #160).
+@export_range(0.0, 1.0, 0.05) var poison_priority: float = 0.2
+
 @export_group("Diziliş")
 ## Uzak menzillilerin tankın ne kadar arkasında durduğu.
 @export_range(1.0, 12.0, 0.5, "suffix:m") var ranged_depth: float = 6.5

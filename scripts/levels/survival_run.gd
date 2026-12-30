@@ -274,6 +274,8 @@ func _apply_fresh(player: Player) -> void:
 		player.revive()
 	else:
 		player.apply_hero(player.arpg_hero_data, true)
+	if player.effects != null:
+		player.effects.clear()
 	if player.downed != null:
 		player.downed._update_state()
 		player.downed.reset_wounds()

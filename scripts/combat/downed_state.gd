@@ -200,11 +200,11 @@ func _physics_process(delta: float) -> void:
 	_update_survival(delta)
 
 
-## Kanama. Can çekişenin canını azaltan tek yer: hızlandıracak bir etki (issue #160) delta'yı burada çarpar.
+## Kanama. Can çekişenin canını azaltan tek yer. Zehirliyken düşen daha hızlı kanar (issue #160).
 func _update_bleeding(delta: float) -> void:
 	if state != State.DYING:
 		return
-	_turn_timer += delta
+	_turn_timer += delta * (_player.effects.get_bleeding_multiplier() if _player.effects != null else 1.0)
 	# Oyun hızı artınca da tur atlanmasın.
 	while _turn_timer >= StatRules.get_rules().downed_turn_seconds and state == State.DYING:
 		_turn_timer -= StatRules.get_rules().downed_turn_seconds
@@ -317,6 +317,9 @@ func _update_revive(delta: float) -> void:
 	var helper: DownedState = _find_helper()
 	if helper == null:
 		revive_progress = 0.0
+		return
+	# Sersemleyen kaldıramaz, ama ilerleme kaybolmaz: geçince kaldığı yerden sürer.
+	if helper._player.is_stunned():
 		return
 	# Hasar almak kesmez, sadece yavaşlatır.
 	var is_slowed: bool = _hurt_timer > 0.0 or helper._hurt_timer > 0.0

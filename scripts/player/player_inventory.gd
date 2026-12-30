@@ -155,15 +155,19 @@ func gamble_mystery_item(tier: int = 3) -> LootItem:
 	return rolled
 
 
-## Sunucuda çalışır: kan iksiri (F tuşu) içer ve %45 can yeniler. Yerdeyken içilemez.
+## Sunucuda çalışır: kan iksiri (F tuşu) içer, %45 can yeniler ve zehri azaltır. Yerdeyken ve sersemken içilemez.
 func use_potion() -> bool:
-	if not player.multiplayer.is_server() or player.health.is_dead() or player.is_lying():
+	if not player.multiplayer.is_server() or player.health.is_dead() or player.is_lying() or player.is_stunned():
 		return false
-	if player.potions <= 0 or player.health.current_health >= player.health.max_health:
+	var is_poisoned: bool = player.effects != null and player.effects.is_active(HeroStatusEffects.Kind.POISON)
+	# Canı dolu kahraman zehirliyse yine içebilir.
+	if player.potions <= 0 or (player.health.current_health >= player.health.max_health and not is_poisoned):
 		return false
 	player.potions -= 1
 	var heal_amount: int = roundi(float(player.health.max_health) * 0.45)
 	var gained: int = player.health.heal(heal_amount)
+	if is_poisoned:
+		player.effects.cleanse(HeroStatusEffects.Kind.POISON, HeroStatusTuning.get_tuning().potion_cleanse)
 	player.potions_changed.emit(player.potions, Player.MAX_POTIONS)
 	VfxHelper.spawn_ring(player.get_parent(), player.global_position, 1.8, Color(0.95, 0.18, 0.24), 0.4)
 	VfxHelper.spawn_floating_text(player.get_parent(), player.global_position + Vector3.UP * 0.4, "+%d CAN" % gained, Color(1.0, 0.38, 0.42), true)

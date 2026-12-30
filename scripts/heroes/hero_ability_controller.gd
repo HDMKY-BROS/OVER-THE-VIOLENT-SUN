@@ -250,6 +250,11 @@ func is_casting() -> bool:
 	return _cast_skill != null
 
 
+## Atılma yeteneğiyle yolda mı?
+func is_dashing() -> bool:
+	return _is_dashing
+
+
 ## Kullanılan yeteneğin id'si, yoksa boş.
 func get_casting_id() -> String:
 	return _cast_skill.id if _cast_skill != null else ""

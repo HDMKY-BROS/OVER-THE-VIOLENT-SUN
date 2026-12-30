@@ -180,7 +180,7 @@ func get_ref() -> int:
 
 
 func get_will() -> int:
-	return StatRules.base_save(class_data.good_will, level) + get_mod(StatRules.Stat.WIS)
+	return StatRules.base_save(class_data.good_will, level) + get_mod(StatRules.Stat.WIS) + int(sum_feats(&"will"))
 
 
 func get_save_dc() -> int:
