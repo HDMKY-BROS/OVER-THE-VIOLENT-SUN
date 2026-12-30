@@ -4,3 +4,5 @@
 
 [resource]
 script = ExtResource("1")
+first_delay = 0.8
+puddle_seconds = 4.0

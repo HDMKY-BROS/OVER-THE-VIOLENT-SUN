@@ -32,6 +32,7 @@ var _tuning: BotTuning = BotTuning.get_tuning()
 var _party: BotParty
 var _skills: BotSkills
 var _boss_tactics: BotBossTactics
+var _puddles: BotPuddles
 var _think_timer: float = 0.0
 var _is_retreating: bool = false
 ## Çekilirken: çekilmenin kalan süresi. Değilken: yeniden çekilebilmesine kalan süre.
@@ -68,6 +69,7 @@ static func attach(player: Player, map: CoopMap, new_behavior: Behavior) -> void
 	bot._party = BotParty.get_or_create(map)
 	bot._skills = BotSkills.new(bot, player)
 	bot._boss_tactics = BotBossTactics.new(bot, player)
+	bot._puddles = BotPuddles.new(bot, player)
 	# Bütün botlar aynı karede düşünmesin.
 	bot._think_timer = bot._party.get_first_think_delay()
 	player.add_child(bot)
@@ -127,6 +129,7 @@ func _think() -> void:
 		return
 	var enemies: Array[Enemy] = _get_enemies(leader.global_position)
 	_boss_tactics.observe(_tuning.think_interval, enemies)
+	_puddles.observe(_tuning.think_interval)
 	_update_retreat(enemies)
 	if _boss_tactics.dodge():
 		_set_reviving(false)
@@ -135,6 +138,9 @@ func _think() -> void:
 	if _try_revive():
 		return
 	_set_reviving(false)
+	if _puddles.leave():
+		intent = "Birikintiden çıkıyor"
+		return
 	if _boss_tactics.interrupt():
 		intent = "Büyüyü bozuyor"
 		return
@@ -429,12 +435,23 @@ func _attack(enemy: Enemy) -> void:
 		if not _player.is_idle():
 			_player.halt()
 		return
+	if _puddles.must_wait_for(enemy):
+		intent = "Birikintinin kurumasını bekliyor"
+		if not _player.is_idle():
+			_player.halt()
+		return
+	if not _player._attack.is_in_range(_player, enemy):
+		var around: Vector3 = _puddles.steer(enemy.global_position)
+		if around != enemy.global_position:
+			_walk_to(around)
+			return
 	if not _player._has_attack_target or _player._attack_target != enemy:
 		_player._request_attack_path(enemy.get_path())
 
 
 ## Fark ettiği bir işaretin içine yürümez, sönmesini bekler. İşaretten çıkarken _walk_to kullanılır.
 func _move_to(point: Vector3) -> void:
+	point = _puddles.steer(point)
 	var step: Vector3 = (point - _player.global_position).limit_length(_tuning.danger_look_ahead)
 	if not _boss_tactics.is_in_danger(_player.global_position + step):
 		_walk_to(point)

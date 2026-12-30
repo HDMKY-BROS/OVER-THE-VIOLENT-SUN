@@ -171,7 +171,7 @@ func relay_effect(method: StringName, args: Array) -> void:
 		_show_effect.rpc_id(peer_id, method, args)
 
 
-## Sunucuda: mermi / alan görüntüsünü istemcilere iletir (kind: projectile, aoe).
+## Sunucuda: mermi / alan görüntüsünü istemcilere iletir (kind: projectile, aoe, puddle).
 func relay_node_spawn(kind: StringName, props: Dictionary) -> void:
 	for peer_id: int in get_ready_peers():
 		_show_node_spawn.rpc_id(peer_id, kind, props)
@@ -199,6 +199,8 @@ func _show_node_spawn(kind: StringName, props: Dictionary) -> void:
 			node = SpellProjectile.new()
 		&"aoe":
 			node = AoeZone.new()
+		&"puddle":
+			node = PoisonPuddle.new()
 		_:
 			return
 	for key: Variant in props:

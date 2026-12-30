@@ -118,7 +118,7 @@ func _get_exit(telegraph: Telegraph) -> Vector3:
 		var nearest: Vector3 = _bot._to_ground(telegraph.global_transform * (outward.normalized() * half))
 		for turn: float in [0.0, PI / 3.0, -PI / 3.0, TAU / 3.0, -TAU / 3.0]:
 			var point: Vector3 = _bot._to_ground(telegraph.global_transform * (outward.normalized().rotated(Vector3.UP, turn) * half))
-			if not telegraph.contains(point):
+			if not telegraph.contains(point) and not _bot._puddles.is_covered(point):
 				return point
 		return nearest
 	var side: float = 1.0 if local.x >= 0.0 else -1.0

@@ -157,8 +157,10 @@ func remove_all_bots() -> void:
 		remove_bot(player)
 
 
-## Sunucuda çalışır: doğmuş bütün düşmanları siler.
+## Sunucuda çalışır: doğmuş bütün düşmanları ve yerdeki birikintileri siler.
 func clear_enemies() -> void:
+	if multiplayer.is_server():
+		PoisonPuddle.clear_all(get_tree())
 	for node: Node in $Enemies.get_children():
 		if node is Enemy and multiplayer.is_server():
 			node.queue_free()

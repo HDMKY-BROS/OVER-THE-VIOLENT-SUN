@@ -23,6 +23,15 @@ const PATH: String = "res://scripts/enemies/behaviors/data/poisoner_tuning.tres"
 ## Patlamanın götürdüğü azami can oranı. Zırh ve Ref zarı işlemez.
 @export_range(0.0, 1.0, 0.01) var health_fraction: float = 0.04
 
+
+@export_group("Birikinti (issue #189)")
+## Patlayan daire yerde bu kadar süre zehirli birikinti bırakır, aynı çapta. 0: bırakmaz.
+@export_range(0.0, 20.0, 0.5, "suffix:s") var puddle_seconds: float = 0.0
+## Birikintide duran kahraman bu aralıkla yeniden Fort zarı atar.
+@export_range(0.5, 10.0, 0.5, "suffix:s") var puddle_roll_interval: float = 2.0
+## Hedefin yürüyerek çıkabileceği yön bundan azsa daire koymaz (ESCAPE_DIRECTIONS yöne bakılır).
+@export_range(0, 16) var min_escapes: int = 3
+
 static var _tuning: PoisonerTuning
 
 

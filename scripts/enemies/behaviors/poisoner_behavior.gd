@@ -1,11 +1,16 @@
 class_name PoisonerBehavior
 extends KeepDistanceBehavior
 ## Zehirci (issue #160): uzakta durup ateş eder, arada hedefin olduğu yere yeşil daire koyar. Daire dolunca
-## içindekiler zehirlenir. Yürüyerek ya da kaçınarak çıkan etkilenmez; normal vuruşu zehirlemez.
+## içindekiler zehirlenir, yerde zehirli birikinti kalır (PoisonPuddle, issue #189). Yürüyerek ya da kaçınarak çıkan etkilenmez; normal vuruşu zehirlemez.
 ## Sayılar PoisonerTuning'dedir. Sersemletilir ya da dondurulursa daire iptal olur.
 ##
 ## Ağ notu: sadece sunucuda çalışır. İstemci daireyi Enemy.add_telegraph ile, zehri HeroStatusEffects ile görür.
 
+## Çıkış yolu ararken bakılan yön sayısı ve dairenin kenarından öteye pay (m).
+const ESCAPE_DIRECTIONS: int = 16
+const ESCAPE_MARGIN: float = 0.6
+## Çıkış yolu yoksa bu kadar sonra yeniden bakar (sn).
+const ESCAPE_RETRY: float = 0.5
 const COLOR_BROKEN := Color(1.0, 0.82, 0.25)
 
 var _tuning: PoisonerTuning = PoisonerTuning.get_tuning()
@@ -47,7 +52,11 @@ func tick(delta: float) -> void:
 	if _has_engaged:
 		_cast_timer -= delta
 	if is_near and _cast_timer <= 0.0 and not is_casting() and PartySignals.get_seconds_since_signal() >= _tuning.party_gap:
-		_start_cast(_pick_circle_target(target))
+		var circle_target: Player = _pick_circle_target(target)
+		if _tuning.puddle_seconds > 0.0 and not _has_escapes(circle_target.global_position):
+			_cast_timer = ESCAPE_RETRY
+		else:
+			_start_cast(circle_target)
 
 
 func is_casting() -> bool:
@@ -57,6 +66,35 @@ func is_casting() -> bool:
 ## Daire bu kahramanın olduğu yere gelir.
 func _pick_circle_target(target: Player) -> Player:
 	return target
+
+
+## Buraya konacak daireden yürüyerek yeterince yöne çıkılır mı: yol düz, yürünebilir ve başka tehlikeye girmiyor.
+## Sadece daire konacağı an bakılır, yeterli yön bulununca durur.
+func _has_escapes(center: Vector3) -> bool:
+	var nav_map: RID = _enemy.get_world_3d().navigation_map
+	var puddles: Array[PoisonPuddle] = PoisonPuddle.get_active(_enemy.get_tree())
+	var marks: Array[Node] = _enemy.get_tree().get_nodes_in_group(Telegraph.GROUP).filter(func(node: Node) -> bool:
+		return not (node as Telegraph).has_struck())
+	var reach: float = _tuning.diameter * 0.5 + ESCAPE_MARGIN
+	var count: int = 0
+	for i: int in ESCAPE_DIRECTIONS:
+		var direction: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, TAU * float(i) / float(ESCAPE_DIRECTIONS))
+		if _is_escape(center, direction * reach, nav_map, puddles, marks):
+			count += 1
+		if count >= _tuning.min_escapes:
+			return true
+	return false
+
+
+func _is_escape(center: Vector3, way: Vector3, nav_map: RID, puddles: Array[PoisonPuddle], marks: Array[Node]) -> bool:
+	for part: float in [0.5, 1.0]:
+		var point: Vector3 = center + way * part
+		if _flat_offset(point, NavigationServer3D.map_get_closest_point(nav_map, point)).length() > 0.2:
+			return false
+		# Zaten içinde durduğu birikintiden geçmek zorunda, ama orada bitmesin.
+		if puddles.any(func(puddle: PoisonPuddle) -> bool: return puddle.contains(point) and (part == 1.0 or not puddle.contains(center))):
+			return false
+	return not marks.any(func(node: Node) -> bool: return (node as Telegraph).contains(center + way))
 
 
 func _start_cast(target: Player) -> void:
@@ -78,6 +116,9 @@ func _start_cast(target: Player) -> void:
 func _on_struck(hit_players: Array[Player]) -> void:
 	for player: Player in hit_players:
 		_apply_effect(player)
+	if _tuning.puddle_seconds > 0.0:
+		PoisonPuddle.spawn(_enemy.get_parent().get_parent(), _telegraph.global_position, _tuning.diameter, _tuning.puddle_seconds,
+			_tuning.puddle_roll_interval, _enemy._get_save_dc(), [_enemy.archetype_id, _enemy.get_instance_id()])
 	_end_cast()
 
 
