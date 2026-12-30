@@ -39,6 +39,8 @@ var health_regen: float = 2.5
 # İndeks 0 = P, 1 = Q, 2 = W, 3 = E, 4 = R
 var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
 var max_cooldowns: Array[float] = [0.0, 5.0, 10.0, 8.0, 25.0]
+## Arınmanın kalan beklemesi (issue #189). Yeteneğin beklemesinden ayrıdır, ağaç onu kısaltmaz.
+var cleanse_left: float = 0.0
 var passive_counter: int = 0
 
 var player: Player
@@ -125,10 +127,19 @@ func _create_kit(hero_id: String) -> HeroAbilityKit:
 func reset_cooldowns() -> void:
 	cooldowns = [0.0, 0.0, 0.0, 0.0, 0.0]
 	_stored_cooldowns.clear()
+	cleanse_left = 0.0
 
 
 func _get_tree_state() -> SkillTreeState:
 	return player.stat_block.tree if player != null and player.stat_block != null else null
+
+
+## Ağaçta seçilen arınmanın temizlediği etkiler. Boş: arınma yok.
+func get_cleanses() -> Array[HeroStatusEffects.Kind]:
+	var tree: SkillTreeState = _get_tree_state()
+	if tree == null:
+		return []
+	return tree.get_cleanses()
 
 
 ## Sunucuda, co-op'ta kahramanın sahibinde de çalışır: ağaç değişince takılı yetenekleri ve sayılarını yeniler.
@@ -189,6 +200,9 @@ func _physics_process(delta: float) -> void:
 		if cooldowns[i] > 0.0:
 			cooldowns[i] = maxf(cooldowns[i] - delta, 0.0)
 			any_active = true
+	if cleanse_left > 0.0:
+		cleanse_left = maxf(cleanse_left - delta, 0.0)
+		any_active = true
 	for skill_id: String in _stored_cooldowns:
 		_stored_cooldowns[skill_id] = maxf(_stored_cooldowns[skill_id] - delta, 0.0)
 

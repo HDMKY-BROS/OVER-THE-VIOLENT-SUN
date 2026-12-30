@@ -10,6 +10,7 @@ extends HeroAbilityKit
 const NUMBERS: Dictionary[String, Dictionary] = {
 	"aelira_q": {
 		"damage": 65.0, "heal": 95.0, "self_heal": 48.0, "range": 14.0, "width": 1.6, "slow": 0.3, "slow_seconds": 2.5,
+		"cleanse_seconds": 10.0,
 	},
 	"aelira_w": {"shield": 180.0, "shield_seconds": 4.0, "damage": 35.0, "range": 12.0, "radius": 4.5, "knockback": 10.0},
 	"aelira_e": {
@@ -64,9 +65,23 @@ func _heal(ally: Player, amount: int) -> void:
 		VfxHelper.spawn_floating_text(ctrl.world_parent(), ally.global_position, "+%d" % gained, Color(0.35, 0.95, 0.45))
 
 
-func _cleanse_poison(ally: Player) -> void:
-	if ally.effects != null:
-		ally.effects.cleanse(HeroStatusEffects.Kind.POISON)
+## Arınma (issue #189): ağaçta seçilen etkileri taşıyanlardan imlece en yakın olanı temizler. Temizleyecek kimse
+## yoksa beklemesi başlamaz.
+func _cleanse_one(touched: Array[Player], target_point: Vector3) -> void:
+	if ctrl.cleanse_left > 0.0:
+		return
+	var kinds: Array[HeroStatusEffects.Kind] = ctrl.get_cleanses()
+	var best: Player = null
+	for ally: Player in touched:
+		if ally.effects == null or not kinds.any(ally.effects.is_active):
+			continue
+		if best == null or ctrl.flat_dist(ally.global_position, target_point) < ctrl.flat_dist(best.global_position, target_point):
+			best = ally
+	if best == null:
+		return
+	for kind: HeroStatusEffects.Kind in kinds:
+		best.effects.cleanse(kind)
+	ctrl.cleanse_left = NUMBERS["aelira_q"]["cleanse_seconds"]
 
 
 ## Alandaki ayaktaki müttefiklere kalkan verir.
@@ -88,16 +103,16 @@ func _cast_q(target_point: Vector3, mult: float) -> void:
 	VfxHelper.spawn_beam(ctrl.world_parent(), start, end, width, Color(0.45, 0.96, 0.70), 0.35)
 
 	var heal_mult: float = mult * ctrl.tree_mult(Effect.HEAL)
-	var reached_ally: bool = false
+	var touched: Array[Player] = []
 	for ally: Player in ctrl.get_standing_allies():
 		var closest: Vector3 = ctrl.closest_point_on_segment_xz(ally.global_position, start, end)
 		if ally != ctrl.player and ctrl.flat_dist(ally.global_position, closest) <= width:
-			reached_ally = true
+			touched.append(ally)
 			_heal(ally, scale_amount(n["heal"], heal_mult))
-			_cleanse_poison(ally)
-	if not reached_ally and not ctrl.player.is_down():
+	if touched.is_empty() and not ctrl.player.is_down():
+		touched.append(ctrl.player)
 		_heal(ctrl.player, scale_amount(n["self_heal"], heal_mult))
-		_cleanse_poison(ctrl.player)
+	_cleanse_one(touched, target_point)
 
 	for enemy: Enemy in ctrl.get_all_alive_enemies():
 		var closest: Vector3 = ctrl.closest_point_on_segment_xz(enemy.global_position, start, end)

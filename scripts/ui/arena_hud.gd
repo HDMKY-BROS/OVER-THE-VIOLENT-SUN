@@ -62,6 +62,8 @@ var _evade_label: Label
 var _skill_buttons: Array[Button] = []
 var _skill_cd_overlays: Array[ColorRect] = []
 var _skill_cd_labels: Array[Label] = []
+## Aelira'nın arınma işareti, Şafak Işını hangi tuştaysa onun üstünde durur (issue #189).
+var _cleanse_mark := CleanseMark.new()
 ## Aşağıdaki üç dizide 0 (pasif) boştur: mühür kendi yazısını çizer.
 var _skill_accent_bars: Array[ColorRect] = [null]
 var _skill_mana_labels: Array[Label] = [null]
@@ -356,6 +358,8 @@ func _make_skill_plate(slot_index: int, key_text: String) -> Button:
 	var slot: Button = _make_forged_button(Vector2(115.0, 74.0), WarHudStyle.COLOR_IRON_LIGHT, tip_button)
 	slot.pressed.connect(_on_skill_button_pressed.bind(slot_index))
 	_skill_buttons.append(slot)
+	if slot_index == 1:
+		slot.add_child(_cleanse_mark)
 
 	var accent_strip := ColorRect.new()
 	accent_strip.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -609,6 +613,7 @@ func _on_hero_changed(hero: ArpgHeroData) -> void:
 ## Takılı yetenekleri yazar. Yetenek ağacı açıksa tuş boş olabilir (issue #84).
 func _refresh_skill_slots() -> void:
 	_refresh_passive_crest()
+	_refresh_cleanse_mark()
 	for i: int in range(1, _skill_buttons.size()):
 		var s: ArpgSkillData = _player.abilities.get_skill(i)
 		if s == null:
@@ -656,7 +661,20 @@ func _on_mana_changed(current_mana: float, max_mana: float) -> void:
 	_mana_bar.set_values(current_mana, max_mana, 0.0, "%d / %d" % [int(current_mana), int(max_mana)])
 
 
+## Arınma yoksa işaret gizlidir.
+func _refresh_cleanse_mark() -> void:
+	for i: int in range(1, _skill_buttons.size()):
+		var skill: ArpgSkillData = _player.abilities.get_skill(i)
+		if skill != null and _player.abilities.get_skill_numbers(skill.id).has("cleanse_seconds"):
+			if _cleanse_mark.get_parent() != _skill_buttons[i]:
+				_cleanse_mark.reparent(_skill_buttons[i], false)
+			_cleanse_mark.set_state(_player.abilities.get_cleanses(), _player.abilities.cleanse_left)
+			return
+	_cleanse_mark.hide()
+
+
 func _on_cooldowns_changed(cooldowns: Array[float], _max_cooldowns: Array[float]) -> void:
+	_refresh_cleanse_mark()
 	for i: int in mini(cooldowns.size(), 5):
 		var cd: float = cooldowns[i]
 		var on_cd: bool = cd > 0.05

@@ -73,7 +73,7 @@ func _get_support_point(skill: ArpgSkillData, enemies: Array[Enemy]) -> Vector3:
 	return _get_zone_point(allies, skill.radius) if heals else _get_shield_point(allies, enemies)
 
 
-## Canı en düşük ya da zehirli müttefik. İhtiyacı olan yoksa kendisi: ışın müttefike değmeyince kendini iyileştirir.
+## Canı en düşük ya da arındırılabilecek müttefik. İhtiyacı olan yoksa kendisi: ışın müttefike değmeyince kendini iyileştirir.
 func _get_heal_point(allies: Array[Player]) -> Vector3:
 	var best: Player = null
 	for ally: Player in allies:
@@ -85,16 +85,18 @@ func _get_heal_point(allies: Array[Player]) -> Vector3:
 
 
 func _needs_heal(ally: Player) -> bool:
-	return _get_health(ally) < _tuning.heal_health or _is_poisoned(ally)
+	return _get_health(ally) < _tuning.heal_health or _can_cleanse(ally)
 
 
 ## Küçük olan önce iyileştirilir.
 func _get_urgency(ally: Player) -> float:
-	return _get_health(ally) - (_tuning.poison_priority if _is_poisoned(ally) else 0.0)
+	return _get_health(ally) - (_tuning.poison_priority if _can_cleanse(ally) else 0.0)
 
 
-func _is_poisoned(ally: Player) -> bool:
-	return ally.effects != null and ally.effects.is_active(HeroStatusEffects.Kind.POISON)
+## Seçtiği arınma hazır ve müttefikte temizleyeceği bir etki var mı? Arınması olmayan bot zehirliye sadece canına göre bakar.
+func _can_cleanse(ally: Player) -> bool:
+	return ally.effects != null and _player.abilities.cleanse_left <= 0.0 \
+			and _player.abilities.get_cleanses().any(ally.effects.is_active)
 
 
 func _get_shield_point(allies: Array[Player], enemies: Array[Enemy]) -> Vector3:

@@ -37,7 +37,8 @@ const PATH: String = "res://scripts/ai/data/bot_tuning.tres"
 @export_range(0.0, 1.0, 0.05) var telegraph_mistake_chance: float = 0.15
 
 @export_group("Zehir")
-## İyileştirici bot, zehirli müttefikin canını bu kadar az sayar (0.2 = %20): önce ona gider (issue #160).
+## İyileştirici bot, arındırabileceği müttefikin canını bu kadar az sayar (0.2 = %20): önce ona gider. Arınması
+## yoksa ya da hazır değilse işlemez (issue #160, #189).
 @export_range(0.0, 1.0, 0.05) var poison_priority: float = 0.2
 ## Hedefi birikintinin içindeyse yakın dövüşçü dışarıda bu kadar bekler, sonra girer (issue #189).
 @export_range(0.0, 10.0, 0.1, "suffix:s") var puddle_wait_seconds: float = 1.0

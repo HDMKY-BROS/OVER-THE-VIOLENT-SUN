@@ -221,7 +221,6 @@ const SKILLS: Dictionary[String, Dictionary] = {
 	"aelira_q": {
 		"summary": "Bir ışık hattı çizersin: üstündeki müttefikler iyileşir, düşmanlar hasar alır ve yavaşlar.",
 		"main": ["Müttefiği iyileştirme: {heal}", "Hasar: {damage}", "Işın hiçbir müttefike değmezse kendini iyileştirme: {self_heal}",
-			"İyileştirdiğinin zehrini siler",
 			"Yavaşlatma: {slow}, {slow_seconds} sn"],
 		"more": ["Menzil: {range} m, ışının eni: her yana {width} m", MARK_LINE, NO_ARMOR_LINE],
 	},
@@ -433,6 +432,14 @@ static func _describe_active(player: Player, node: SkillTreeNode, now: StatBlock
 	var b: Dictionary[StringName, float] = get_skill_values(player, next, node)
 	var more: PackedStringArray = _fill_lines(texts["more"], a, b)
 	var info: Dictionary = {"summary": texts["summary"], "main": _fill_lines(texts["main"], a, b)}
+	var cleanses: Array[HeroStatusEffects.Kind] = now.tree.get_cleanses()
+	if a.has(&"cleanse_seconds"):
+		if cleanses.is_empty():
+			more.append("Arınma: yetenek ağacından seçersen bir müttefikin etkisini de temizler")
+		else:
+			var lines: PackedStringArray = info["main"]
+			lines.insert(1, _describe_cleanse(cleanses, a[&"cleanse_seconds"]))
+			info["main"] = lines
 	var aura: float = _get_damage_aura(player)
 	if aura > 0.0:
 		# İstemci başkasından aldığı aurayı bilmez, bu yüzden hangi auranın sayıldığı yazılır.
@@ -485,11 +492,22 @@ static func _describe_passive(player: Player, node: SkillTreeNode, now: StatBloc
 				main.append(condition)
 		else:
 			more.append_array(_skill_changes(player, node, now, next))
+	if not node.cleanses.is_empty():
+		main.append(_describe_cleanse(node.cleanses, float(AeliraKit.NUMBERS["aelira_q"]["cleanse_seconds"])))
+		main.append("İyileştirme bu beklemeden etkilenmez. Temizlenecek etki yoksa bekleme başlamaz")
 	# Yeteneklere etkisi en önemli bilgi: sığdığı kadarı üstte dursun.
 	while not more.is_empty() and main.size() < MAX_MAIN_LINES:
 		main.append(more[0])
 		more.remove_at(0)
 	return {"summary": node.description, "main": main, "more": more}
+
+
+## "Temizler: sersemletme, korku (tek müttefik, bekleme 10 sn)".
+static func _describe_cleanse(kinds: Array[HeroStatusEffects.Kind], seconds: float) -> String:
+	var names: PackedStringArray = []
+	for kind: HeroStatusEffects.Kind in kinds:
+		names.append(HeroStatusEffects.NAMES[kind].to_lower())
+	return "Temizler: %s (tek müttefik, bekleme %s sn)" % [", ".join(names), _number(seconds)]
 
 
 ## Pasifin, puan basılmış yeteneklere etkisi: "Demir Kalkan: kalkan 300 → 324".

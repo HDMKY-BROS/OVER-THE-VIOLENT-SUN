@@ -1857,7 +1857,9 @@ func _update_net_state() -> void:
 		net_aura = aura.radius
 	if abilities != null:
 		net_mana = Vector2(abilities.current_mana, abilities.max_mana)
-		net_cooldowns = PackedFloat32Array(abilities.cooldowns)
+		var values := PackedFloat32Array(abilities.cooldowns)
+		values.append(ceilf(abilities.cleanse_left))  # Tam saniye: gereksiz ağ trafiği olmasın.
+		net_cooldowns = values
 		net_passive = abilities.passive_counter
 	# Oran 0.05 adımla gider: her karede ağ trafiği olmasın.
 	var evade_ratio: float = evade_recharge_timer / maxf(get_evade_cooldown(), 0.01) if evade_charges < MAX_EVADE_CHARGES else 0.0
@@ -2022,10 +2024,11 @@ func _apply_net_progress() -> void:
 
 
 func _apply_net_cooldowns() -> void:
-	if not _is_net_client() or abilities == null or net_cooldowns.size() != abilities.cooldowns.size():
+	if not _is_net_client() or abilities == null or net_cooldowns.size() != abilities.cooldowns.size() + 1:
 		return
-	for i: int in net_cooldowns.size():
+	for i: int in abilities.cooldowns.size():
 		abilities.cooldowns[i] = net_cooldowns[i]
+	abilities.cleanse_left = net_cooldowns[-1]
 	abilities.cooldowns_changed.emit(abilities.cooldowns.duplicate(), abilities.max_cooldowns.duplicate())
 
 

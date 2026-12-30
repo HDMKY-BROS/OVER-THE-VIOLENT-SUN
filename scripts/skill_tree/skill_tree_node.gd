@@ -31,6 +31,9 @@ const TYPE_NAMES: PackedStringArray = ["Aktif yetenek", "Pasif", "Ustalık"]
 ## dalda sadece o dalın yeteneklerine işler.
 @export var modifiers: Array[SkillModifier] = []
 
+## Bu pasif alınınca Aelira'nın Q'su bu etkileri de temizler (issue #189). Boş: arınma düğümü değil.
+@export var cleanses: Array[HeroStatusEffects.Kind] = []
+
 @export_group("Aktif yetenek")
 ## Kahramanın yetenek listesindeki id, ör. "veyra_q".
 @export var skill_id: String = ""

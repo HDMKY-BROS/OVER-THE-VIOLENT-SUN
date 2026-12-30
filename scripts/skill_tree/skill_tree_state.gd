@@ -263,6 +263,15 @@ func sum_skill(node: SkillTreeNode, effect: SkillModifier.Effect) -> float:
 	return total
 
 
+## Puan basılmış arınma düğümünün temizlediği etkiler. Boş: arınma yok.
+func get_cleanses() -> Array[HeroStatusEffects.Kind]:
+	for node_id: StringName in tree_ranks:
+		var node: SkillTreeNode = data.find_node(node_id)
+		if node != null and tree_ranks[node_id] > 0 and not node.cleanses.is_empty():
+			return node.cleanses
+	return []
+
+
 func _sum_passives(branch: SkillTreeBranch, effect: SkillModifier.Effect) -> float:
 	var total: float = 0.0
 	for node: SkillTreeNode in branch.nodes:
