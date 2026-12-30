@@ -64,6 +64,11 @@ func _heal(ally: Player, amount: int) -> void:
 		VfxHelper.spawn_floating_text(ctrl.world_parent(), ally.global_position, "+%d" % gained, Color(0.35, 0.95, 0.45))
 
 
+func _cleanse_poison(ally: Player) -> void:
+	if ally.effects != null:
+		ally.effects.cleanse(HeroStatusEffects.Kind.POISON)
+
+
 ## Alandaki ayaktaki müttefiklere kalkan verir.
 func _shield_allies(center: Vector3, radius: float, amount: int, duration: float) -> void:
 	for ally: Player in ctrl.get_standing_allies():
@@ -89,8 +94,10 @@ func _cast_q(target_point: Vector3, mult: float) -> void:
 		if ally != ctrl.player and ctrl.flat_dist(ally.global_position, closest) <= width:
 			reached_ally = true
 			_heal(ally, scale_amount(n["heal"], heal_mult))
+			_cleanse_poison(ally)
 	if not reached_ally and not ctrl.player.is_down():
 		_heal(ctrl.player, scale_amount(n["self_heal"], heal_mult))
+		_cleanse_poison(ctrl.player)
 
 	for enemy: Enemy in ctrl.get_all_alive_enemies():
 		var closest: Vector3 = ctrl.closest_point_on_segment_xz(enemy.global_position, start, end)

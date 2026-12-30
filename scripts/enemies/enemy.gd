@@ -485,6 +485,10 @@ func _physics_process(delta: float) -> void:
 					VfxHelper.spawn_floating_text(get_parent(), global_position + Vector3.UP * 0.4, "+%d CAN EMME" % leech, Color(0.95, 0.22, 0.36))
 				elif is_elite and elite_affix == "frost":
 					VfxHelper.spawn_floating_text(get_parent(), _target.global_position + Vector3.UP * 0.4, "BUZLU DARBE!", Color(0.45, 0.88, 1.0))
+					# Yavaşlatma sadece etkileri açık kahramana işler (issue #160).
+					var combat_stats: CombatStats = CombatStats.find(self)
+					HeroStatusEffects.try_apply(_target, HeroStatusEffects.Kind.SLOW, false,
+						combat_stats.save_dc if combat_stats != null else 0, [archetype_id, get_instance_id()])
 				if behavior != null:
 					behavior.attacked()
 				FeatEffects.on_enemy_attack(self, _target)

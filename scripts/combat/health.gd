@@ -94,6 +94,11 @@ func can_be_hit() -> bool:
 	return not is_dead() and not is_lying()
 
 
+## Şu an hasar işler mi? can_be_hit'ten farkı: kaçınma ve sessiz koruma da sayılır (HeroStatusEffects).
+func can_take_damage() -> bool:
+	return can_be_hit() and not _is_protected and _protection_left <= 0.0 and invulnerable_timer <= 0.0
+
+
 ## Kahraman yerde mi? Yere düşme sistemi yoksa hep false.
 func is_lying() -> bool:
 	return downed != null and downed.is_lying()
@@ -170,7 +175,31 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 		var reduction: float = (0.05 * armor) / (1.0 + 0.05 * armor)
 		effective *= (1.0 - reduction)
 	var final_damage: int = maxi(roundi(effective), 1)
+	_lose(final_damage)
 
+	# DownedState bu sinyalde 3 Yara'lı kahramanı öldürebilir, died ikinci kez yayılmasın.
+	var is_fatal: bool = is_dead()
+	damaged.emit(final_damage, is_critical)
+	if is_fatal:
+		_die()
+
+	return final_damage
+
+
+## Sunucuda çalışır: kahramanın üstündeki etkinin hasarı (zehir, issue #160). Zırh işlemez, kalkan emer.
+## damaged yayılmaz: her seferinde ekran sarsılmasın, kaldırma yavaşlamasın.
+func take_effect_damage(amount: int) -> void:
+	if not multiplayer.is_server() or amount <= 0 or not can_take_damage():
+		return
+	_lose(amount)
+	if is_dead():
+		_die()
+	elif downed != null:
+		downed._update_state()
+
+
+## Hasarı önce kalkandan, sonra candan düşer.
+func _lose(final_damage: int) -> void:
 	var remaining: int = final_damage
 	last_absorbed = 0
 	if current_shield > 0:
@@ -186,14 +215,6 @@ func take_damage(amount: int, ignore_armor: bool = false, is_critical: bool = fa
 		current_health = maxi(current_health - remaining, lowest)
 		health_changed.emit(current_health, max_health)
 		CombatLog.report_damage(get_parent(), old_health - current_health)
-
-	# DownedState bu sinyalde 3 Yara'lı kahramanı öldürebilir, died ikinci kez yayılmasın.
-	var is_fatal: bool = is_dead()
-	damaged.emit(final_damage, is_critical)
-	if is_fatal:
-		_die()
-
-	return final_damage
 
 
 func _die() -> void:

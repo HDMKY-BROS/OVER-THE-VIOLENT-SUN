@@ -198,6 +198,11 @@ func _on_local_player_ready(player: Player) -> void:
 	add_child(downed_hud)
 	downed_hud.bind(player)
 
+	var status_hud := StatusHud.new()
+	status_hud.name = "StatusHud"
+	add_child(status_hud)
+	status_hud.bind(player)
+
 	var sheet := CHARACTER_SHEET_SCENE.instantiate() as CharacterSheet
 	sheet.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(sheet)

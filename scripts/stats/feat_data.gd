@@ -58,6 +58,11 @@ enum Behavior {
 @export_range(-20, 20) var armor_class: int = 0
 @export_range(0, 1000) var health: int = 0
 @export_range(-20, 20) var fort: int = 0
+@export_range(-20, 20) var will: int = 0
+## Sadece zehre karşı Fort (issue #160).
+@export_range(-20, 20) var poison_fort: int = 0
+## Zehir hasarından düşen oran, 0.4 = %40 az.
+@export_range(0.0, 1.0, 0.05) var poison_resist: float = 0.0
 ## Normal saldırı hasarı, 0.2 = +%20.
 @export_range(-1.0, 5.0, 0.01) var attack_damage: float = 0.0
 ## Saldırı hızı, 0.2 = +%20.

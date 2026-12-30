@@ -73,15 +73,28 @@ func _get_support_point(skill: ArpgSkillData, enemies: Array[Enemy]) -> Vector3:
 	return _get_zone_point(allies, skill.radius) if heals else _get_shield_point(allies, enemies)
 
 
-## Canı en düşük müttefik. Kimse yaralı değilse kendisi: ışın müttefike değmeyince kendini iyileştirir.
+## Canı en düşük ya da zehirli müttefik. İhtiyacı olan yoksa kendisi: ışın müttefike değmeyince kendini iyileştirir.
 func _get_heal_point(allies: Array[Player]) -> Vector3:
 	var best: Player = null
 	for ally: Player in allies:
-		if ally != _player and _get_health(ally) < _tuning.heal_health and (best == null or _get_health(ally) < _get_health(best)):
+		if ally != _player and _needs_heal(ally) and (best == null or _get_urgency(ally) < _get_urgency(best)):
 			best = ally
 	if best != null:
 		return best.global_position
-	return _player.global_position - _player.global_basis.z * 2.0 if _get_health(_player) < _tuning.heal_health else Vector3.INF
+	return _player.global_position - _player.global_basis.z * 2.0 if _needs_heal(_player) else Vector3.INF
+
+
+func _needs_heal(ally: Player) -> bool:
+	return _get_health(ally) < _tuning.heal_health or _is_poisoned(ally)
+
+
+## Küçük olan önce iyileştirilir.
+func _get_urgency(ally: Player) -> float:
+	return _get_health(ally) - (_tuning.poison_priority if _is_poisoned(ally) else 0.0)
+
+
+func _is_poisoned(ally: Player) -> bool:
+	return ally.effects != null and ally.effects.is_active(HeroStatusEffects.Kind.POISON)
 
 
 func _get_shield_point(allies: Array[Player], enemies: Array[Enemy]) -> Vector3:
