@@ -246,7 +246,9 @@ func _update_poison(delta: float) -> void:
 	_poison_pending -= float(amount)
 	var previous: Node = CombatLog.swap_source(null)
 	var previous_enemy: Array = CombatLog.swap_enemy(_poison_source)
+	CombatLog.is_effect = true
 	_player.health.take_effect_damage(amount)
+	CombatLog.is_effect = false
 	CombatLog.swap_enemy(previous_enemy)
 	CombatLog.swap_source(previous)
 	VfxHelper.spawn_floating_text(_player.get_parent(), _player.global_position, "-%d" % amount, COLORS[Kind.POISON])

@@ -67,6 +67,8 @@ var sheet_level: int = 0
 var is_chief: bool = false
 ## Kâğıdında "meydan okunabilir" açık (issue #147).
 var is_tauntable: bool = false
+## Etki veren düşmanın rengi (MinionSheet.effect_color). Saydam: etki vermez.
+var effect_color: Color = Color.TRANSPARENT
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
 ## Sinematikte açılır (issue #169): yürümez, saldırmaz, hedef aramaz. Hedefini unutmaz, animasyonu,
@@ -278,6 +280,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 	sheet_level = a.sheet_level
 	is_chief = a.is_chief
 	is_tauntable = a.is_tauntable
+	effect_color = a.effect_color
 	# Davranıştan bağımsız: F2'den davranış değişince ya da retune'da direnç kalır. Vaelor kendininkini sonra yazar.
 	status.max_control_seconds = a.max_control_seconds
 	status.control_resist_seconds = a.control_resist_seconds
@@ -310,6 +313,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 		_rig.scale = Vector3.ONE * 1.18
 
 	if _health_bar != null:
+		_health_bar.effect_color = effect_color
 		match archetype_id:
 			"boss":
 				_health_bar.height = 5.8
@@ -336,6 +340,8 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 				_health_bar.height = 1.9
 			"goblin_warrior":
 				_health_bar.height = 2.3
+			"goblin_poisoner":
+				_health_bar.height = 2.25
 			"goblin_veteran":
 				_health_bar.height = 2.75
 			"goblin_chief_1":
@@ -634,6 +640,7 @@ func _create_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vecto
 	telegraph.shape = shape
 	telegraph.size = size
 	telegraph.fill_seconds = fill_seconds
+	telegraph.color = effect_color
 	add_child(telegraph)
 	telegraph.place(origin, direction)
 	return telegraph

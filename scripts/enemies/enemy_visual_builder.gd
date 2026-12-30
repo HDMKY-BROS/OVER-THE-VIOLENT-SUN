@@ -16,6 +16,7 @@ extends RefCounted
 ## - goblin_raider  -> goblin ile aynı (issue #168)
 ## - goblin_warrior -> KayKit Skeleton_Rogue.glb, daha iri ve kukuletalı (yer tutucu, issue #168)
 ## - goblin_veteran -> KayKit Skeleton_Warrior.glb, iri ve miğferli (yer tutucu, issue #168)
+## - goblin_poisoner -> goblin_warrior'ın kukuletalı modeli, daha küçük; asa ve yeşil parıltı (issue #160)
 ## - goblin_chief_1/2/3 -> KayKit Skeleton_Warrior.glb, Gazi'den iri, her kademe ayrı renk (yer tutucu, issue #147)
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
@@ -111,6 +112,18 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 			_bind_goblin_chief(rig, 2.65, Color(0.25, 0.78, 0.80))
 		"goblin_chief_3":
 			_bind_goblin_chief(rig, 2.8, Color(0.98, 0.36, 0.22))
+		"goblin_poisoner":
+			var holder: Node3D = rig.bind_glb_model(
+				SKELETON_ROGUE,
+				1.75,
+				Color(0.7, 3.2, 0.35),
+				["Idle_Combat", "Idle"],
+				["Running_B", "Running_A"],
+				["Throw", "1H_Ranged_Shoot"],
+				["Spellcast_Raise", "Throw"]
+			)
+			_add_poison_staff(holder)
+			_add_poison_glow(rig, 3.4, archetype.effect_color)
 		"goblin_archer":
 			rig.bind_glb_model(
 				SKELETON_ROGUE,
@@ -231,6 +244,50 @@ static func _bind_goblin_chief(rig: StylizedRig, height: float, tint: Color) -> 
 		["2H_Melee_Attack_Chop", "1H_Melee_Attack_Chop"],
 		["Taunt", "2H_Melee_Attack_Chop"]
 	)
+
+
+## Sol elde, ucunda yeşil küre parlayan asa. Modelin küçülmesi asayı etkilemez, ölçüler metredir.
+static func _add_poison_staff(holder: Node3D) -> void:
+	var skeletons: Array[Node] = holder.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	var slot := BoneAttachment3D.new()
+	slot.bone_name = &"handslot.l"
+	skeletons[0].add_child(slot)
+	var staff := StaffModel.new()
+	staff.top_length = 1.15
+	staff.shaft_color = Color(0.16, 0.12, 0.05)
+	staff.gold_color = Color(0.24, 0.42, 0.12)
+	staff.orb_color = Color(0.45, 1.0, 0.2)
+	staff.ring_radius = 0.26
+	staff.scale = Vector3.ONE / (holder.get_child(0) as Node3D).scale.x
+	slot.add_child(staff)
+
+
+## Yerde kenara doğru sönen yeşil ışık. _add_ground_aura renk ekler, kumun üstünde sarıya dönerdi.
+static func _add_poison_glow(rig: StylizedRig, diameter: float, color: Color) -> void:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(color.darkened(0.35), 0.9))
+	gradient.set_color(1, Color(color.darkened(0.35), 0.0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 64
+	texture.height = 64
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_texture = texture
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * diameter
+	var glow := MeshInstance3D.new()
+	glow.mesh = plane
+	glow.material_override = material
+	glow.position = Vector3(0.0, 0.05, 0.0)
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(glow)
 
 
 static func _add_ground_aura(rig: StylizedRig, aura_size: float, aura_color: Color, spin_spd: float) -> void:

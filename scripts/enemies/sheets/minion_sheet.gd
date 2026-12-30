@@ -20,6 +20,14 @@ extends EnemySheet
 ## Koordineli dalgada takım lideri olabilir (Squad, issue #147). Tehdit puanı en yüksek olan önce seçilir.
 @export var can_lead: bool = false
 
+@export_group("Etki veren (issue #160)")
+## Kahramana zehir gibi etkiler verir. Dalgadaki payı ortak sınıra girer (ThreatBudget.max_effect_share).
+@export var gives_effects: bool = false
+## Yer işaretinin ve can barındaki uyarı simgesinin rengi. Saydamsa işaret kırmızıdır, simge yoktur.
+@export var effect_color: Color = Color.TRANSPARENT
+## Dalgada varsa dalga başında bir kez çıkan uyarı, ör. "Zehirci geliyor!".
+@export var arrival_text: String = ""
+
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.
 @export_range(1, 5000) var base_health: int = 60

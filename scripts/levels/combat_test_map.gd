@@ -24,11 +24,12 @@ const SKILL_TREE_SCENE: PackedScene = preload("res://scenes/ui/skill_tree_screen
 const PAUSE_MENU_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
 ## Vaelor'un boss ayarları (issue #159). Sadece bu harita ister; Bölüm I ve II'deki "miniboss" eskisi gibi kalır.
 const VAELOR_PROFILE: BossProfile = preload("res://scripts/enemies/bosses/data/vaelor.tres")
-## Goblinin üç kademesi (issue #168) ve üç Goblin Şefi (issue #147). Sadece bu harita yükler.
+## Goblinin üç kademesi (issue #168), Zehirci (issue #160) ve üç Goblin Şefi (issue #147). Sadece bu harita yükler.
 const MINION_SHEETS: Array[MinionSheet] = [
 	preload("res://scripts/enemies/sheets/data/goblin_raider.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_warrior.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_veteran.tres"),
+	preload("res://scripts/enemies/sheets/data/goblin_poisoner.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_chief_1.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_chief_2.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_chief_3.tres"),

@@ -33,6 +33,8 @@ var shape: Shape = Shape.CIRCLE
 ## Metre. Daire: (çap, çap). Çizgi: (en, boy).
 var size: Vector2 = Vector2.ONE
 var fill_seconds: float = 1.0
+## Saydamsa sahnedeki kırmızı kalır (Enemy.effect_color).
+var color: Color = Color.TRANSPARENT
 ## İçindekinin azami canının ne kadarını götürür (0.5 = yarısı). Zırh sayılmaz. Sadece sunucuda dolar.
 var health_fraction: float = 0.0
 ## Ref kurtarma zorluğu. 0: kurtarma yok.
@@ -55,6 +57,9 @@ func _ready() -> void:
 	_material = _surface.material_override as ShaderMaterial
 	_material.set_shader_parameter(&"shape", shape)
 	_material.set_shader_parameter(&"size", size)
+	if color.a > 0.0:
+		_material.set_shader_parameter(&"fill_color", Color(color.darkened(0.7), 0.8))
+		_material.set_shader_parameter(&"edge_color", color)
 
 
 ## Dairede origin merkezdir. Çizgide başlangıçtır, çizgi direction yönünde uzar.

@@ -44,6 +44,8 @@ var is_tauntable: bool = false
 ## Kontrol direnci (MinionSheet, issue #147). 0: yok.
 var max_control_seconds: float = 0.0
 var control_resist_seconds: float = 0.0
+## Etki veren düşmanın rengi (MinionSheet.effect_color, issue #160). Saydam: yok.
+var effect_color: Color = Color.TRANSPARENT
 
 
 static func create(archetype_id: String, wave_number: int = 1) -> EnemyArchetype:
@@ -317,6 +319,7 @@ static func create_from_sheet(sheet: MinionSheet) -> EnemyArchetype:
 	a.is_tauntable = sheet.is_tauntable
 	a.max_control_seconds = sheet.max_control_seconds
 	a.control_resist_seconds = sheet.control_resist_seconds
+	a.effect_color = sheet.effect_color
 	a.challenge_rating = sheet.level
 	a.max_health = sheet.get_max_health(block)
 	a.damage = sheet.get_damage(block, a.is_ranged)
