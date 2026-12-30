@@ -136,6 +136,8 @@ func try_attack(target: Enemy, enemies: Array[Enemy]) -> bool:
 		if helps_allies(_player, skill):
 			continue
 		var point: Vector3 = _get_cast_point(skill, slot == 4, target, enemies)
+		if _player.abilities._kit.is_taunt(skill.id) and _has_goblins_to_taunt(skill.radius, enemies):
+			point = _player.global_position if _is_worth_taunt(skill.radius, enemies) else Vector3.INF
 		if point == Vector3.INF:
 			continue
 		_cast(slot, point)
@@ -173,6 +175,26 @@ func _is_in_reach(skill: ArpgSkillData, enemy: Enemy) -> bool:
 func _is_worth_ultimate(target: Enemy, enemies: Array[Enemy]) -> bool:
 	return target.is_elite or target.is_boss or target.is_miniboss or target.is_chief \
 			or _bot._count_near(enemies, target.global_position, _tuning.cluster_radius) >= 3
+
+
+## Meydan okuma saklanmalı mı: menzilde kâğıtlı goblin ve partide korunacak uzak menzilli var mı? Yoksa eski kural.
+func _has_goblins_to_taunt(radius: float, enemies: Array[Enemy]) -> bool:
+	return _player.abilities.get_standing_allies().any(func(ally: Player) -> bool: return ally.arpg_hero_data.is_ranged) \
+			and enemies.any(func(enemy: Enemy) -> bool: return enemy.sheet_level > 0 and _bot._distance_to(enemy) <= radius)
+
+
+## Arka sırayı kovalayan yeterince goblin ya da başkasına giden bir Şef veya takım lideri menzilde mi?
+func _is_worth_taunt(radius: float, enemies: Array[Enemy]) -> bool:
+	var chasers: int = 0
+	for enemy: Enemy in enemies:
+		var hero: Player = enemy._target as Player if is_instance_valid(enemy._target) else null
+		if enemy.sheet_level <= 0 or hero == null or hero == _player or _bot._distance_to(enemy) > radius:
+			continue
+		if enemy.is_chief or enemy.is_squad_leader():
+			return true
+		if hero.arpg_hero_data.is_ranged:
+			chasers += 1
+	return chasers >= _tuning.taunt_min_chasers
 
 
 func _cast(slot: int, point: Vector3) -> void:

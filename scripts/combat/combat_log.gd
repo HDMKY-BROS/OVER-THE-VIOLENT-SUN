@@ -56,6 +56,7 @@ static func report_damage(target: Node, lost_health: int) -> void:
 		var threat: Threat = Threat.find(source)
 		if threat != null:
 			threat.add_damage_dealt(lost_health)
+			threat.provoke(target)
 	if on_damage.is_valid():
 		on_damage.call(target, lost_health)
 

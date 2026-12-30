@@ -1,22 +1,28 @@
 class_name SurvivalScores
 extends RefCounted
-## En iyi hayatta kalma denemeleri (issue #146), kahraman başına en fazla 5. Dosya: user://survival_scores.json.
+## En iyi hayatta kalma denemeleri (issue #146), kahraman başına en fazla 5. Her modun dosyası ayrıdır (issue #147):
+## survival_scores.json hep "Eski eğri"nindir, eski kayıtlar olduğu gibi kalır.
 ##
 ## Ağ notu: dosyayı sadece host yazar. İstemciye liste sonuç kartıyla gider (SurvivalRun).
 
-const PATH: String = "user://survival_scores.json"
+## SurvivalRun.MODE_IDS -> dosya.
+const PATHS: Dictionary[String, String] = {
+	"curve": "user://survival_scores.json",
+	"budget": "user://survival_scores_budget.json",
+}
 const MAX_PER_HERO: int = 5
 
 
 ## Kahraman id -> liste. Satır: {"run_id", "wave", "seconds", "level", "party", "date", "in_progress"}, en iyisi
 ## başta. in_progress: deneme bitmedi, son tamamlanan dalgaya kadarki sonuç (oyun kapandı ya da hâlâ sürüyor).
 ## Dosya elle bozulmuş olabilir: okunamayan satır atlanır.
-static func load_all() -> Dictionary:
+static func load_all(mode_id: String) -> Dictionary:
 	var result: Dictionary = {}
-	if not FileAccess.file_exists(PATH):
+	var path: String = PATHS[mode_id]
+	if not FileAccess.file_exists(path):
 		return result
 	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(PATH)) != OK or not (json.data is Dictionary):
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not (json.data is Dictionary):
 		return result
 	for hero_id: String in json.data:
 		if not (json.data[hero_id] is Array):
@@ -28,10 +34,10 @@ static func load_all() -> Dictionary:
 	return result
 
 
-## Denemeyi her gerçek oyuncunun kahramanına yazar, aynı denemenin (run_id) eski satırını yeniler. Bu partideki kahramanların listelerini döner;
+## Denemeyi kendi modunun dosyasına, her gerçek oyuncunun kahramanına yazar, aynı denemenin (run_id) eski satırını yeniler. Bu partideki kahramanların listelerini döner;
 ## yeni satırda "is_new" vardır (dosyaya yazılmaz).
 static func add(run: Dictionary) -> Dictionary:
-	var all: Dictionary = load_all()
+	var all: Dictionary = load_all(run["mode"])
 	var result: Dictionary = {}
 	for member: Dictionary in run["party"]:
 		var hero_id: String = member["hero_id"]
@@ -45,9 +51,9 @@ static func add(run: Dictionary) -> Dictionary:
 		all[hero_id] = rows.slice(0, MAX_PER_HERO)
 		result[hero_id] = all[hero_id].map(func(other: Dictionary) -> Dictionary:
 			return other.merged({"is_new": true}) if is_same(other, row) else other)
-	var error: Error = TestRecord.write_file(PATH, JSON.stringify(all, "\t"))
+	var error: Error = TestRecord.write_file(PATHS[run["mode"]], JSON.stringify(all, "\t"))
 	if error != OK:
-		push_warning("SurvivalScores: %s yazılamadı (%s)." % [PATH, error_string(error)])
+		push_warning("SurvivalScores: %s yazılamadı (%s)." % [PATHS[run["mode"]], error_string(error)])
 	return result
 
 

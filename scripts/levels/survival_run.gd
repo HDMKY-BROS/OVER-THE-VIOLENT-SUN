@@ -1,7 +1,11 @@
 class_name SurvivalRun
 extends Node
 ## Hayatta kalma denemesi (issue #146): mola > dalga > mola... Parti ölünce ya da F2'den durdurulunca biter.
-## CombatTestMap ekler, F2 > Horde başlatır. Zorluk SurvivalCurve'dedir, düşmanları HordeDirector doğurur.
+## CombatTestMap ekler, F2 > Horde başlatır. Düşmanları HordeDirector doğurur.
+##
+## İki mod vardır (issue #147): "Eski eğri" (SurvivalCurve: düşman dalgayla güçlenir) ve "Tehdit bütçesi"
+## (ThreatBudget: düşman hep aynı, sayısı ve karışımı büyür). İkisi de aynı akışı kullanır; mola, iyileşme ve
+## takılan düşman süreleri ikisinde de SurvivalCurve'den gelir.
 ##
 ## Yapıyı saklama: deneme başlarken her kahramanın yapısı (Backup) bellekte kenara konur ve yerine boş bir
 ## yapı açılır. Eski StatBlock'lara deneme boyunca hiç dokunulmaz, bitince aynıları geri takılır.
@@ -13,8 +17,12 @@ extends Node
 ## sonuç kartı RPC ile gider; istemci sadece "Hazırım" der. Tek oyunculuda aynı kod çalışır.
 
 enum Phase { OFF, BREAK, WAVE }
+enum Mode { CURVE, BUDGET }
 
 const GROUP: StringName = &"survival_run"
+const MODE_NAMES: PackedStringArray = ["Eski eğri", "Tehdit bütçesi"]
+## Test kaydındaki adlar.
+const MODE_IDS: PackedStringArray = ["curve", "budget"]
 const SEND_INTERVAL: float = 0.25
 ## Takılan düşmanın yeri bu aralıkla yeniden işaretlenir.
 const MARK_INTERVAL: float = 2.0
@@ -44,6 +52,10 @@ var card: SurvivalResultCard
 
 # --- Sadece sunucuda dolar ---
 var phase: Phase = Phase.OFF
+## F2'de seçilen mod. Sıradaki denemede geçerlidir.
+var selected_mode: Mode = Mode.CURVE
+## Süren denemenin modu, deneme boyunca değişmez.
+var mode: Mode = Mode.CURVE
 ## Süren dalga, moladaysa sıradaki. Deneme yoksa null.
 var wave: SurvivalWave
 var elapsed: float = 0.0
@@ -55,6 +67,7 @@ var _run_id: String = ""
 var _map: CombatTestMap
 var _director: HordeDirector
 var _curve: SurvivalCurve
+var _budget: ThreatBudget
 var _backups: Array[Backup] = []
 var _break_left: float = 0.0
 ## Kimsenin hasar almadığı süre.
@@ -86,6 +99,7 @@ func setup(map: CombatTestMap, director: HordeDirector, mission: MissionState) -
 func _ready() -> void:
 	add_to_group(GROUP)
 	_curve = load(SurvivalCurve.PATH) as SurvivalCurve
+	_budget = load(ThreatBudget.PATH) as ThreatBudget
 	card = SurvivalResultCard.new()
 	card.name = "SurvivalResultCard"
 	card.debug_panel = _map.get_node_or_null("CombatDebugPanel/Panel") as Control
@@ -109,7 +123,9 @@ func start() -> String:
 	if _map.get_real_players().any(func(p: Player) -> bool: return p.health.is_dead()):
 		return "Ölü oyuncu varken deneme başlamaz. Önce görev bitsin (F2 > Düşme)."
 	_director.reset_run()
+	mode = selected_mode
 	_director.is_survival = true
+	_director.survival_siege = mode == Mode.BUDGET
 	_map.clear_enemies()
 	elapsed = 0.0
 	reached_wave = 0
@@ -195,6 +211,7 @@ func _build_result(reason: String) -> Dictionary:
 		killer = _last_to_die.get_meta(CombatLog.LAST_HIT_META, "")
 	return {
 		"run_id": _run_id,
+		"mode": MODE_IDS[mode],
 		"reason": reason,
 		"wave": reached_wave,
 		"seconds": snappedf(elapsed, 0.1),
@@ -312,8 +329,12 @@ func _physics_process(delta: float) -> void:
 
 func _start_break(next_number: int) -> void:
 	phase = Phase.BREAK
-	wave = _curve.get_wave(next_number)
-	_break_left = _curve.get_break_seconds(next_number)
+	if mode == Mode.BUDGET:
+		wave = _get_budget_wave(next_number)
+		_break_left = _curve.first_break_seconds if next_number <= 1 else _curve.break_seconds
+	else:
+		wave = _curve.get_wave(next_number)
+		_break_left = _curve.get_break_seconds(next_number)
 	_ready_players.clear()
 	_save_progress()
 	if next_number > 1:
@@ -328,12 +349,19 @@ func _start_break(next_number: int) -> void:
 
 func _start_wave() -> void:
 	# Parti molada değişmiş olabilir. Dalga geldikten sonra katılan, yaşayan düşmanı güçlendirmez.
-	wave = _curve.get_wave(wave.number, _director.get_player_count())
+	if mode == Mode.BUDGET:
+		wave = _get_budget_wave(wave.number)
+	else:
+		wave = _curve.get_wave(wave.number, _director.get_player_count())
 	phase = Phase.WAVE
 	reached_wave = wave.number
 	_idle_time = 0.0
 	_director.send_survival_wave(wave)
 	_publish_view()
+
+
+func _get_budget_wave(number: int) -> SurvivalWave:
+	return _budget.get_wave(number, _director.get_player_count(), _director.minion_sheets)
 
 
 ## Tamamen ölen oyuncu ve bot, parti dayandıysa molada yaşayan bir oyuncunun yanına döner.
@@ -369,10 +397,14 @@ func _update_bots() -> void:
 
 
 ## Sunucuda çalışır: bu düşman denemenin dalgasındansa kahramana vereceği XP, değilse -1.
+## Eski eğride dalganın payı, tehdit bütçesinde düşmanın gücüne göre (zayıf goblin ileride az XP verir).
 func get_kill_xp(enemy: Enemy, player: Player) -> int:
 	if not is_active() or not enemy.has_meta(HordeDirector.SURVIVAL_META):
 		return -1
 	var from_wave: SurvivalWave = enemy.get_meta(HordeDirector.SURVIVAL_META)
+	if from_wave.is_budgeted():
+		var xp: int = StatRules.kill_xp(enemy.sheet_level, player.level)
+		return maxi(roundi(float(xp) * from_wave.kill_xp_multiplier), 1)
 	return ceili(from_wave.get_levels_per_enemy() * float(player.xp_to_next))
 
 

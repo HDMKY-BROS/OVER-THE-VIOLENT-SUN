@@ -17,6 +17,8 @@ extends EnemySheet
 ## Meydan okunabilir (issue #147). Açık: davranışı ne olursa olsun tankın meydan okumasını dinler.
 ## Kapalı: davranışı karar verir (Koşucu dinler; Kuşatıcı, Sürü ve Pusucu dinlemez).
 @export var is_tauntable: bool = false
+## Koordineli dalgada takım lideri olabilir (Squad, issue #147). Tehdit puanı en yüksek olan önce seçilir.
+@export var can_lead: bool = false
 
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.
@@ -25,7 +27,7 @@ extends EnemySheet
 @export_range(1, 1000) var weapon_damage: int = 10
 ## AC'ye eklenen zırh. Sınıfın zırhı yerine geçer.
 @export_range(0, 30) var ac_armor: int = 0
-## Dalga bütçesindeki bedeli. Henüz kullanılmıyor (issue #147).
+## Dalga bütçesindeki bedeli (ThreatBudget, issue #147). Tek kahramana göre ölçüldü.
 @export_range(0, 100) var threat_points: int = 1
 
 @export_group("Hız ve menzil (isteğe bağlı)")

@@ -27,8 +27,8 @@ extends SceneTree
 ## değiştirdiyseniz, bu script çalışınca o değişiklikler gider.
 
 const MAP_PATH: String = "res://scenes/maps/combat_test_01.tscn"
-const SCATTER_SCRIPT: Script = preload("res://scripts/world/scatter_layer.gd")
-const MAP_SCRIPT: Script = preload("res://scripts/levels/combat_test_map.gd")
+const SCATTER_SCRIPT_PATH: String = "res://scripts/world/scatter_layer.gd"
+const MAP_SCRIPT_PATH: String = "res://scripts/levels/combat_test_map.gd"
 const SEED: int = 75075
 
 const M: String = "res://assets/models/"
@@ -48,6 +48,10 @@ const RAMP_W: float = 3.0
 const RAMPS: Array = [[10.0, 32.0], [20.0, 36.5], [30.0, 41.0], [45.0, 44.5]]
 ## [yükseklik, x0] — 3x3 m tek taş basamaklar.
 const STEPS: Array = [[0.25, 30.0], [0.5, 35.0], [1.0, 40.0]]
+## Rampa yanlarında ve basamak kenarlarında navmesh'ten çıkarılan şeridin yarı genişliği (m).
+const NAV_CUT: float = 0.5
+## Şeridin rampanın alt ve üst ucundan taşma payı (m).
+const NAV_CUT_END: float = 1.0
 
 # Bölge 2 (koridorlar): duvarlar 1 m kalın, koridor genişlikleri 2 / 4 / 6 m.
 const CORRIDOR_Z0: float = -48.0
@@ -118,10 +122,13 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# Autoload'lar (CursorManager gibi) ilk kareden sonra hazır olur. Oyun scriptleri daha önce yüklenirse
+	# derlenemez ve sahne, kahramanın scripti olmadan kaydedilir.
+	await process_frame
 	_rng.seed = SEED
 	_root = Node3D.new()
 	_root.name = "CombatTest01"
-	_root.set_script(MAP_SCRIPT)
+	_root.set_script(load(MAP_SCRIPT_PATH))
 
 	_build_environment()
 	_gameplay = _node("Gameplay", _root)
@@ -382,6 +389,10 @@ func _build_zone3_heights() -> void:
 		var h: float = s[0]
 		var x0: float = s[1]
 		_box(z, "Step%dcm" % roundi(h * 100.0), _rect_center(x0, x0 + 3.0, -31.0, -28.0, 0.0, h), _rect_size(x0, x0 + 3.0, -31.0, -28.0, 0.0, h), stone)
+		# Basamağa yürüyerek çıkılmaz: kapsül 0.25 m dik kenara takılıyordu.
+		var a := Vector3(x0 - NAV_CUT, h * 0.5, -31.0 - NAV_CUT)
+		var b := Vector3(x0 + 3.0 + NAV_CUT, h * 0.5, -28.0 + NAV_CUT)
+		_nav_cut(z, "Step%dcmNavCut" % roundi(h * 100.0), [a, Vector3(b.x, a.y, a.z), b, Vector3(a.x, a.y, b.z)])
 
 	# Rampa ve basamakların ölçüsünü yerde gösteren küçük yazılar (görüntü).
 	for r: Array in RAMPS:
@@ -647,6 +658,10 @@ func _bake_and_test(region_dst: NavigationRegion3D) -> bool:
 	nm.agent_max_climb = 0.25
 	# 45° rampa yürünemez kalsın: 40°'den dik yüzeyler navmesh'e girmez.
 	nm.agent_max_slope = 40.0
+	# Varsayılan 1.3, yolu duvar ve ev köşelerinden içeri kestiriyordu.
+	nm.edge_max_error = 0.5
+	# Rampalarda ağın yüksekliği eğimi yakından izlesin (varsayılan 6).
+	nm.detail_sample_distance = 3.0
 	nm.filter_baking_aabb = AABB(Vector3(-INNER - 1.0, -5.0, -INNER - 1.0), Vector3(INNER * 2.0 + 2.0, 12.0, INNER * 2.0 + 2.0))
 	var src := NavigationMeshSourceGeometryData3D.new()
 	var t0: int = Time.get_ticks_msec()
@@ -717,7 +732,7 @@ func _bake_and_test(region_dst: NavigationRegion3D) -> bool:
 	print("[combat_test_builder] TEST karşı kıyı -> köprü: %s" % ("OK" if via_bridge else "HATA"))
 	ok = ok and via_bridge
 
-	# 5) Basamaklar (bilgi): 0.25 m çıkılır, 0.5 ve 1 m çıkılmaz (agent_max_climb 0.25).
+	# 5) Basamaklar: hiçbirine yürüyerek çıkılmaz (_nav_cut).
 	for s: Array in STEPS:
 		var top := Vector3(float(s[1]) + 1.5, float(s[0]), -29.5)
 		var d: float = NavigationServer3D.map_get_closest_point(map, top).distance_to(top)
@@ -929,7 +944,34 @@ func _ramp(parent: Node3D, node_name: String, p0: Vector3, p1: Vector3, width: f
 	mesh.material = material
 	mi.mesh = mesh
 	_own(mi, body)
+	# Navmesh 0.25 m tırmanma payıyla rampaya yandan da çıkılır sanıyor, kahraman çıkamayıp sıkışıyordu.
+	for side: float in [-0.5, 0.5]:
+		var half: float = size.z * 0.5 + NAV_CUT_END
+		var strip: Array[Vector3] = []
+		for corner: Vector2 in [Vector2(-NAV_CUT, -half), Vector2(NAV_CUT, -half), Vector2(NAV_CUT, half), Vector2(-NAV_CUT, half)]:
+			strip.append(body.transform * Vector3(width * side + corner.x, thickness * 0.5, corner.y))
+		_nav_cut(parent, node_name + ("NavCutA" if side < 0.0 else "NavCutB"), strip)
 	return body
+
+
+## Verilen dörtgeni navmesh'ten çıkarır. Görüntüsü ve collision'ı yoktur, kaçınmaya karışmaz.
+func _nav_cut(parent: Node3D, node_name: String, corners: Array[Vector3]) -> void:
+	var low: float = INF
+	var high: float = -INF
+	var outline := PackedVector3Array()
+	for c: Vector3 in corners:
+		low = minf(low, c.y)
+		high = maxf(high, c.y)
+		outline.append(Vector3(c.x, 0.0, c.z))
+	var cut := NavigationObstacle3D.new()
+	cut.name = node_name
+	cut.avoidance_enabled = false
+	cut.affect_navigation_mesh = true
+	cut.carve_navigation_mesh = true
+	cut.vertices = outline
+	cut.height = high - low + 3.0
+	cut.position = Vector3(0.0, low - 1.5, 0.0)
+	_own(cut, parent)
 
 
 ## Gameplay duvarı (kutu collision, proxy görüntü) + üstüne giydirilen taş modeller (Decor, ScatterLayer).
@@ -1037,10 +1079,10 @@ func _commit_layers() -> void:
 	keys.sort()
 	for key: String in keys:
 		var sl := Node3D.new()
-		sl.set_script(SCATTER_SCRIPT)
+		sl.set_script(load(SCATTER_SCRIPT_PATH))
 		sl.name = key.get_file().get_basename()
 		sl.set("source", load(key))
-		sl.set("transforms", SCATTER_SCRIPT.pack_transforms(_layers[key]))
+		sl.set("transforms", load(SCATTER_SCRIPT_PATH).pack_transforms(_layers[key]))
 		sl.set("cast_shadows", true)
 		_own(sl, holder)
 

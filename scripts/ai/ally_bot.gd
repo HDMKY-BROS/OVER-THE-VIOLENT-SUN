@@ -443,8 +443,32 @@ func _get_party_center(leader: Player) -> Vector3:
 	return total / float(count) if count > 0 else leader.global_position
 
 
-## Yakındaki düşmanlardan uzak nokta. Köşeye sıkıştıysa fallback'e doğru gider.
+## Kâğıtlı goblin kovalıyorsa öndeki kahramanın arkası: goblin en yakına gittiği için ona takılır (issue #147).
+## INF: kovalayan ya da önde kimse yok, zaten arkasında ya da yol kovalayanın içinden geçiyor.
+func _get_cover_point(enemies: Array[Enemy]) -> Vector3:
+	var front: Player = _party.get_front()
+	var chaser: Enemy = _get_nearest_enemy(enemies.filter(func(enemy: Enemy) -> bool:
+		return enemy.sheet_level > 0 and is_instance_valid(enemy._target) and enemy._target == _player))
+	if front == null or front == _player or chaser == null or _distance_to(chaser) > _tuning.kite_distance * 1.5:
+		return Vector3.INF
+	var away: Vector3 = front.global_position - chaser.global_position
+	away.y = 0.0
+	var point: Vector3 = _to_ground(front.global_position + away.normalized() * _tuning.cover_depth)
+	var way: Vector3 = point - _player.global_position
+	var to_chaser: Vector3 = chaser.global_position - _player.global_position
+	way.y = 0.0
+	to_chaser.y = 0.0
+	if way.length() <= 1.5 or way.normalized().dot(to_chaser.normalized()) > 0.5:
+		return Vector3.INF
+	return point
+
+
+## Kovalanıyorsa öndeki kahramanın arkası, yoksa yakındaki düşmanlardan uzak nokta. Köşeye sıkıştıysa fallback'e
+## doğru gider.
 func _get_retreat_point(enemies: Array[Enemy], fallback: Vector3) -> Vector3:
+	var cover: Vector3 = _get_cover_point(enemies)
+	if cover != Vector3.INF:
+		return cover
 	var away: Vector3 = Vector3.ZERO
 	for enemy: Enemy in enemies:
 		var offset: Vector3 = _player.global_position - enemy.global_position

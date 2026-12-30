@@ -62,6 +62,15 @@ func taunt(enemy: Enemy, seconds: float) -> void:
 		taunt_time = maxf(taunt_time, seconds)
 
 
+## Sunucuda çalışır (CombatLog çağırır): ağır zırhlı kahramanın vurduğu kâğıtlı goblin kısa süre ona döner
+## (issue #147). Meydan okumadan zayıftır. Boss'lar ve kâğıtsız düşmanlar etkilenmez.
+func provoke(enemy: Enemy) -> void:
+	if enemy.behavior == null or enemy.sheet_level <= 0 or _player.stat_block == null:
+		return
+	if StatRules.is_heavy_armor(_player.stat_block.class_data.ac_armor):
+		enemy.behavior.provoke(_player, StatRules.get_rules().provoke_seconds)
+
+
 func _on_damaged(amount: int, _is_critical: bool) -> void:
 	# Son Kıvılcım'ın kalkanı büyücüyü tank yapmasın.
 	var lifeline: Lifeline = Lifeline.find(_player)

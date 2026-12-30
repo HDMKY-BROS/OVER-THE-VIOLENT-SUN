@@ -7,7 +7,7 @@ extends Node3D
 ## Ağ notu: doğurma ve eşitleme sadece sunucudadır (multiplayer.is_server()). Sahnedeki
 ## kahraman host'undur; tek oyunculuda istemci olmadığı için hiçbir şey doğmaz ve gönderilmez.
 
-const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+const PLAYER_SCENE_PATH: String = "res://scenes/player/player.tscn"
 const ENEMY_SCENE_PATH: String = "res://scenes/enemies/enemy.tscn"
 
 ## Bu bilgisayarın kahramanı. Host'ta sahnedeki; istemcide doğunca atanır.
@@ -90,7 +90,7 @@ func get_real_players() -> Array[Player]:
 ## botta eksi sayı. Botun yetkisi sunucuda (1) kalır.
 func _spawn_player(data: Variant) -> Node:
 	var peer_id: int = int(data)
-	var p := PLAYER_SCENE.instantiate() as Player
+	var p := (load(PLAYER_SCENE_PATH) as PackedScene).instantiate() as Player
 	if peer_id < 0:
 		p.bot_id = peer_id
 		p.name = "Bot%d" % -peer_id

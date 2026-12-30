@@ -21,6 +21,6 @@ fixed_count = 2
 [resource]
 script = ExtResource("2_wave")
 display_name = "Eğitimli goblin ekibi"
-description = "2 Gazi, 1 Savaşçı, 2 Akıncı (15 tehdit puanı). Dalga sayısı kaydırıcısı etkilemez."
+description = "2 Gazi, 1 Savaşçı, 2 Akıncı (31 tehdit puanı). Dalga sayısı kaydırıcısı etkilemez."
 spawn_seconds = 3.0
 entries = Array[ExtResource("1_entry")]([SubResource("Entry_1"), SubResource("Entry_2"), SubResource("Entry_3")])

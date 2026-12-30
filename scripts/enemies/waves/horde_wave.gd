@@ -4,6 +4,12 @@ extends Resource
 ## bir .tres koy: FileSystem'de var olan birine sağ tık > Duplicate, sonra Inspector'dan değiştir.
 ## F2 > Horde listesi klasörü kendisi okur, sıra dosya adına göredir.
 
+## Goblinlerin birlikte davranışı (issue #147). NONE: herkes kendi kuralıyla, ek bir şey yok.
+## CHAOTIC: herkes kendi başına, hedefini sık değiştirir. COORDINATED: Şef ve Gazi'lerin çevresinde takımlar
+## (Squad), takıma giremeyen kaotiktir.
+enum Style { NONE, CHAOTIC, COORDINATED }
+
+const STYLE_NAMES: PackedStringArray = ["Yok", "Kaotik", "Koordineli"]
 const FOLDER: String = "res://scripts/enemies/waves/data/"
 
 @export var display_name: String = "Dalga"
@@ -11,6 +17,8 @@ const FOLDER: String = "res://scripts/enemies/waves/data/"
 ## Dalganın bütün düşmanları bu süreye yayılarak doğar. Kısaysa hepsi tek kümede gelir ve alan
 ## yetenekleri dalgayı bir anda siler.
 @export_range(0.5, 60.0, 0.5, "suffix:s") var spawn_seconds: float = 1.0
+## Dalga tarzı. F2 > Horde'dan geçici olarak değiştirilebilir.
+@export var style: Style = Style.NONE
 @export var entries: Array[HordeWaveEntry] = []
 
 

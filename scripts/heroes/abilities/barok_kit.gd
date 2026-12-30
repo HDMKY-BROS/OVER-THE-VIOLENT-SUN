@@ -33,6 +33,10 @@ func is_heavy_blow(skill_id: String) -> bool:
 	return skill_id in ["barok_q", "barok_e", "barok_r"]
 
 
+func is_taunt(skill_id: String) -> bool:
+	return skill_id == "barok_w"
+
+
 func get_passive_max() -> int:
 	return NUMBERS["barok_p"]["hits"]
 

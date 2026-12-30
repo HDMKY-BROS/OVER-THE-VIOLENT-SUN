@@ -5,6 +5,7 @@ extends EnemyBehavior
 ##
 ## Hızlandırma kısa sürelidir ve sürekli yenilenir (Enemy.apply_haste). Şef ölünce, uzaklaşınca, donunca ya da
 ## sersemleyince yenilenmez ve kendiliğinden biter.
+## Birden çok Şef 3 varsa daireleri arasında ChiefTuning.slam_party_gap kadar boşluk olur.
 ##
 ## Ağ notu: sadece sunucuda çalışır. İstemci işareti Enemy.add_telegraph ile, halkayı ve hız simgesini
 ## Enemy.net_status ile görür.
@@ -15,6 +16,9 @@ const HASTE_SECONDS: float = 0.3
 ## Vuruş animasyonu daire dolmadan bu kadar önce başlar.
 const ANIM_LEAD: float = 0.35
 const COLOR_BROKEN := Color(1.0, 0.82, 0.25)
+
+## Son dairenin başladığı fizik karesi, bütün Şef'ler için ortak.
+static var _last_slam_frame: int = -1000000
 
 var _tuning: ChiefTuning = ChiefTuning.get_tuning()
 var _can_slam: bool
@@ -95,12 +99,17 @@ func tick(delta: float) -> void:
 			_has_swung = true
 			if _enemy._rig != null:
 				_enemy._rig.trigger_attack_anim()
-	elif is_near and _slam_timer <= 0.0:
+	elif is_near and _slam_timer <= 0.0 and _is_party_gap_over():
 		_start_slam(target)
 
 
 func _is_slamming() -> bool:
 	return _telegraph != null
+
+
+func _is_party_gap_over() -> bool:
+	var seconds: float = float(Engine.get_physics_frames() - _last_slam_frame) / float(Engine.physics_ticks_per_second)
+	return seconds >= _tuning.slam_party_gap
 
 
 func _start_slam(target: Player) -> void:
@@ -109,6 +118,7 @@ func _start_slam(target: Player) -> void:
 		Vector2.ONE * _tuning.slam_diameter, _tuning.slam_fill_seconds, _tuning.slam_health_fraction)
 	if _telegraph == null:
 		return
+	_last_slam_frame = Engine.get_physics_frames()
 	_telegraph.struck.connect(func(_hit_players: Array[Player]) -> void: _end_slam())
 	_has_swung = false
 	# Beklerken kalabalık onu yerinden itmesin.

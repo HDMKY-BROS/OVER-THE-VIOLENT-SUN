@@ -135,8 +135,12 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 @export_range(0.0, 1.0, 0.01) var threat_decay: float = 0.15
 ## Partinin en yüksek tehdidi düşmana bu kadar metre daha yakınmış gibi görünür.
 @export_range(0.0, 50.0, 0.5, "suffix:m") var threat_pull: float = 10.0
-## Düşman hedef değiştirmek için en az bu kadar daha iyisini bekler.
+## Düşman hedef değiştirmek için en az bu kadar daha iyisini bekler. Kâğıtlı goblin tehdide bakmaz, onda bu sayı
+## "yeni kahraman en az bu kadar daha yakın olmalı" demektir (issue #147).
 @export_range(0.0, 10.0, 0.1, "suffix:m") var threat_switch_margin: float = 1.5
+## Kışkırtma (issue #147): ağır zırhlı kahramanın vurduğu kâğıtlı goblin bu kadar süre ona döner. Meydan okuma
+## bundan önce gelir. 0: kapalı.
+@export_range(0.0, 10.0, 0.1, "suffix:s") var provoke_seconds: float = 2.0
 
 @export_group("Kuşatma")
 ## Kahramana bu kadar yakın, dövüşebilen düşmanlar onu kuşatır (issue #147).
@@ -146,6 +150,11 @@ const RULES_PATH: String = "res://scripts/stats/data/stat_rules.tres"
 ## Kuşatanların yakın dövüş saldırı bonusu: ilk sayı siege_min_enemies düşmanda, sonrakiler her ek düşmanda.
 ## Daha kalabalıkta son sayı geçerli.
 @export var siege_bonuses: PackedInt32Array = PackedInt32Array([2, 4, 6])
+## Sınıfının zırhı (ClassData.ac_armor) en az bu kadar olan kahraman ağır zırhlıdır. Feat ve ağaçtan gelen AC
+## sayılmaz: okçu feat'le ağır zırhlı olmasın. Kışkırtma da buna bakar.
+@export_range(0, 30) var heavy_armor_min: int = 6
+## Ağır zırhlı kahramana karşı kuşatma bonusunun bu kadarı geçerli (0.5 = yarısı).
+@export_range(0.0, 1.0, 0.05) var heavy_armor_siege_share: float = 0.5
 
 static var _rules: StatRules
 
@@ -267,10 +276,17 @@ static func _d20_chance(bonus: int, target_number: int) -> float:
 
 
 ## Kahramanın dibindeki düşman sayısına göre her birinin yakın dövüş saldırı bonusu (issue #147).
-static func siege_bonus(enemy_count: int) -> int:
+## ac_armor: kahramanın sınıf zırhı.
+static func siege_bonus(enemy_count: int, ac_armor: int = 0) -> int:
 	var rules := get_rules()
 	var index: int = mini(enemy_count - rules.siege_min_enemies, rules.siege_bonuses.size() - 1)
-	return rules.siege_bonuses[index] if index >= 0 else 0
+	var bonus: int = rules.siege_bonuses[index] if index >= 0 else 0
+	return roundi(float(bonus) * rules.heavy_armor_siege_share) if is_heavy_armor(ac_armor) else bonus
+
+
+## ac_armor: kahramanın sınıf zırhı.
+static func is_heavy_armor(ac_armor: int) -> bool:
+	return ac_armor >= get_rules().heavy_armor_min
 
 
 # --- Stat etkileri ---

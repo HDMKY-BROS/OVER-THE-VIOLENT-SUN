@@ -1293,6 +1293,9 @@ func _physics_process(delta: float) -> void:
 	if abilities.is_casting():
 		_update_cast(delta)
 		return
+	# Atılma yukarıda biter; sinematikte yüksekliği sahne belirler.
+	if not is_cinematic_locked and not health.is_dead():
+		GroundFall.settle(self, delta)
 
 	# Bekleyen kırılabilir varil/sandık hedefi
 	if _pending_breakable != null:

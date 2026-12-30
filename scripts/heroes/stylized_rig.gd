@@ -33,6 +33,8 @@ const ORBIT_SPEED: float = 1.6
 const CAST_ORBIT_BOOST: float = 16.0
 ## Aynı klip üst üste oynarken ikinci adıyla başlar, böylece kendisinden kendisine de yumuşak geçer.
 const REPLAY_SUFFIX: String = "_tekrar"
+## Toplanan goblin takımının silah sallaması, bkz. play_step.
+const TAUNT_STEP: Dictionary = {"clip": "Taunt", "start": 0.0, "impact": 0.5, "end": 1.0, "windup": 0.6, "recovery": 0.7}
 
 var shield_dome: MeshInstance3D
 var orbit_pivot: Node3D
@@ -81,6 +83,7 @@ var _swing_recovery: float = 0.0
 var _skill_casts: Dictionary[String, Dictionary] = {}
 ## Şu anki savurma bir yetenek mi? Vuruş iptali yeteneği kesmesin.
 var _is_casting: bool = false
+var _is_taunting: bool = false
 ## Koddan verilen pozun şu anki değeri: x öne kayma (m), y gövde dönüşü, z öne eğilme, w bilek (derece).
 var _pose: Vector4 = Vector4.ZERO
 var _pose_lift: float = 0.0
@@ -332,7 +335,7 @@ func get_windup_time() -> float:
 	return clampf(BASE_WINDUP / maxf(attack_speed, 0.1), WINDUP_LIMITS.x, WINDUP_LIMITS.y)
 
 
-## Saldırı / yetenek / kaçış / vurulma tetiklendi (kind: attack, attack_cancel, cast, roll, hit).
+## Saldırı / yetenek / kaçış / vurulma tetiklendi (kind: attack, attack_cancel, cast, roll, hit, taunt).
 ## attack için slot_index kombo adımıdır (0, 1, 2); -1: ilk adım. cast için yeteneğin numarasıdır (get_cast_number).
 ## Sunucuda Player ve Enemy bunu dinleyip istemcilere iletir (co-op, karar kaydı 0005 adım 5).
 signal action_triggered(kind: StringName, slot_index: int)
@@ -351,6 +354,8 @@ func play_action(kind: StringName, slot_index: int) -> void:
 			trigger_roll_anim()
 		&"hit":
 			trigger_hit_flash()
+		&"taunt":
+			trigger_taunt_anim()
 
 
 ## Yere düşen kahraman yatar, kaldırılınca normal animasyona döner (issue #85).
@@ -386,6 +391,9 @@ func trigger_attack_anim(combo_step: int = -1) -> void:
 		_is_casting = false
 		_start_swing(_attack_combo[maxi(combo_step, 0) % _attack_combo.size()], windup, recovery)
 		return
+	if _is_taunting:
+		_is_taunting = false
+		_is_swinging = false  # Yarım kalan meydan okuma vuruşun üstüne binmesin.
 	var anim: Animation = _anim_player.get_animation(_attack_anim)
 	var dur: float = minf(anim.length, 0.52) if anim != null else 0.35
 	_action_lock_timer = dur
@@ -583,6 +591,13 @@ func play_step(step: Dictionary) -> void:
 		return
 	_is_casting = true
 	_start_swing(step, float(step.get("windup", DEFAULT_CAST_WINDUP)), float(step.get("recovery", DEFAULT_CAST_RECOVERY)))
+
+
+## Silahını sallayıp meydan okur (toplanan goblin takımı). Yürüyünce kesilir.
+func trigger_taunt_anim() -> void:
+	action_triggered.emit(&"taunt", -1)
+	play_step(TAUNT_STEP)
+	_is_taunting = _is_swinging
 
 
 func _can_play_step(step: Dictionary) -> bool:
