@@ -41,9 +41,9 @@ budget_share = 0.35
 
 [resource]
 script = ExtResource("2_budget")
-start_budget = 8.0
-growth = 0.15
-per_player = 1.0
+start_budget = 18.0
+growth = 0.18
+per_player = 0.2
 max_single_share = 0.6
-xp_multiplier = 2.5
+xp_multiplier = 1.1
 entries = Array[ExtResource("1_entry")]([SubResource("Entry_1"), SubResource("Entry_2"), SubResource("Entry_3"), SubResource("Entry_4"), SubResource("Entry_5"), SubResource("Entry_6")])
