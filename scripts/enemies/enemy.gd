@@ -648,6 +648,7 @@ func _on_velocity_computed(safe_velocity: Vector3) -> void:
 	if status != null and (status.is_immobilized() or status.get_knockback_velocity().length_squared() > 0.05):
 		return
 
+	GroundFall.settle(self, get_physics_process_delta_time())
 	safe_velocity.y = 0.0
 	velocity = safe_velocity
 	move_and_slide()
