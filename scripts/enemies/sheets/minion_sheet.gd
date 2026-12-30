@@ -20,10 +20,13 @@ extends EnemySheet
 ## Koordineli dalgada takım lideri olabilir (Squad, issue #147). Tehdit puanı en yüksek olan önce seçilir.
 @export var can_lead: bool = false
 
-@export_group("Etki veren (issue #160)")
+@export_group("Uyarı veren (issue #160)")
 ## Kahramana zehir gibi etkiler verir. Dalgadaki payı ortak sınıra girer (ThreatBudget.max_effect_share).
 @export var gives_effects: bool = false
-## Yer işaretinin ve can barındaki uyarı simgesinin rengi. Saydamsa işaret kırmızıdır, simge yoktur.
+## Diğer goblinleri iyileştirir. Can barındaki uyarı simgesi damla yerine artı olur.
+@export var is_healer: bool = false
+## Yer işaretinin ve can barındaki uyarı simgesinin rengi; botlar bu düşmana öncelik verir. Saydamsa işaret
+## kırmızıdır, simge yoktur.
 @export var effect_color: Color = Color.TRANSPARENT
 ## Dalgada varsa dalga başında bir kez çıkan uyarı, ör. "Zehirci geliyor!".
 @export var arrival_text: String = ""

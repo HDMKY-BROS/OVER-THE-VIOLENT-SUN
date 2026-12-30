@@ -38,6 +38,8 @@ var _is_retreating: bool = false
 var _retreat_timer: float = 0.0
 ## Dizilişteki yerine yürüyor.
 var _is_forming: bool = false
+## Kalkanın yanına geçmeye kalan süre. Eksiyken dinlenir (_try_flank).
+var _flank_timer: float = _tuning.flank_seconds
 
 
 static func find(target: Node) -> AllyBot:
@@ -194,6 +196,8 @@ func _fight_as_tank(targets: Array[Enemy], enemies: Array[Enemy]) -> void:
 			score -= _tuning.shared_bonus
 		if enemy.effect_color.a > 0.0:
 			score -= _tuning.effect_giver_bonus
+		if _is_healing(enemy):
+			score -= _tuning.healer_cast_bonus
 		if BotSkills.is_combo_ready(enemy):
 			score -= 3.0  # Komboya hazır.
 		if is_instance_valid(enemy._target) and enemy._target is Player and enemy._target != _player:
@@ -204,6 +208,8 @@ func _fight_as_tank(targets: Array[Enemy], enemies: Array[Enemy]) -> void:
 			best_score = score
 			best = enemy
 	_describe_target(best, shared)
+	if _try_flank(best):
+		return
 	_skills.try_attack(best, enemies)
 	_attack(best)
 
@@ -215,6 +221,8 @@ func _fight_from_range(targets: Array[Enemy], enemies: Array[Enemy], leader: Pla
 	var distance: float = _distance_to(nearest)
 	var center: Vector3 = _get_party_center(leader)
 	if distance < _tuning.evade_trigger and _player.evade_charges > 0 and _player.trigger_evade(_get_retreat_point(enemies, center)):
+		return
+	if _try_flank(target):
 		return
 	if _skills.try_attack(target, enemies):
 		return
@@ -237,16 +245,48 @@ func _fight_from_range(targets: Array[Enemy], enemies: Array[Enemy], leader: Pla
 	_attack(target)
 
 
-## Menzilde etki veren varsa o, yoksa menzildeki ortak hedef, o da yoksa en yakın düşman.
+## Menzilde ışın atan İyileştirici varsa o, yoksa uyarı veren (Zehirci, İyileştirici), yoksa menzildeki ortak hedef,
+## o da yoksa en yakın düşman.
 func _get_ranged_target(targets: Array[Enemy]) -> Enemy:
-	var giver: Enemy = _get_nearest_enemy(targets.filter(func(enemy: Enemy) -> bool:
-		return enemy.effect_color.a > 0.0 and _player._attack.is_in_range(_player, enemy)))
+	var givers: Array[Enemy] = targets.filter(func(enemy: Enemy) -> bool:
+		return enemy.effect_color.a > 0.0 and _player._attack.is_in_range(_player, enemy))
+	var healing: Enemy = _get_nearest_enemy(givers.filter(_is_healing))
+	if healing != null:
+		return healing
+	var giver: Enemy = _get_nearest_enemy(givers)
 	if giver != null:
 		return giver
 	var shared: Enemy = _party.targets.get_shared()
 	if shared in targets and _player._attack.is_in_range(_player, shared):
 		return shared
 	return _get_nearest_enemy(targets)
+
+
+static func _is_healing(enemy: Enemy) -> bool:
+	return enemy.behavior is HealerBehavior and (enemy.behavior as HealerBehavior).is_casting()
+
+
+## Hedef Kalkanlı ve bot kalkanının önündeyse yanına yürür (issue #160). Süresi dolunca bir süre denemez, önden vurur.
+## Kalkanlı'yı üstünde tutan öndeki kahraman yerinde kalır ki diğerleri dolanabilsin.
+func _try_flank(enemy: Enemy) -> bool:
+	var shield := enemy.behavior as ShieldbearerBehavior
+	if shield == null or not shield.blocks_from(_player.global_position):
+		return false
+	if _party.is_front(self) and _party.get_standing().size() > 1 and enemy._target == _player:
+		return false
+	_flank_timer -= _tuning.think_interval
+	if _flank_timer < -_tuning.flank_rest:
+		_flank_timer = _tuning.flank_seconds
+	if _flank_timer <= 0.0:
+		return false
+	var offset: Vector3 = _player.global_position - enemy.global_position
+	offset.y = 0.0
+	var side: float = signf((-enemy.global_basis.z).signed_angle_to(offset, Vector3.UP))
+	var distance: float = clampf(offset.length(), 1.2, _player._attack.attack_range * 0.8)
+	var step: Vector3 = offset.normalized().rotated(Vector3.UP, (side if side != 0.0 else 1.0) * PI * 0.3) * distance
+	intent = "Kalkanın yanına geçiyor"
+	_move_to(_to_ground(enemy.global_position + step))
+	return true
 
 
 ## Ortak hedefi bu bot mu seçti? O zaman ona ayrıca öncelik vermez, yoksa hedefini hiç değiştirmezdi.

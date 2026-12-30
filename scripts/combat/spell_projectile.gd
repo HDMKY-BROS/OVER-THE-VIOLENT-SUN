@@ -116,7 +116,7 @@ func _check_linear_hits() -> bool:
 		if offset.length() <= hit_radius:
 			_hit_ids[id] = true
 			if explode_radius > 0.0:
-				_explode_at(global_position)
+				_explode_at(global_position, target_3d)
 				return true
 			_apply_single_hit(target_3d)
 			if bounces > 0 and _bounce():
@@ -152,7 +152,8 @@ func _bounce() -> bool:
 	return true
 
 
-func _explode_at(center: Vector3) -> void:
+## direct_target: merminin çarptığı. Ona hasar merminin yönünden, çevredekilere patlamanın merkezinden gelir.
+func _explode_at(center: Vector3, direct_target: Node3D = null) -> void:
 	VfxHelper.spawn_burst(get_parent(), center, explode_radius, color, 0.35)
 	VfxHelper.spawn_ring(get_parent(), Vector3(center.x, 0.0, center.z), explode_radius, color, 0.42)
 	VfxHelper.spawn_sparks(get_parent(), center, color, 8, explode_radius * 0.7)
@@ -166,10 +167,11 @@ func _explode_at(center: Vector3) -> void:
 		var offset: Vector3 = target_3d.global_position - center
 		offset.y = 0.0
 		if offset.length() <= explode_radius:
-			_apply_single_hit(target_3d)
+			_apply_single_hit(target_3d, null if target_3d == direct_target else center)
 
 
-func _apply_single_hit(target_3d: Node3D) -> void:
+## origin: hasarın geldiği yer (CombatLog.hit_origin). null: merminin geldiği yön.
+func _apply_single_hit(target_3d: Node3D, origin: Variant = null) -> void:
 	var health := target_3d.get_node_or_null("Health") as Health
 	if health == null or not health.can_be_hit():
 		return
@@ -194,7 +196,9 @@ func _apply_single_hit(target_3d: Node3D) -> void:
 		target_3d.call("take_damage", final_dmg, ignore_armor, is_crit)
 	else:
 		var previous_sound: HitSound.Kind = HitSound.swap(HitSound.Kind.ARROW if is_arrow else HitSound.Kind.DEFAULT)
+		var previous_origin: Variant = CombatLog.swap_origin(target_3d.global_position - direction * 2.0 if origin == null else origin)
 		health.take_damage(final_dmg, ignore_armor, is_crit)
+		CombatLog.swap_origin(previous_origin)
 		HitSound.swap(previous_sound)
 	CombatLog.swap_enemy(previous_enemy)
 

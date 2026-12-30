@@ -18,6 +18,8 @@ const ARRIVE_DISTANCE: float = 1.6
 ## Kimse toplanma yerine varamazsa bekleme süresi bundan sonra yine de işler.
 const MAX_WALK_SECONDS: float = 8.0
 const SLOT_RADIUS: float = 2.2
+## Yan yana iki kalkanlının takımın ortasından görülen açısı (radyan).
+const SHIELD_SPREAD: float = 0.6
 ## Aynı yönden gelen takımlar yan yana toplanır, üst üste değil.
 const SIDE_STEP: float = 6.0
 ## Hazırlanan goblin bu aralıkta bir silahını sallar (en az, en çok).
@@ -45,6 +47,9 @@ var _members: Array[Member] = []
 ## Aynı yönden gelen kaçıncı takım.
 var _lane: int = 0
 var _rally: Vector3 = Vector3.INF
+## Toplanma yerinden kahramana doğru. Kalkanlılar bu yanda, iyileştirici arkada bekler (issue #160).
+var _forward: Vector3 = Vector3.ZERO
+var _shield_count: int = 0
 var _age: float = 0.0
 var _waited: float = -1.0
 var _pulse_timer: float = 0.0
@@ -68,6 +73,11 @@ static func arrange(list: Array[HordeWaveEntry], sheets: Dictionary[String, Mini
 	# Fazla liderler üye olur. Başa eklenir ki takımsız kalmasınlar.
 	for i: int in range(leaders.size() - 1, squad_count - 1, -1):
 		others.push_front(leaders[i])
+	# Kalkanlı ve iyileştirici takımsız kalmasın (issue #160).
+	var specials: Array[HordeWaveEntry] = others.filter(func(entry: HordeWaveEntry) -> bool:
+		return _has_behavior(entry, sheets, BehaviorCatalog.SHIELDBEARER) or _has_behavior(entry, sheets, BehaviorCatalog.HEALER))
+	if not specials.is_empty():
+		others = specials + others.filter(func(entry: HordeWaveEntry) -> bool: return entry not in specials)
 	var groups: Array[Array] = []
 	for i: int in squad_count:
 		groups.append([])
@@ -75,6 +85,7 @@ static func arrange(list: Array[HordeWaveEntry], sheets: Dictionary[String, Mini
 	while next < mini(others.size(), squad_count * (size - 1)):
 		groups[next % squad_count].append(others[next])
 		next += 1
+	_pair_healers(groups, sheets)
 
 	var is_chief := func(entry: HordeWaveEntry) -> bool:
 		return sheets.has(entry.archetype_id) and sheets[entry.archetype_id].is_chief
@@ -98,6 +109,29 @@ static func arrange(list: Array[HordeWaveEntry], sheets: Dictionary[String, Mini
 		if row["squad"] != null and (row["squad"] as Squad).pending < 2:
 			row["squad"] = null  # Tek başına kalan lider takım sayılmaz.
 	return result
+
+
+static func _has_behavior(entry: HordeWaveEntry, sheets: Dictionary[String, MinionSheet], behavior_id: StringName) -> bool:
+	return sheets.has(entry.archetype_id) and sheets[entry.archetype_id].behavior == behavior_id
+
+
+## Kalkanlısı olmayan takımdaki iyileştirici, kalkanlısı olan takımın sıradan bir üyesiyle yer değiştirir.
+static func _pair_healers(groups: Array[Array], sheets: Dictionary[String, MinionSheet]) -> void:
+	var is_shield := func(entry: HordeWaveEntry) -> bool: return _has_behavior(entry, sheets, BehaviorCatalog.SHIELDBEARER)
+	var is_healer := func(entry: HordeWaveEntry) -> bool: return _has_behavior(entry, sheets, BehaviorCatalog.HEALER)
+	for group: Array in groups:
+		if group.any(is_shield):
+			continue
+		for i: int in group.size():
+			if not is_healer.call(group[i]):
+				continue
+			for other: Array in groups:
+				var slot: int = other.find_custom(func(entry: HordeWaveEntry) -> bool: return not is_shield.call(entry) and not is_healer.call(entry))
+				if slot >= 0 and other.any(is_shield) and not other.any(is_healer):
+					var healer: HordeWaveEntry = group[i]
+					group[i] = other[slot]
+					other[slot] = healer
+					break
 
 
 ## Şef dalganın ilk üçte birinde gelmez (ThreatBudget'taki kural): önüne sondaki takımlardan takımsız goblin alınır.
@@ -152,12 +186,24 @@ func join(enemy: Enemy, is_leader: bool, heroes: Array[Player]) -> void:
 		# Lider ortada, diğerleri çevresinde.
 		var angle: float = TAU * float(_members.size()) / float(maxi(_tuning.squad_size - 1, 1))
 		member.point = HordeSpawner.get_ground_point(enemy.get_world_3d().navigation_map,
-			_rally + Vector3(sin(angle), 0.0, cos(angle)) * SLOT_RADIUS)
+			_rally + _get_slot(enemy, Vector3(sin(angle), 0.0, cos(angle))) * SLOT_RADIUS)
 	_members.append(member)
 	enemy.behavior.squad = self
 	enemy.health.damaged.connect(_on_member_damaged)
 	enemy.health.died.connect(_on_member_gone.bind(enemy), CONNECT_ONE_SHOT)
 	enemy.tree_exiting.connect(_on_member_gone.bind(enemy), CONNECT_ONE_SHOT)
+
+
+## Takımdaki yerin yönü: kalkanlılar önde yan yana, iyileştirici arkada, diğerleri sırayla çevrede (around).
+func _get_slot(enemy: Enemy, around: Vector3) -> Vector3:
+	if enemy.behavior is HealerBehavior and _forward != Vector3.ZERO:
+		return -_forward
+	if enemy.behavior is ShieldbearerBehavior and _forward != Vector3.ZERO:
+		_shield_count += 1
+		# 1. ortada, sonrakiler sırayla sağında ve solunda.
+		var side: float = float(_shield_count / 2) * (1.0 if _shield_count % 2 == 0 else -1.0)
+		return _forward.rotated(Vector3.UP, side * SHIELD_SPREAD)
+	return around
 
 
 ## Arada bir çağrılır (HordeDirector.CROWD_INTERVAL), her karede değil.
@@ -314,6 +360,9 @@ func _find_rally(enemy: Enemy, heroes: Array[Player]) -> void:
 		left -= step
 	var side: Vector3 = (hero.global_position - _rally).cross(Vector3.UP).normalized()
 	_rally = HordeSpawner.get_ground_point(nav_map, _rally + side * SIDE_STEP * [0.0, 1.0, -1.0][_lane % 3])
+	_forward = hero.global_position - _rally
+	_forward.y = 0.0
+	_forward = _forward.normalized()
 
 
 static func _get_flat_distance(from: Vector3, to: Vector3) -> float:

@@ -83,14 +83,30 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 	for archetype_id: String in givers:
 		giver_cost += givers[archetype_id] * sheets[archetype_id].threat_points
 		giver_count += givers[archetype_id]
-	var counts: Dictionary[String, int] = _buy(number, budget - giver_cost, max_enemies - giver_count, sheets)
+	var separate: Array[ThreatBudgetEntry] = _get_separate_rows(number, budget, sheets)
+	var counts: Dictionary[String, int] = {}
+	while true:
+		var separate_cost: int = 0
+		var separate_count: int = 0
+		for row: ThreatBudgetEntry in separate:
+			separate_count += _get_separate_count(row, budget, sheets)
+			separate_cost += _get_separate_count(row, budget, sheets) * sheets[row.archetype_id].threat_points
+		counts = _buy(number, budget - giver_cost - separate_cost, max_enemies - giver_count - separate_count, sheets)
+		for row: ThreatBudgetEntry in separate:
+			counts[row.archetype_id] = _get_separate_count(row, budget, sheets)
+		# Yanında olması gereken düşman alınamadıysa o tip çıkarılır, bütçesi diğerlerine kalır.
+		var lonely: Array[ThreatBudgetEntry] = separate.filter(func(row: ThreatBudgetEntry) -> bool:
+			return not row.needs_any.is_empty() and not Array(row.needs_any).any(func(id: String) -> bool: return counts.get(id, 0) > 0))
+		if lonely.is_empty():
+			break
+		separate = separate.filter(func(row: ThreatBudgetEntry) -> bool: return row not in lonely)
 	counts.merge(givers)
 	var result := SurvivalWave.new()
 	var wave := MixedWave.new()
 	var spent: int = 0
 	var total: int = 0
 	wave.style = HordeWave.Style.CHAOTIC
-	# Pahalıdan ucuza, sonda etki verenler: ad, dalganın en güçlü düşmanından gelir.
+	# Pahalıdan ucuza, sonda ayrı alınanlar ve etki verenler: ad, dalganın en güçlü düşmanından gelir.
 	for archetype_id: String in counts:
 		if counts[archetype_id] <= 0:
 			continue
@@ -139,17 +155,28 @@ func _buy_effect_givers(number: int, budget: int, sheets: Dictionary[String, Min
 	return counts
 
 
+## Ayrı satın alınan ve bu dalgada en az bir tane gelebilen satırlar.
+func _get_separate_rows(number: int, budget: int, sheets: Dictionary[String, MinionSheet]) -> Array[ThreatBudgetEntry]:
+	return entries.filter(func(row: ThreatBudgetEntry) -> bool:
+		return row.is_separate and sheets.has(row.archetype_id) and number >= row.unlock_wave \
+				and _get_separate_count(row, budget, sheets) > 0)
+
+
+func _get_separate_count(row: ThreatBudgetEntry, budget: int, sheets: Dictionary[String, MinionSheet]) -> int:
+	return mini(floori(row.budget_share * float(budget) / float(maxi(sheets[row.archetype_id].threat_points, 1))), _get_limit(row))
+
+
 func _is_effect_giver(row: ThreatBudgetEntry, sheets: Dictionary[String, MinionSheet]) -> bool:
 	return sheets.has(row.archetype_id) and sheets[row.archetype_id].gives_effects
 
 
-## Etki verenler dışındakiler, tip -> sayı, pahalıdan ucuza sıralı.
+## Etki verenler ve ayrı alınanlar dışındakiler, tip -> sayı, pahalıdan ucuza sıralı.
 func _buy(number: int, budget: int, enemy_limit: int, sheets: Dictionary[String, MinionSheet]) -> Dictionary[String, int]:
 	var rows: Array[ThreatBudgetEntry] = []
 	for entry: ThreatBudgetEntry in entries:
 		if not sheets.has(entry.archetype_id):
 			push_warning("ThreatBudget: '%s' için karakter kâğıdı yok, atlandı." % entry.archetype_id)
-		elif number >= entry.unlock_wave and not _is_effect_giver(entry, sheets):
+		elif number >= entry.unlock_wave and not entry.is_separate and not _is_effect_giver(entry, sheets):
 			rows.append(entry)
 	var get_cost := func(row: ThreatBudgetEntry) -> int: return maxi(sheets[row.archetype_id].threat_points, 1)
 	rows.sort_custom(func(a: ThreatBudgetEntry, b: ThreatBudgetEntry) -> bool: return get_cost.call(a) > get_cost.call(b))

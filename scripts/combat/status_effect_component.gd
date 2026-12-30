@@ -15,6 +15,8 @@ signal burn_blasted(origin: Vector3, radius: float, damage: int)
 signal status_popup(text: String, color: Color)
 ## Donma ya da sersemletme gerçekten başladı (issue #159). Sadece max_control_seconds doluyken yayılır.
 signal control_started
+## Geri itildi (issue #160).
+signal knocked_back
 
 const CHILL_STACKS_TO_FREEZE: int = 3
 const CHILL_SLOW_PER_STACK: float = 0.15
@@ -27,10 +29,11 @@ const BLAST_RADIUS: float = 3.0
 const BLAST_DAMAGE: int = 60
 
 ## Görünen etkiler. Enemy.net_status bunları tek sayıda istemciye gönderir.
-## HASTED (Şef hızlandırdı), HASTE_AURA (hızlandıran Şef'in kendisi) ve LEADER (takım lideri) burada işlemez, Enemy ekler (issue #147).
+## HASTED (Şef hızlandırdı), HASTE_AURA (hızlandıran Şef'in kendisi), LEADER (takım lideri) ve
+## SHIELD_OPEN (Kalkanlı'nın kalkanı açık, issue #160) burada işlemez, Enemy ekler (issue #147).
 enum Flag {
 	FROZEN = 1, STUNNED = 2, BURNING = 4, CHILLED = 8, SLOWED = 16, MARKED = 32, HASTED = 64, HASTE_AURA = 128,
-	LEADER = 256,
+	LEADER = 256, SHIELD_OPEN = 512,
 }
 
 var chill_stacks: int = 0
@@ -129,7 +132,9 @@ func _physics_process(delta: float) -> void:
 			var tick_dmg: int = maxi(roundi(_burn_dps * BURN_TICK_INTERVAL), 1)
 			var previous: Node = CombatLog.swap_source(_burn_source)
 			var previous_sound: HitSound.Kind = HitSound.swap(HitSound.Kind.TICK)
+			var previous_origin: Variant = CombatLog.swap_origin(CombatLog.NO_ORIGIN)
 			_health.take_damage(tick_dmg, true, false)
+			CombatLog.swap_origin(previous_origin)
 			HitSound.swap(previous_sound)
 			CombatLog.swap_source(previous)
 		if burn_timer <= 0.0:
@@ -324,6 +329,7 @@ func apply_knockback(direction: Vector3, strength: float) -> void:
 	if flat_dir.length_squared() < 0.0001:
 		return
 	_knockback_velocity = flat_dir.normalized() * strength
+	knocked_back.emit()
 
 
 func is_frozen() -> bool:

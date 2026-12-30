@@ -30,6 +30,8 @@ const MINION_SHEETS: Array[MinionSheet] = [
 	preload("res://scripts/enemies/sheets/data/goblin_warrior.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_veteran.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_poisoner.tres"),
+	preload("res://scripts/enemies/sheets/data/goblin_shieldbearer.tres"),
+	preload("res://scripts/enemies/sheets/data/goblin_healer.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_chief_1.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_chief_2.tres"),
 	preload("res://scripts/enemies/sheets/data/goblin_chief_3.tres"),
