@@ -227,6 +227,11 @@ func damaged() -> void:
 	pass
 
 
+## Düşman öldü, birazdan silinecek.
+func died() -> void:
+	pass
+
+
 # --- Yardımcılar ---
 
 ## Saldırılabilir, yani ayaktaki oyuncular.

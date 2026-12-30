@@ -36,5 +36,4 @@ func _count_around(center: Player, players: Array[Player]) -> int:
 
 
 func _apply_effect(player: Player) -> void:
-	HeroStatusEffects.try_apply(player, HeroStatusEffects.Kind.FEAR, false, _enemy._get_save_dc(),
-		[_enemy.archetype_id, _enemy.get_instance_id()])
+	HeroStatusEffects.try_apply(player, HeroStatusEffects.Kind.FEAR, false, _save_dc, _source)

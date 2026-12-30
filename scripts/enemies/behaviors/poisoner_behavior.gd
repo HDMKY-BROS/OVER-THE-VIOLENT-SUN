@@ -2,7 +2,7 @@ class_name PoisonerBehavior
 extends KeepDistanceBehavior
 ## Zehirci (issue #160): uzakta durup ateş eder, arada hedefin olduğu yere yeşil daire koyar. Daire dolunca
 ## içindekiler zehirlenir, yerde zehirli birikinti kalır (PoisonPuddle, issue #189). Yürüyerek ya da kaçınarak çıkan etkilenmez; normal vuruşu zehirlemez.
-## Sayılar PoisonerTuning'dedir. Sersemletilir ya da dondurulursa daire iptal olur.
+## Sayılar PoisonerTuning'dedir. Sersemletilir ya da dondurulursa daire iptal olur, ölürse olmaz.
 ##
 ## Ağ notu: sadece sunucuda çalışır. İstemci daireyi Enemy.add_telegraph ile, zehri HeroStatusEffects ile görür.
 
@@ -19,6 +19,10 @@ var _cast_timer: float = 0.0
 var _has_engaged: bool = false
 ## Dolmakta olan işaret. Yoksa null.
 var _telegraph: Telegraph
+## Daire konurken saklanır: Zehirci patlamadan önce ölebilir.
+var _map: Node
+var _save_dc: int = 0
+var _source: Array = []
 
 
 func setup(enemy: Enemy) -> void:
@@ -33,6 +37,13 @@ func removed() -> void:
 		_enemy.clear_telegraphs()
 		_end_cast()
 	super()
+
+
+func died() -> void:
+	if not is_casting() or not _tuning.outlives_caster:
+		return
+	_telegraph.set_meta(&"caster", self)  # Düşman silinince bu profil de silinmesin, patlamayı o işler.
+	_enemy.release_telegraphs()
 
 
 func can_attack(target: Node3D) -> bool:
@@ -104,6 +115,9 @@ func _start_cast(target: Player) -> void:
 	if _telegraph == null:
 		return
 	_telegraph.save_dc = 0  # Ref zarı yok, etkinin kendi zarı var.
+	_map = _enemy.get_parent().get_parent()
+	_save_dc = _enemy._get_save_dc()
+	_source = [_enemy.archetype_id, _enemy.get_instance_id()]
 	PartySignals.report_signal()
 	_telegraph.struck.connect(_on_struck)
 	# Beklerken kalabalık onu yerinden itmesin.
@@ -117,24 +131,25 @@ func _on_struck(hit_players: Array[Player]) -> void:
 	for player: Player in hit_players:
 		_apply_effect(player)
 	if _tuning.puddle_seconds > 0.0:
-		PoisonPuddle.spawn(_enemy.get_parent().get_parent(), _telegraph.global_position, _tuning.diameter, _tuning.puddle_seconds,
-			_tuning.puddle_roll_interval, _enemy._get_save_dc(), [_enemy.archetype_id, _enemy.get_instance_id()])
+		PoisonPuddle.spawn(_map, _telegraph.global_position, _tuning.diameter, _tuning.puddle_seconds,
+			_tuning.puddle_roll_interval, _save_dc, _source)
 	_end_cast()
 
 
 func _apply_effect(player: Player) -> void:
-	HeroStatusEffects.try_apply(player, HeroStatusEffects.Kind.POISON, false, _enemy._get_save_dc(),
-		[_enemy.archetype_id, _enemy.get_instance_id()])
+	HeroStatusEffects.try_apply(player, HeroStatusEffects.Kind.POISON, false, _save_dc, _source)
 
 
 func _end_cast() -> void:
 	_telegraph = null
-	_enemy._nav_agent.avoidance_priority = AVOIDANCE_PRIORITY
+	if is_instance_valid(_enemy):
+		_enemy._nav_agent.avoidance_priority = AVOIDANCE_PRIORITY
 
 
 ## Yanma, yavaşlatma ve işaret de bu sinyali yayar: sadece donma ve sersemletme daireyi keser.
 func _on_status_changed() -> void:
-	if not is_casting() or not _enemy.status.is_immobilized():
+	# Öldüren vuruş aynı anda dondurabilir: bırakılmış daireye dokunulmaz.
+	if not is_casting() or _enemy.health.is_dead() or not _enemy.status.is_immobilized():
 		return
 	_enemy.clear_telegraphs()
 	_end_cast()

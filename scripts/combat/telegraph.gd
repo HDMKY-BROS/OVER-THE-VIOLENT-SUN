@@ -4,7 +4,7 @@ extends Node3D
 ## vurur, daha önce çıkan hiç hasar almaz.
 ##
 ## Elle eklenmez, Enemy.add_telegraph() ile açılır. Düşmanın çocuğudur: düşman ölünce ya da silinince
-## işaret de her bilgisayarda onunla gider. top_level olduğu için düşman yürüyünce yerinde kalır.
+## işaret de her bilgisayarda onunla gider (Enemy.release_telegraphs ile haritaya bırakılan kalır). top_level olduğu için düşman yürüyünce yerinde kalır.
 ##
 ## Süre _physics_process'te sayılır, yani durdurma menüsünde (PauseMenu) donar.
 ##

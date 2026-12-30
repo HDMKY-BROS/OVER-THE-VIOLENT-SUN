@@ -80,7 +80,8 @@ func _get_noticed_telegraphs() -> Array[Telegraph]:
 		var telegraph := node as Telegraph
 		if telegraph.has_struck():
 			continue
-		var is_from_boss: bool = (telegraph.get_parent() as Enemy).behavior is VaelorBehavior
+		var enemy := telegraph.get_parent() as Enemy  # Zehirci öldüyse null.
+		var is_from_boss: bool = enemy != null and enemy.behavior is VaelorBehavior
 		if is_from_boss and _boss == null:
 			continue  # Boss çevrede değil.
 		var reaction: float = _vaelor.profile.bot_reaction_seconds if is_from_boss else _bot._tuning.telegraph_reaction_seconds

@@ -161,6 +161,9 @@ func remove_all_bots() -> void:
 func clear_enemies() -> void:
 	if multiplayer.is_server():
 		PoisonPuddle.clear_all(get_tree())
+		for telegraph: Node in get_tree().get_nodes_in_group(Telegraph.GROUP):
+			if not telegraph.get_parent() is Enemy:
+				telegraph.queue_free()  # Sahibi ölmüş işaret.
 	for node: Node in $Enemies.get_children():
 		if node is Enemy and multiplayer.is_server():
 			node.queue_free()

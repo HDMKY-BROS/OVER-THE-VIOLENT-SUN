@@ -24,6 +24,10 @@ const PATH: String = "res://scripts/enemies/behaviors/data/poisoner_tuning.tres"
 @export_range(0.0, 1.0, 0.01) var health_fraction: float = 0.04
 
 
+## Dolarken ölürse daire yine patlar: şişe çoktan atılmıştır (issue #189). Sersemletme ve dondurma yine keser.
+@export var outlives_caster: bool = false
+
+
 @export_group("Birikinti (issue #189)")
 ## Patlayan daire yerde bu kadar süre zehirli birikinti bırakır, aynı çapta. 0: bırakmaz.
 @export_range(0.0, 20.0, 0.5, "suffix:s") var puddle_seconds: float = 0.0

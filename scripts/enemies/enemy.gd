@@ -648,6 +648,26 @@ func _remove_telegraphs() -> void:
 			child.queue_free()
 
 
+## Sunucuda çalışır: düşman ölürken henüz vurmamış işaretlerini haritaya bırakır, her bilgisayarda dolmaya
+## devam ederler (issue #189).
+func release_telegraphs() -> void:
+	if not multiplayer.is_server():
+		return
+	_move_telegraphs_to_map()
+	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			_move_telegraphs_to_map.rpc_id(peer_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _move_telegraphs_to_map() -> void:
+	for child: Node in get_children():
+		if child is Telegraph and not (child as Telegraph).has_struck():
+			child.reparent(get_parent().get_parent())
+
+
 func _create_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vector3, size: Vector2, fill_seconds: float) -> Telegraph:
 	var telegraph := (load(Telegraph.SCENE_PATH) as PackedScene).instantiate() as Telegraph
 	telegraph.shape = shape
@@ -743,6 +763,8 @@ func _face(direction: Vector3, delta: float) -> void:
 ## Sunucuda çalışır: canı biten düşman ödül sinyali yayar ve sahneden silinir.
 func _on_died() -> void:
 	remove_from_group("enemies")
+	if behavior != null:
+		behavior.died()
 	# Diablo IV [ATEŞLİ] Elit özelliği: ölünce 1.1 sn gecikmeli lav patlaması bırakır!
 	if is_elite and elite_affix == "molten" and get_parent() != null:
 		var blast := AoeZone.new()
