@@ -28,8 +28,10 @@ extends EnemySheet
 ## Yer işaretinin ve can barındaki uyarı simgesinin rengi; botlar bu düşmana öncelik verir. Saydamsa işaret
 ## kırmızıdır, simge yoktur.
 @export var effect_color: Color = Color.TRANSPARENT
-## Dalgada varsa dalga başında bir kez çıkan uyarı, ör. "Zehirci geliyor!".
-@export var arrival_text: String = ""
+## Yer işaretinin deseni.
+@export var telegraph_pattern: Telegraph.Pattern = Telegraph.Pattern.NONE
+## Dalgada varsa dalga başındaki "... geliyor!" uyarısında geçen kısa ad, ör. "Zehirci".
+@export var arrival_name: String = ""
 
 @export_group("Elle ayarlanan güç")
 ## Can zarı, CON ve feat'ler bunun üstüne eklenir.

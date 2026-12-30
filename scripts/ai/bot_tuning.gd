@@ -40,12 +40,14 @@ const PATH: String = "res://scripts/ai/data/bot_tuning.tres"
 ## İyileştirici bot, zehirli müttefikin canını bu kadar az sayar (0.2 = %20): önce ona gider (issue #160).
 @export_range(0.0, 1.0, 0.05) var poison_priority: float = 0.2
 
-## Uyarı veren düşman (Zehirci, İyileştirici) bu kadar metre daha yakınmış gibi sayılır, önce o ölsün.
+## Uyarı veren düşman (Zehirci, İyileştirici, Hücumcu, Alan büyücüsü) bu kadar metre daha yakınmış gibi sayılır, önce o ölsün.
 @export_range(0.0, 20.0, 0.5, "suffix:m") var effect_giver_bonus: float = 5.0
 
 @export_group("Kalkanlı ve İyileştirici (issue #160)")
 ## Işın atan İyileştirici'ye, uyarı veren düşman payının üstüne bu kadar daha.
 @export_range(0.0, 20.0, 0.5, "suffix:m") var healer_cast_bonus: float = 4.0
+## Daire dolduran Alan büyücüsü'ne, uyarı veren düşman payının üstüne bu kadar daha.
+@export_range(0.0, 20.0, 0.5, "suffix:m") var mage_cast_bonus: float = 2.0
 ## Kalkanın önünde kalan bot, yanına geçmeyi en fazla bu kadar dener. Sonra önden vurur.
 @export_range(0.0, 10.0, 0.5, "suffix:s") var flank_seconds: float = 3.0
 ## Vazgeçince yeniden denemeden önce.

@@ -20,6 +20,12 @@ const MAX_WALK_SECONDS: float = 8.0
 const SLOT_RADIUS: float = 2.2
 ## Yan yana iki kalkanlının takımın ortasından görülen açısı (radyan).
 const SHIELD_SPREAD: float = 0.6
+## Büyücünün takımın tam arkasından açısı.
+const MAGE_ANGLE: float = 0.7
+## Takımlara önce bunlar dağıtılır, bu sırayla: yer yetmezse sondakiler takımsız kalır.
+const SPECIALISTS: Array[StringName] = [
+	BehaviorCatalog.HEALER, BehaviorCatalog.AREA_MAGE, BehaviorCatalog.SHIELDBEARER, BehaviorCatalog.CHARGER,
+]
 ## Aynı yönden gelen takımlar yan yana toplanır, üst üste değil.
 const SIDE_STEP: float = 6.0
 ## Hazırlanan goblin bu aralıkta bir silahını sallar (en az, en çok).
@@ -50,6 +56,8 @@ var _rally: Vector3 = Vector3.INF
 ## Toplanma yerinden kahramana doğru. Kalkanlılar bu yanda, iyileştirici arkada bekler (issue #160).
 var _forward: Vector3 = Vector3.ZERO
 var _shield_count: int = 0
+var _charger_count: int = 0
+var _mage_count: int = 0
 var _age: float = 0.0
 var _waited: float = -1.0
 var _pulse_timer: float = 0.0
@@ -73,9 +81,10 @@ static func arrange(list: Array[HordeWaveEntry], sheets: Dictionary[String, Mini
 	# Fazla liderler üye olur. Başa eklenir ki takımsız kalmasınlar.
 	for i: int in range(leaders.size() - 1, squad_count - 1, -1):
 		others.push_front(leaders[i])
-	# Kalkanlı ve iyileştirici takımsız kalmasın (issue #160).
-	var specials: Array[HordeWaveEntry] = others.filter(func(entry: HordeWaveEntry) -> bool:
-		return _has_behavior(entry, sheets, BehaviorCatalog.SHIELDBEARER) or _has_behavior(entry, sheets, BehaviorCatalog.HEALER))
+	# Özel görevliler takımsız kalmasın (issue #160).
+	var specials: Array[HordeWaveEntry] = []
+	for behavior_id: StringName in SPECIALISTS:
+		specials.append_array(others.filter(func(entry: HordeWaveEntry) -> bool: return _has_behavior(entry, sheets, behavior_id)))
 	if not specials.is_empty():
 		others = specials + others.filter(func(entry: HordeWaveEntry) -> bool: return entry not in specials)
 	var groups: Array[Array] = []
@@ -194,8 +203,15 @@ func join(enemy: Enemy, is_leader: bool, heroes: Array[Player]) -> void:
 	enemy.tree_exiting.connect(_on_member_gone.bind(enemy), CONNECT_ONE_SHOT)
 
 
-## Takımdaki yerin yönü: kalkanlılar önde yan yana, iyileştirici arkada, diğerleri sırayla çevrede (around).
+## Takımdaki yerin yönü: kalkanlılar önde yan yana, iyileştirici arkada, büyücü onun yanında, hücumcular iki
+## yanda, diğerleri sırayla çevrede (around).
 func _get_slot(enemy: Enemy, around: Vector3) -> Vector3:
+	if enemy.behavior is AreaMageBehavior and _forward != Vector3.ZERO:
+		_mage_count += 1
+		return (-_forward).rotated(Vector3.UP, MAGE_ANGLE * (1.0 if _mage_count % 2 == 1 else -1.0))
+	if enemy.behavior is ChargerBehavior and _forward != Vector3.ZERO:
+		_charger_count += 1
+		return _forward.rotated(Vector3.UP, PI * 0.5 * (1.0 if _charger_count % 2 == 1 else -1.0))
 	if enemy.behavior is HealerBehavior and _forward != Vector3.ZERO:
 		return -_forward
 	if enemy.behavior is ShieldbearerBehavior and _forward != Vector3.ZERO:

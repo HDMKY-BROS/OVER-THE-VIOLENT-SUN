@@ -198,6 +198,8 @@ func _fight_as_tank(targets: Array[Enemy], enemies: Array[Enemy]) -> void:
 			score -= _tuning.effect_giver_bonus
 		if _is_healing(enemy):
 			score -= _tuning.healer_cast_bonus
+		elif _is_filling_circle(enemy):
+			score -= _tuning.mage_cast_bonus
 		if BotSkills.is_combo_ready(enemy):
 			score -= 3.0  # Komboya hazır.
 		if is_instance_valid(enemy._target) and enemy._target is Player and enemy._target != _player:
@@ -245,17 +247,15 @@ func _fight_from_range(targets: Array[Enemy], enemies: Array[Enemy], leader: Pla
 	_attack(target)
 
 
-## Menzilde ışın atan İyileştirici varsa o, yoksa uyarı veren (Zehirci, İyileştirici), yoksa menzildeki ortak hedef,
-## o da yoksa en yakın düşman.
+## Menzilde ışın atan İyileştirici varsa o, yoksa daire dolduran büyücü, yoksa uyarı veren herhangi biri, yoksa
+## menzildeki ortak hedef, o da yoksa en yakın düşman.
 func _get_ranged_target(targets: Array[Enemy]) -> Enemy:
 	var givers: Array[Enemy] = targets.filter(func(enemy: Enemy) -> bool:
 		return enemy.effect_color.a > 0.0 and _player._attack.is_in_range(_player, enemy))
-	var healing: Enemy = _get_nearest_enemy(givers.filter(_is_healing))
-	if healing != null:
-		return healing
-	var giver: Enemy = _get_nearest_enemy(givers)
-	if giver != null:
-		return giver
+	for group: Array[Enemy] in [givers.filter(_is_healing), givers.filter(_is_filling_circle), givers]:
+		var giver: Enemy = _get_nearest_enemy(group)
+		if giver != null:
+			return giver
 	var shared: Enemy = _party.targets.get_shared()
 	if shared in targets and _player._attack.is_in_range(_player, shared):
 		return shared
@@ -264,6 +264,10 @@ func _get_ranged_target(targets: Array[Enemy]) -> Enemy:
 
 static func _is_healing(enemy: Enemy) -> bool:
 	return enemy.behavior is HealerBehavior and (enemy.behavior as HealerBehavior).is_casting()
+
+
+static func _is_filling_circle(enemy: Enemy) -> bool:
+	return enemy.behavior is AreaMageBehavior and (enemy.behavior as AreaMageBehavior).is_casting()
 
 
 ## Hedef Kalkanlı ve bot kalkanının önündeyse yanına yürür (issue #160). Süresi dolunca bir süre denemez, önden vurur.

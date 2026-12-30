@@ -121,8 +121,8 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 			wave.style = HordeWave.Style.COORDINATED
 		if total == 0:
 			wave.display_name = sheet.display_name
-		if not sheet.arrival_text.is_empty():
-			result.arrival_texts.append(sheet.arrival_text)
+		if not sheet.arrival_name.is_empty():
+			result.arrival_names.append(sheet.arrival_name)
 		spent += entry.fixed_count * sheet.threat_points
 		total += entry.fixed_count
 		result.enemy_level = maxi(result.enemy_level, sheet.level)
@@ -144,15 +144,28 @@ func _buy_effect_givers(number: int, budget: int, sheets: Dictionary[String, Min
 	if effect_rest_every > 0 and number % effect_rest_every == 0:
 		return counts
 	var left: float = max_effect_share * float(budget)
-	for row: ThreatBudgetEntry in entries:
-		if not _is_effect_giver(row, sheets) or number < row.unlock_wave:
-			continue
+	for row: ThreatBudgetEntry in _get_giver_rows(number, sheets):
 		var cost: int = maxi(sheets[row.archetype_id].threat_points, 1)
 		var count: int = mini(floori(minf(row.budget_share * float(budget), left) / float(cost)), _get_limit(row))
 		if count > 0:
 			counts[row.archetype_id] = count
 			left -= float(count * cost)
 	return counts
+
+
+## Bu dalgada gelebilen etki verenler, satın alma sırasıyla. Ortak sınır hepsine yetmez, bu yüzden sıra her
+## etkili dalgada bir kayar. Yeni açılan tip ilk dalgasında tek başına gelir, oyuncu onu tanısın.
+func _get_giver_rows(number: int, sheets: Dictionary[String, MinionSheet]) -> Array[ThreatBudgetEntry]:
+	var rows: Array[ThreatBudgetEntry] = entries.filter(func(row: ThreatBudgetEntry) -> bool:
+		return _is_effect_giver(row, sheets) and number >= row.unlock_wave)
+	var debuts: Array[ThreatBudgetEntry] = rows.filter(func(row: ThreatBudgetEntry) -> bool: return row.unlock_wave == number)
+	if not debuts.is_empty():
+		return debuts
+	if rows.is_empty():
+		return rows
+	var rests: int = floori(float(number) / float(effect_rest_every)) if effect_rest_every > 0 else 0
+	var first: int = (number - rests) % rows.size()
+	return rows.slice(first) + rows.slice(0, first)
 
 
 ## Ayrı satın alınan ve bu dalgada en az bir tane gelebilen satırlar.

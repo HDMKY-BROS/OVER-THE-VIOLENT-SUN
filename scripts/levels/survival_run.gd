@@ -488,7 +488,7 @@ func _publish_view() -> void:
 			"number": wave.number,
 			"name": wave.wave.display_name,
 			"is_boss": wave.is_boss_wave(),
-			"arrivals": wave.arrival_texts,
+			"arrivals": wave.arrival_names,
 			"elapsed": elapsed,
 			"break_left": _break_left,
 			"remaining": _director.get_wave_remaining(wave.number),
@@ -548,7 +548,8 @@ func _update_hud() -> void:
 	if view["number"] != _shown_wave:
 		_shown_wave = view["number"]
 		var lines: PackedStringArray = ["DALGA %d: %s" % [view["number"], view["name"]]]
-		lines.append_array(view["arrivals"])
+		if not view["arrivals"].is_empty():
+			lines.append("%s geliyor!" % " + ".join(view["arrivals"]))
 		hud._show_banner(hud._to_upper_tr("\n".join(lines)),
 			Color(1.0, 0.28, 0.18) if view["is_boss"] else ArenaHud.COLOR_ACCENT)
 

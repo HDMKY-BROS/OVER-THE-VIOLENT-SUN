@@ -12,6 +12,8 @@ extends Node3D
 ## dolar ama kimseye vurmaz.
 
 enum Shape { CIRCLE, LINE }
+## Yüzeydeki desen: işaretler sadece renkle ayrılmasın (issue #160). Çizgide ok, dairede halka.
+enum Pattern { NONE, ARROWS, RINGS }
 
 const SCENE_PATH: String = "res://scenes/combat/telegraph.tscn"
 
@@ -35,10 +37,13 @@ var size: Vector2 = Vector2.ONE
 var fill_seconds: float = 1.0
 ## Saydamsa sahnedeki kırmızı kalır (Enemy.effect_color).
 var color: Color = Color.TRANSPARENT
+var pattern: Pattern = Pattern.NONE
 ## İçindekinin azami canının ne kadarını götürür (0.5 = yarısı). Zırh sayılmaz. Sadece sunucuda dolar.
 var health_fraction: float = 0.0
 ## Ref kurtarma zorluğu. 0: kurtarma yok.
 var save_dc: int = 0
+## Sadece çizginin başına en yakın kahramana vurur, arkasındakiler korunur (issue #160).
+var hits_first_only: bool = false
 ## CombatLog için vuran düşman: [tip, instance id].
 var enemy_source: Array = []
 
@@ -57,6 +62,7 @@ func _ready() -> void:
 	_material = _surface.material_override as ShaderMaterial
 	_material.set_shader_parameter(&"shape", shape)
 	_material.set_shader_parameter(&"size", size)
+	_material.set_shader_parameter(&"pattern", pattern)
 	if color.a > 0.0:
 		_material.set_shader_parameter(&"fill_color", Color(color.darkened(0.7), 0.8))
 		_material.set_shader_parameter(&"edge_color", color)
@@ -149,7 +155,10 @@ func contains(point: Vector3, margin: float = 0.0) -> bool:
 func _strike() -> void:
 	var hit_players: Array[Player] = []
 	var previous_enemy: Array = CombatLog.swap_enemy(enemy_source)
-	for node: Node in get_tree().get_nodes_in_group(&"players"):
+	var players: Array[Node] = get_tree().get_nodes_in_group(&"players")
+	if hits_first_only:
+		players.sort_custom(func(a: Node, b: Node) -> bool: return _get_depth(a) < _get_depth(b))
+	for node: Node in players:
 		var player := node as Player
 		if player == null or not player.health.can_be_hit() or not contains(player.global_position):
 			continue
@@ -158,5 +167,12 @@ func _strike() -> void:
 			damage *= StatRules.get_rules().saved_damage_multiplier
 		if player.health.take_damage(roundi(damage), true) > 0:
 			hit_players.append(player)
+			if hits_first_only:
+				break
 	CombatLog.swap_enemy(previous_enemy)
 	struck.emit(hit_players)
+
+
+## Çizginin başından uzaklığı.
+func _get_depth(node: Node) -> float:
+	return -(global_transform.affine_inverse() * (node as Node3D).global_position).z

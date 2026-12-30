@@ -1,7 +1,7 @@
 class_name PoisonerTuning
 extends Resource
 ## Zehirci'nin zehir dairesinin ayarları (issue #160). Sayılar scripts/enemies/behaviors/data/poisoner_tuning.tres
-## dosyasındadır, Inspector'dan değişir. Can, vuruş ve zarın zorluğu kâğıdındadır (MinionSheet); zehrin gücü
+## dosyasındadır (Alan büyücüsününkiler area_mage_tuning.tres'te), Inspector'dan değişir. Can, vuruş ve zarın zorluğu kâğıdındadır (MinionSheet); zehrin gücü
 ## HeroStatusTuning'dedir.
 ##
 ## Ağ notu: sadece sunucu kullanır.
@@ -18,7 +18,7 @@ const PATH: String = "res://scripts/enemies/behaviors/data/poisoner_tuning.tres"
 @export_range(1.0, 60.0, 0.5, "suffix:s") var interval: float = 6.0
 ## Hedef ilk kez cast_range'e girdikten sonra ilk daireye kadar.
 @export_range(0.0, 30.0, 0.5, "suffix:s") var first_delay: float = 1.5
-## Birden çok Zehirci varken partiye gelen iki dairenin başlangıcı arasında en az bu kadar.
+## Partiye gelen iki işaretin (Zehirci, büyücü, Hücumcu) başlangıcı arasında en az bu kadar.
 @export_range(0.0, 10.0, 0.1, "suffix:s") var party_gap: float = 1.5
 ## Patlamanın götürdüğü azami can oranı. Zırh ve Ref zarı işlemez.
 @export_range(0.0, 1.0, 0.01) var health_fraction: float = 0.04

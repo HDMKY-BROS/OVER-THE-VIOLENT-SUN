@@ -8,9 +8,6 @@ extends KeepDistanceBehavior
 
 const COLOR_BROKEN := Color(1.0, 0.82, 0.25)
 
-## Son dairenin başladığı fizik karesi, bütün Zehirci'ler için ortak.
-static var _last_cast_frame: int = -1000000
-
 var _tuning: PoisonerTuning = PoisonerTuning.get_tuning()
 ## Sıradaki daireye kalan süre. Hedef ilk kez yaklaşınca işlemeye başlar.
 var _cast_timer: float = 0.0
@@ -27,18 +24,18 @@ func setup(enemy: Enemy) -> void:
 
 func removed() -> void:
 	_enemy.status.status_changed.disconnect(_on_status_changed)
-	if _is_casting():
+	if is_casting():
 		_enemy.clear_telegraphs()
 		_end_cast()
 	super()
 
 
 func can_attack(target: Node3D) -> bool:
-	return not _is_casting() and super(target)
+	return not is_casting() and super(target)
 
 
 func get_speed_multiplier() -> float:
-	return 0.0 if _is_casting() else super()
+	return 0.0 if is_casting() else super()
 
 
 func tick(delta: float) -> void:
@@ -49,17 +46,17 @@ func tick(delta: float) -> void:
 	_has_engaged = _has_engaged or is_near
 	if _has_engaged:
 		_cast_timer -= delta
-	if is_near and _cast_timer <= 0.0 and not _is_casting() and _is_party_gap_over():
-		_start_cast(target)
+	if is_near and _cast_timer <= 0.0 and not is_casting() and PartySignals.get_seconds_since_signal() >= _tuning.party_gap:
+		_start_cast(_pick_circle_target(target))
 
 
-func _is_casting() -> bool:
+func is_casting() -> bool:
 	return _telegraph != null
 
 
-func _is_party_gap_over() -> bool:
-	var seconds: float = float(Engine.get_physics_frames() - _last_cast_frame) / float(Engine.physics_ticks_per_second)
-	return seconds >= _tuning.party_gap
+## Daire bu kahramanın olduğu yere gelir.
+func _pick_circle_target(target: Player) -> Player:
+	return target
 
 
 func _start_cast(target: Player) -> void:
@@ -68,8 +65,8 @@ func _start_cast(target: Player) -> void:
 		Vector2.ONE * _tuning.diameter, _tuning.fill_seconds, _tuning.health_fraction)
 	if _telegraph == null:
 		return
-	_telegraph.save_dc = 0  # Ref zarı yok, zehrin kendi Fort zarı var.
-	_last_cast_frame = Engine.get_physics_frames()
+	_telegraph.save_dc = 0  # Ref zarı yok, etkinin kendi zarı var.
+	PartySignals.report_signal()
 	_telegraph.struck.connect(_on_struck)
 	# Beklerken kalabalık onu yerinden itmesin.
 	_enemy._nav_agent.avoidance_priority = 1.0
@@ -80,9 +77,13 @@ func _start_cast(target: Player) -> void:
 ## hit_players: gerçekten vurulanlar. Kaçınma taklasındaki aralarında yoktur.
 func _on_struck(hit_players: Array[Player]) -> void:
 	for player: Player in hit_players:
-		HeroStatusEffects.try_apply(player, HeroStatusEffects.Kind.POISON, false, _enemy._get_save_dc(),
-			[_enemy.archetype_id, _enemy.get_instance_id()])
+		_apply_effect(player)
 	_end_cast()
+
+
+func _apply_effect(player: Player) -> void:
+	HeroStatusEffects.try_apply(player, HeroStatusEffects.Kind.POISON, false, _enemy._get_save_dc(),
+		[_enemy.archetype_id, _enemy.get_instance_id()])
 
 
 func _end_cast() -> void:
@@ -92,7 +93,7 @@ func _end_cast() -> void:
 
 ## Yanma, yavaşlatma ve işaret de bu sinyali yayar: sadece donma ve sersemletme daireyi keser.
 func _on_status_changed() -> void:
-	if not _is_casting() or not _enemy.status.is_immobilized():
+	if not is_casting() or not _enemy.status.is_immobilized():
 		return
 	_enemy.clear_telegraphs()
 	_end_cast()
