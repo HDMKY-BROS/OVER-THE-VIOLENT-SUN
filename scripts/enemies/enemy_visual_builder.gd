@@ -17,7 +17,7 @@ extends RefCounted
 ## - goblin_warrior -> KayKit Skeleton_Rogue.glb, daha iri ve kukuletalı (yer tutucu, issue #168)
 ## - goblin_veteran -> KayKit Skeleton_Warrior.glb, iri ve miğferli (yer tutucu, issue #168)
 ## - goblin_poisoner -> goblin_warrior'ın kukuletalı modeli, daha küçük; asa ve yeşil parıltı (issue #160)
-## - goblin_shieldbearer -> goblin_veteran'ın modeli, daha küçük; önünde kule kalkan (ShieldModel, issue #160)
+## - goblin_shieldbearer -> goblin_veteran'ın modeli, daha küçük; önünde kule kalkan (GoblinShieldModel, issue #160)
 ## - goblin_healer  -> KayKit Skeleton_Mage.glb, küçük; asa ve altın parıltı (issue #160)
 ## - goblin_chief_1/2/3 -> KayKit Skeleton_Warrior.glb, Gazi'den iri, her kademe ayrı renk (yer tutucu, issue #147)
 
@@ -136,8 +136,8 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 				["1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Diagonal"],
 				["Taunt", "1H_Melee_Attack_Chop"]
 			)
-			var shield := ShieldModel.new()
-			shield.name = "ShieldModel"
+			var shield := GoblinShieldModel.new()
+			shield.name = "GoblinShieldModel"
 			rig.add_child(shield)
 		"goblin_healer":
 			var healer_holder: Node3D = rig.bind_glb_model(

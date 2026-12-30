@@ -100,7 +100,7 @@ var _haste_time: float = 0.0
 var _haste_ring: MeshInstance3D
 var _leader_ring: MeshInstance3D
 ## Sadece Kalkanlı'da vardır.
-var _shield_model: ShieldModel
+var _shield_model: GoblinShieldModel
 var _heal_beam: HealBeam
 
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
@@ -305,7 +305,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 
 	_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, a)
 	_connect_rig_relay()
-	_shield_model = _rig.get_node_or_null("ShieldModel") as ShieldModel
+	_shield_model = _rig.get_node_or_null("GoblinShieldModel") as GoblinShieldModel
 	if GoblinVoice.is_goblin(archetype_id):
 		if _goblin_voice == null:
 			_goblin_voice = GoblinVoice.new()

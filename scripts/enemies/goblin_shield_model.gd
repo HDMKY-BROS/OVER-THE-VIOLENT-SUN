@@ -1,4 +1,4 @@
-class_name ShieldModel
+class_name GoblinShieldModel
 extends Node3D
 ## Kalkanlı'nın koddan çizilen kule kalkanı ve yerde koruduğu yön (issue #160). Açılınca kalkan yana iner, yay
 ## kaybolur. Hazır model dosyası gerekmez.
