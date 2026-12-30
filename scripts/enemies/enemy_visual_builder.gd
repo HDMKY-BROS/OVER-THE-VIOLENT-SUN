@@ -19,6 +19,8 @@ extends RefCounted
 ## - goblin_poisoner -> goblin_warrior'ın kukuletalı modeli, daha küçük; asa ve yeşil parıltı (issue #160)
 ## - goblin_shieldbearer -> goblin_veteran'ın modeli, daha küçük; önünde kule kalkan (GoblinShieldModel, issue #160)
 ## - goblin_healer  -> KayKit Skeleton_Mage.glb, küçük; asa ve altın parıltı (issue #160)
+## - goblin_charger -> KayKit Skeleton_Minion.glb, iri; turuncu parıltı (issue #160)
+## - goblin_area_mage -> goblin_healer'ın modeli, mor; asa ve mor parıltı (issue #160)
 ## - goblin_chief_1/2/3 -> KayKit Skeleton_Warrior.glb, Gazi'den iri, her kademe ayrı renk (yer tutucu, issue #147)
 
 const SPELL_ZONE_SHADER: Shader = preload("res://scenes/shaders/spell_zone.gdshader")
@@ -151,6 +153,29 @@ static func apply_enemy_visuals(enemy: Node3D, default_mesh: MeshInstance3D, arc
 			)
 			_add_staff(healer_holder, Color(0.85, 0.8, 0.68), Color(0.95, 0.74, 0.28), Color(1.0, 0.95, 0.7))
 			_add_glow(rig, 3.4, Color(1.55, 1.55, 1.45))  # Altın rengi kumda görünmez, beyaz.
+		"goblin_charger":
+			rig.bind_glb_model(
+				SKELETON_MINION,
+				1.9,
+				Color(0.75, 0.85, 0.2),
+				["Idle_Combat", "Idle"],
+				["Running_B", "Running_A"],
+				["1H_Melee_Attack_Stab", "1H_Melee_Attack_Chop"],
+				["Taunt", "1H_Melee_Attack_Chop"]
+			)
+			_add_glow(rig, 3.4, archetype.effect_color)
+		"goblin_area_mage":
+			var mage_holder: Node3D = rig.bind_glb_model(
+				SKELETON_MAGE,
+				1.8,
+				Color(1.3, 1.5, 2.6),
+				["Idle_Combat", "Idle"],
+				["Running_B", "Walking_B"],
+				["Spellcast_Shoot", "Spellcast_Raise"],
+				["Spellcast_Long", "Spellcast_Raise"]
+			)
+			_add_staff(mage_holder, Color(0.14, 0.1, 0.2), Color(0.45, 0.35, 0.6), Color(0.75, 0.35, 1.0))
+			_add_glow(rig, 3.4, archetype.effect_color)
 		"goblin_archer":
 			rig.bind_glb_model(
 				SKELETON_ROGUE,

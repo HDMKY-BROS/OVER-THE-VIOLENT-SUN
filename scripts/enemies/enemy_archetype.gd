@@ -46,6 +46,7 @@ var max_control_seconds: float = 0.0
 var control_resist_seconds: float = 0.0
 ## Uyarı veren düşmanın rengi (MinionSheet.effect_color, issue #160). Saydam: yok.
 var effect_color: Color = Color.TRANSPARENT
+var telegraph_pattern: Telegraph.Pattern = Telegraph.Pattern.NONE
 ## MinionSheet.is_healer.
 var is_healer: bool = false
 
@@ -322,6 +323,7 @@ static func create_from_sheet(sheet: MinionSheet) -> EnemyArchetype:
 	a.max_control_seconds = sheet.max_control_seconds
 	a.control_resist_seconds = sheet.control_resist_seconds
 	a.effect_color = sheet.effect_color
+	a.telegraph_pattern = sheet.telegraph_pattern
 	a.is_healer = sheet.is_healer
 	a.challenge_rating = sheet.level
 	a.max_health = sheet.get_max_health(block)

@@ -121,8 +121,8 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 			wave.style = HordeWave.Style.COORDINATED
 		if total == 0:
 			wave.display_name = sheet.display_name
-		if not sheet.arrival_text.is_empty():
-			result.arrival_texts.append(sheet.arrival_text)
+		if not sheet.arrival_name.is_empty():
+			result.arrival_names.append(sheet.arrival_name)
 		spent += entry.fixed_count * sheet.threat_points
 		total += entry.fixed_count
 		result.enemy_level = maxi(result.enemy_level, sheet.level)

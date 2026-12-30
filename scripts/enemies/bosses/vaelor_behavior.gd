@@ -18,9 +18,6 @@ signal cast_ended(was_broken: bool)
 enum Facing { FRONT, FLANK, BACK }
 enum State { READY, RING, CHARGE, DASH, CAST, STAGGER }
 
-## Hücum yolu bu aralıkla yoklanır; yürünebilir yerden bu kadar sapınca çizgi orada biter.
-const PATH_STEP: float = 0.5
-const PATH_TOLERANCE: float = 0.3
 ## Vuruş animasyonu işaret dolmadan bu kadar önce başlar.
 const ANIM_LEAD: float = 0.35
 const CAST_ANIM_INTERVAL: float = 1.0
@@ -222,7 +219,7 @@ func _start_charge(target: Node3D) -> bool:
 	var direction: Vector3 = _flat_offset(origin, target.global_position).normalized()
 	if direction == Vector3.ZERO:
 		direction = -_enemy.global_basis.z
-	var end: Vector3 = _find_charge_end(origin, direction)
+	var end: Vector3 = ChargePath.find_end(_get_nav_map(), origin, direction, profile.charge_length)
 	var length: float = _flat_offset(origin, end).length()
 	if length < profile.min_charge_length:
 		return false
@@ -265,20 +262,6 @@ func _end_charge() -> void:
 		return
 	_set_state(State.STAGGER, profile.stagger_seconds)
 	_enemy.status.apply_stagger(profile.stagger_seconds)
-
-
-## Çizginin duvara, boşluğa ya da harita kenarına gelmeden bittiği yer.
-func _find_charge_end(origin: Vector3, direction: Vector3) -> Vector3:
-	var nav_map: RID = _get_nav_map()
-	var end: Vector3 = origin
-	for i: int in range(1, floori(profile.charge_length / PATH_STEP) + 1):
-		var wanted: Vector3 = origin + direction * PATH_STEP * float(i)
-		wanted.y = end.y
-		var point: Vector3 = HordeSpawner.get_ground_point(nav_map, wanted)
-		if _flat_offset(wanted, point).length() > PATH_TOLERANCE:
-			break
-		end = Vector3(wanted.x, point.y, wanted.z)
-	return end
 
 
 func _start_cast() -> void:

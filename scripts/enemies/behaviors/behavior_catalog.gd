@@ -15,6 +15,8 @@ const CHIEF_SLAM: StringName = &"chief_slam"
 const POISONER: StringName = &"poisoner"
 const SHIELDBEARER: StringName = &"shieldbearer"
 const HEALER: StringName = &"healer"
+const CHARGER: StringName = &"charger"
+const AREA_MAGE: StringName = &"area_mage"
 
 const NAMES: Dictionary[StringName, String] = {
 	RUNNER: "Koşucu",
@@ -29,6 +31,8 @@ const NAMES: Dictionary[StringName, String] = {
 	POISONER: "Zehirci",
 	SHIELDBEARER: "Kalkanlı",
 	HEALER: "İyileştirici",
+	CHARGER: "Hücumcu",
+	AREA_MAGE: "Alan büyücüsü",
 }
 
 ## Düşman tipi -> profil. Karakter kâğıtlı düşmanınki kâğıdındadır (MinionSheet.behavior).
@@ -71,4 +75,8 @@ static func create(behavior_id: StringName) -> EnemyBehavior:
 			return ShieldbearerBehavior.new()
 		HEALER:
 			return HealerBehavior.new()
+		CHARGER:
+			return ChargerBehavior.new()
+		AREA_MAGE:
+			return AreaMageBehavior.new()
 	return null

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="MinionSheet" format=3]
+
+[ext_resource type="Resource" path="res://scripts/enemies/sheets/data/goblin_area_mage_class.tres" id="1_class"]
+[ext_resource type="Script" path="res://scripts/enemies/sheets/minion_sheet.gd" id="2_sheet"]
+
+[resource]
+script = ExtResource("2_sheet")
+display_name = "Goblin Alan Büyücüsü"
+base_archetype_id = "goblin_archer"
+behavior = &"area_mage"
+is_tauntable = true
+gives_effects = true
+effect_color = Color(0.72, 0.35, 1, 1)
+telegraph_pattern = 2
+arrival_name = "Büyücü"
+base_health = 65
+weapon_damage = 9
+ac_armor = 1
+threat_points = 10
+attack_range = 10.0
+archetype_id = "goblin_area_mage"
+level = 4
+stats = PackedInt32Array(8, 12, 10, 14, 12, 10)
+class_data = ExtResource("1_class")
+feats = Array[StringName]([])
