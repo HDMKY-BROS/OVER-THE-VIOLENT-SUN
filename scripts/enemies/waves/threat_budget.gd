@@ -52,6 +52,12 @@ class MixedWave:
 @export_range(1, 4) var direction_count: int = 2
 @export var entries: Array[ThreatBudgetEntry] = []
 
+@export_group("Etki verenler (issue #160)")
+## Zehirci gibi etki veren düşmanların (MinionSheet.gives_effects) hepsi birlikte bütçenin en fazla bu kadarı.
+@export_range(0.0, 1.0, 0.01) var max_effect_share: float = 0.25
+## Her bu kadar dalgada bir, etki veren hiç gelmez (3: 3., 6., 9... dalga). 0: ara yok.
+@export_range(0, 20) var effect_rest_every: int = 3
+
 @export_group("XP")
 ## Öldürme XP'sinin (StatRules.kill_xp) çarpanı. Sonuç ayrıca partinin bütçe çarpanına bölünür.
 @export_range(0.1, 10.0, 0.1) var xp_multiplier: float = 2.5
@@ -70,13 +76,21 @@ func get_budget(number: int, players: int) -> int:
 ## sheets: tip -> karakter kâğıdı (HordeDirector.minion_sheets). Kâğıdı olmayan satır atlanır.
 func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]) -> SurvivalWave:
 	var budget: int = get_budget(number, players)
-	var counts: Dictionary[String, int] = _buy(number, budget, sheets)
+	# Etki verenler önce ve ayrı alınır: artan bütçe onların sayısını artırmasın.
+	var givers: Dictionary[String, int] = _buy_effect_givers(number, budget, sheets)
+	var giver_cost: int = 0
+	var giver_count: int = 0
+	for archetype_id: String in givers:
+		giver_cost += givers[archetype_id] * sheets[archetype_id].threat_points
+		giver_count += givers[archetype_id]
+	var counts: Dictionary[String, int] = _buy(number, budget - giver_cost, max_enemies - giver_count, sheets)
+	counts.merge(givers)
 	var result := SurvivalWave.new()
 	var wave := MixedWave.new()
 	var spent: int = 0
 	var total: int = 0
 	wave.style = HordeWave.Style.CHAOTIC
-	# Pahalıdan ucuza: ad, dalganın en güçlü düşmanından gelir.
+	# Pahalıdan ucuza, sonda etki verenler: ad, dalganın en güçlü düşmanından gelir.
 	for archetype_id: String in counts:
 		if counts[archetype_id] <= 0:
 			continue
@@ -91,6 +105,8 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 			wave.style = HordeWave.Style.COORDINATED
 		if total == 0:
 			wave.display_name = sheet.display_name
+		if not sheet.arrival_text.is_empty():
+			result.arrival_texts.append(sheet.arrival_text)
 		spent += entry.fixed_count * sheet.threat_points
 		total += entry.fixed_count
 		result.enemy_level = maxi(result.enemy_level, sheet.level)
@@ -106,13 +122,34 @@ func get_wave(number: int, players: int, sheets: Dictionary[String, MinionSheet]
 	return result
 
 
-## Tip -> sayı, pahalıdan ucuza sıralı.
-func _buy(number: int, budget: int, sheets: Dictionary[String, MinionSheet]) -> Dictionary[String, int]:
+## Etki verenler, tip -> sayı. Dalganın sırası gelmediyse ya da bütçe birine yetmiyorsa boş.
+func _buy_effect_givers(number: int, budget: int, sheets: Dictionary[String, MinionSheet]) -> Dictionary[String, int]:
+	var counts: Dictionary[String, int] = {}
+	if effect_rest_every > 0 and number % effect_rest_every == 0:
+		return counts
+	var left: float = max_effect_share * float(budget)
+	for row: ThreatBudgetEntry in entries:
+		if not _is_effect_giver(row, sheets) or number < row.unlock_wave:
+			continue
+		var cost: int = maxi(sheets[row.archetype_id].threat_points, 1)
+		var count: int = mini(floori(minf(row.budget_share * float(budget), left) / float(cost)), _get_limit(row))
+		if count > 0:
+			counts[row.archetype_id] = count
+			left -= float(count * cost)
+	return counts
+
+
+func _is_effect_giver(row: ThreatBudgetEntry, sheets: Dictionary[String, MinionSheet]) -> bool:
+	return sheets.has(row.archetype_id) and sheets[row.archetype_id].gives_effects
+
+
+## Etki verenler dışındakiler, tip -> sayı, pahalıdan ucuza sıralı.
+func _buy(number: int, budget: int, enemy_limit: int, sheets: Dictionary[String, MinionSheet]) -> Dictionary[String, int]:
 	var rows: Array[ThreatBudgetEntry] = []
 	for entry: ThreatBudgetEntry in entries:
 		if not sheets.has(entry.archetype_id):
 			push_warning("ThreatBudget: '%s' için karakter kâğıdı yok, atlandı." % entry.archetype_id)
-		elif number >= entry.unlock_wave:
+		elif number >= entry.unlock_wave and not _is_effect_giver(entry, sheets):
 			rows.append(entry)
 	var get_cost := func(row: ThreatBudgetEntry) -> int: return maxi(sheets[row.archetype_id].threat_points, 1)
 	rows.sort_custom(func(a: ThreatBudgetEntry, b: ThreatBudgetEntry) -> bool: return get_cost.call(a) > get_cost.call(b))
@@ -140,7 +177,7 @@ func _buy(number: int, budget: int, sheets: Dictionary[String, MinionSheet]) -> 
 
 	# 2. Sınır aşıldıysa en ucuzlardan çıkar.
 	for i: int in range(rows.size() - 1, -1, -1):
-		var removed: int = mini(maxi(total - max_enemies, 0), counts[rows[i].archetype_id])
+		var removed: int = mini(maxi(total - enemy_limit, 0), counts[rows[i].archetype_id])
 		counts[rows[i].archetype_id] -= removed
 		left += removed * int(get_cost.call(rows[i]))
 		total -= removed

@@ -18,6 +18,8 @@ static var source: Node = null
 ## Şu an vuran düşman: [EnemyArchetype id'si, instance id]. Düşman vurmuyorsa boş. source gibi mermi ve alan
 ## saklar. Düşmanın kendisi tutulmaz, çünkü mermi varmadan ölmüş olabilir.
 static var enemy_source: Array = []
+## Şu an işleyen hasar bir durum etkisinden mi (zehir, issue #160)?
+static var is_effect: bool = false
 ## (target: Node, lost_health: int). Gerçekten kaybedilen can; kalkanın emdiği ve ölümden artan sayılmaz.
 static var on_damage: Callable
 ## (target: Node, is_hit: bool). Sadece zar atılan saldırılarda.

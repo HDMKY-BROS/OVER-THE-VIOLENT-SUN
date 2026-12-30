@@ -44,6 +44,11 @@ class PlayerStats:
 	var second_winds: int = 0
 	## Üstüne çektiği düşman: 3 düşman 10 saniye kovaladıysa 30.
 	var enemy_seconds: float = 0.0
+	## Zehirli ve sersem geçen süre, zehrin götürdüğü can (damage_taken'ın içindedir) ve zehirden düşme (issue #160).
+	var poison_seconds: float = 0.0
+	var stun_seconds: float = 0.0
+	var poison_damage: int = 0
+	var poison_downs: int = 0
 	## Kurduğu ve patlattığı kombolar. Aynı kişinin kendi kurduğunu patlatması sayılmaz.
 	var combos_set: int = 0
 	var combos_detonated: int = 0
@@ -258,6 +263,11 @@ func _count_targets() -> void:
 	for player: Player in _map.get_all_players():
 		if player.net_siege > 0:
 			_get_stats(player).siege_seconds += SAMPLE_INTERVAL
+		if player.effects != null:
+			if player.effects.is_active(HeroStatusEffects.Kind.POISON):
+				_get_stats(player).poison_seconds += SAMPLE_INTERVAL
+			if player.effects.is_active(HeroStatusEffects.Kind.STUN):
+				_get_stats(player).stun_seconds += SAMPLE_INTERVAL
 	for enemy: Enemy in _director._get_enemies():
 		_track_type(enemy)
 		if is_instance_valid(enemy._target) and enemy._target is Player:
@@ -366,6 +376,8 @@ func _on_damage(target: Node, lost_health: int) -> void:
 	if target is Player:
 		if is_active:
 			_get_stats(target as Player).damage_taken += lost_health
+			if CombatLog.is_effect:
+				_get_stats(target as Player).poison_damage += lost_health
 			_add_wave_damage(target as Player, lost_health)
 			if not CombatLog.enemy_source.is_empty() and _enemy_lives.has(CombatLog.enemy_source[1]):
 				_enemy_lives[CombatLog.enemy_source[1]]["has_hit"] = true
@@ -493,6 +505,8 @@ func _on_downed_changed(state: DownedState.State, player: Player, memory: Array)
 	var stats: PlayerStats = _get_stats(player)
 	if was_standing and state not in [DownedState.State.UP, DownedState.State.DISABLED]:
 		stats.downs += 1
+		if CombatLog.is_effect:
+			stats.poison_downs += 1
 	if state == DownedState.State.DEAD:
 		stats.deaths += 1
 

@@ -488,6 +488,7 @@ func _publish_view() -> void:
 			"number": wave.number,
 			"name": wave.wave.display_name,
 			"is_boss": wave.is_boss_wave(),
+			"arrivals": wave.arrival_texts,
 			"elapsed": elapsed,
 			"break_left": _break_left,
 			"remaining": _director.get_wave_remaining(wave.number),
@@ -546,7 +547,9 @@ func _update_hud() -> void:
 	hud._enemies_label.text = "Kalan: %d%s%s" % [view["remaining"], old_text, _get_stuck_text()]
 	if view["number"] != _shown_wave:
 		_shown_wave = view["number"]
-		hud._show_banner("DALGA %d: %s" % [view["number"], hud._to_upper_tr(view["name"])],
+		var lines: PackedStringArray = ["DALGA %d: %s" % [view["number"], view["name"]]]
+		lines.append_array(view["arrivals"])
+		hud._show_banner(hud._to_upper_tr("\n".join(lines)),
 			Color(1.0, 0.28, 0.18) if view["is_boss"] else ArenaHud.COLOR_ACCENT)
 
 

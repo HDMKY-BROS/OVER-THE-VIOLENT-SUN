@@ -28,6 +28,8 @@ var budget: int = 0
 var budget_spent: int = 0
 ## StatRules.kill_xp'in çarpanı, partinin bütçe çarpanına bölünmüş hali.
 var kill_xp_multiplier: float = 1.0
+## Dalga başında çıkan uyarılar (MinionSheet.arrival_text).
+var arrival_texts: PackedStringArray = []
 
 
 func is_boss_wave() -> bool:

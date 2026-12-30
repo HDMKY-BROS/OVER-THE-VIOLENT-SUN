@@ -192,6 +192,8 @@ func _fight_as_tank(targets: Array[Enemy], enemies: Array[Enemy]) -> void:
 		var score: float = _distance_to(enemy) - 1.5 * float(mini(_count_near(enemies, enemy.global_position, _tuning.cluster_radius), 5))
 		if enemy == shared and not _is_own_choice():
 			score -= _tuning.shared_bonus
+		if enemy.effect_color.a > 0.0:
+			score -= _tuning.effect_giver_bonus
 		if BotSkills.is_combo_ready(enemy):
 			score -= 3.0  # Komboya hazır.
 		if is_instance_valid(enemy._target) and enemy._target is Player and enemy._target != _player:
@@ -235,8 +237,12 @@ func _fight_from_range(targets: Array[Enemy], enemies: Array[Enemy], leader: Pla
 	_attack(target)
 
 
-## Menzildeyse ortak hedef, değilse en yakın düşman.
+## Menzilde etki veren varsa o, yoksa menzildeki ortak hedef, o da yoksa en yakın düşman.
 func _get_ranged_target(targets: Array[Enemy]) -> Enemy:
+	var giver: Enemy = _get_nearest_enemy(targets.filter(func(enemy: Enemy) -> bool:
+		return enemy.effect_color.a > 0.0 and _player._attack.is_in_range(_player, enemy)))
+	if giver != null:
+		return giver
 	var shared: Enemy = _party.targets.get_shared()
 	if shared in targets and _player._attack.is_in_range(_player, shared):
 		return shared

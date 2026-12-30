@@ -25,7 +25,7 @@ const HURT_GAP_ALL: float = 0.5
 ## Kademelerin perdesi. Listede olmayan 1.
 const PITCHES: Dictionary[String, float] = {
 	"goblin": 1.05, "goblin_archer": 1.05, "goblin_raider": 1.05,
-	"goblin_warrior": 1.0, "goblin_veteran": 0.93,
+	"goblin_warrior": 1.0, "goblin_poisoner": 1.08, "goblin_veteran": 0.93,
 	"goblin_chief_1": 0.9, "goblin_chief_2": 0.9, "goblin_chief_3": 0.9,
 }
 const ELITE_PITCH: float = 0.94

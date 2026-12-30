@@ -20,6 +20,8 @@ const COLOR_HASTED := Color("ffb833")
 const COLOR_SIEGE := Color("ff8a3d")
 ## Takım liderinin tacı.
 const CROWN_SIZE: Vector2 = Vector2(24.0, 18.0)
+## Etki veren düşmanın damlası.
+const DROP_RADIUS: float = 9.0
 const COLOR_ICON_SHADOW := Color(0.03, 0.03, 0.05, 0.85)
 
 ## Sinematikte bütün barlar gizlenir (CinematicDirector). Bar her karede kendini açtığı için dışarıdan
@@ -35,6 +37,8 @@ static var is_suppressed: bool = false
 var status_flags: int = 0
 ## Kahramanı kuşatan düşmanların bonusu (Player.net_siege). 0: simge yok.
 var siege_bonus: int = 0
+## Etki veren düşmanın rengi (Enemy.effect_color). Saydam: damla yok.
+var effect_color: Color = Color.TRANSPARENT
 
 var _anchor: Node3D
 ## Barın en son çizildiği değerler. Değişmedikçe yeniden çizilmez: kalabalıkta her karede çizmek FPS'i düşürüyordu.
@@ -108,6 +112,18 @@ func _draw() -> void:
 		_draw_siege()
 	if status_flags & StatusEffectComponent.Flag.LEADER:
 		_draw_crown()
+	elif effect_color.a > 0.0:
+		_draw_drop()
+
+
+## Barın solunda: "dikkat, etki verir" damlası (issue #160).
+func _draw_drop() -> void:
+	var center := Vector2(-DROP_RADIUS - 7.0, size.y * 0.5 + 1.0)
+	for layer: Array in [[3.0, COLOR_ICON_SHADOW], [1.5, Color.WHITE], [0.0, effect_color]]:
+		var r: float = DROP_RADIUS * 0.7 + layer[0]
+		draw_circle(center, r, layer[1])
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0.0, -r * 2.1), center + Vector2(r * 0.9, -r * 0.4),
+			center + Vector2(-r * 0.9, -r * 0.4)]), layer[1])
 
 
 ## Barın sağında: ortadaki noktaya bakan üç ok ve bonus, ör. "+4".
