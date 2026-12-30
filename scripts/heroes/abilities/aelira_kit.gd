@@ -116,7 +116,9 @@ func _cast_w(target_point: Vector3, mult: float) -> void:
 	VfxHelper.spawn_ring(ctrl.world_parent(), center, radius, COLOR, 0.5)
 	_shield_allies(center, radius, scale_amount(n["shield"], mult, ctrl.tree_mult(Effect.SHIELD)), n["shield_seconds"] * ctrl.tree_mult(Effect.DURATION))
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, radius):
+		var previous_origin: Variant = CombatLog.swap_origin(center)
 		enemy.health.take_damage(scale_amount(n["damage"], mult), true, false)
+		CombatLog.swap_origin(previous_origin)
 		if enemy.status != null:
 			enemy.status.apply_knockback(enemy.global_position - center, n["knockback"] * ctrl.tree_mult(Effect.KNOCKBACK))
 
@@ -149,7 +151,9 @@ func _cast_r(target_point: Vector3, mult: float) -> void:
 	VfxHelper.spawn_ring(ctrl.world_parent(), center, radius, color, 0.6)
 	_shield_allies(center, radius, scale_amount(n["shield"], mult, ctrl.tree_mult(Effect.SHIELD)), n["shield_seconds"])
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, radius):
+		var previous_origin: Variant = CombatLog.swap_origin(center)
 		enemy.health.take_damage(scale_amount(n["damage"], mult), true, false)
+		CombatLog.swap_origin(previous_origin)
 		if enemy.status != null:
 			enemy.status.apply_knockback(enemy.global_position - center, n["knockback"] * ctrl.tree_mult(Effect.KNOCKBACK))
 			enemy.status.apply_stun(n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION))

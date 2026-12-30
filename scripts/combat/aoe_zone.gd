@@ -198,7 +198,9 @@ func _hit_target(target_3d: Node3D, dmg: int, is_burst: bool) -> void:
 	var is_repeat: bool = not is_burst and _sounded_ids.has(target_3d.get_instance_id())
 	_sounded_ids[target_3d.get_instance_id()] = true
 	var previous_sound: HitSound.Kind = HitSound.swap(HitSound.Kind.TICK if is_repeat else HitSound.Kind.DEFAULT)
+	var previous_origin: Variant = CombatLog.swap_origin(global_position)
 	health.take_damage(final_dmg, ignore_armor, is_burst and final_dmg >= 100)
+	CombatLog.swap_origin(previous_origin)
 	HitSound.swap(previous_sound)
 	CombatLog.swap_enemy(previous_enemy)
 

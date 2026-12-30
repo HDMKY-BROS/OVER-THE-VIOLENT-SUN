@@ -13,6 +13,7 @@ enum Kind {
 	HEAVY,    ## Korgath'ınki.
 	ARROW,    ## Veyra'nın normal oku.
 	TICK,     ## Yanma ve alan hasarının tekrarı: vuruş sesi yok.
+	BLOCKED,  ## Kalkanlı'nın kalkanına gelen (issue #160).
 }
 
 const DEFAULT_DB: float = -9.0
@@ -59,3 +60,5 @@ static func play(code: int, at: Vector3, local_peer: int) -> void:
 			AudioManager.play_combat("heavy_hit", at, volume, 1.0, is_own)
 		Kind.ARROW:
 			AudioManager.play_combat("arrow_hit", at, volume, 1.0, is_own)
+		Kind.BLOCKED:
+			AudioManager.play_combat("sword_hit", at, volume, 1.4, is_own)

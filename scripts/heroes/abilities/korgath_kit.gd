@@ -158,7 +158,9 @@ func _cast_r(target_point: Vector3, mult: float) -> void:
 	var dmg: int = scale_amount(n["damage"], mult)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, radius):
 		ctrl.heavy_blow(enemy)
+		var previous_origin: Variant = CombatLog.swap_origin(center)
 		enemy.health.take_damage(dmg, false, true)
+		CombatLog.swap_origin(previous_origin)
 		if enemy.status != null:
 			enemy.status.apply_stun(n["stun"] * ctrl.tree_mult(Effect.STUN_DURATION))
 

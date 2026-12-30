@@ -71,7 +71,9 @@ func _barok_passive_cleave(center: Vector3) -> void:
 	VfxHelper.spawn_ring(ctrl.world_parent(), center, n["radius"], Color(1.0, 0.8, 0.3), 0.35)
 	for enemy: Enemy in ctrl.get_enemies_in_radius(center, n["radius"]):
 		ctrl.heavy_blow(enemy)
+		var previous_origin: Variant = CombatLog.swap_origin(center)
 		enemy.health.take_damage(n["damage"], false, true)
+		CombatLog.swap_origin(previous_origin)
 
 
 func _cast_q(target_point: Vector3, mult: float) -> void:

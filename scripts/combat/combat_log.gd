@@ -18,6 +18,9 @@ static var source: Node = null
 ## Şu an vuran düşman: [EnemyArchetype id'si, instance id]. Düşman vurmuyorsa boş. source gibi mermi ve alan
 ## saklar. Düşmanın kendisi tutulmaz, çünkü mermi varmadan ölmüş olabilir.
 static var enemy_source: Array = []
+## Şu an işleyen hasarın geldiği yer (issue #160): merminin geliş yönü, alanın merkezi. null: vuran kahramanın yeri.
+## Sadece hasarın yönüne bakan düşman okur (ShieldbearerBehavior).
+static var hit_origin: Variant = null
 ## Şu an işleyen hasar bir durum etkisinden mi (zehir, issue #160)?
 static var is_effect: bool = false
 ## (target: Node, lost_health: int). Gerçekten kaybedilen can; kalkanın emdiği ve ölümden artan sayılmaz.
@@ -30,6 +33,8 @@ static var on_combo: Callable
 static var recent_events: PackedStringArray = []
 
 const MAX_EVENTS: int = 6
+## hit_origin: hasarın yönü yok (yanma).
+const NO_ORIGIN := Vector3.INF
 ## Kahramanın canını en son azaltan düşmanın tipi (issue #146, sonuç kartı).
 const LAST_HIT_META: StringName = &"last_hit_type"
 
@@ -46,6 +51,13 @@ static func swap_source(new_source: Variant) -> Node:
 static func swap_enemy(new_enemy: Array) -> Array:
 	var previous: Array = enemy_source
 	enemy_source = new_enemy
+	return previous
+
+
+## swap_source'un hasarın yeri için olanı: yenisini yazar, eskisini döner.
+static func swap_origin(new_origin: Variant) -> Variant:
+	var previous: Variant = hit_origin
+	hit_origin = new_origin
 	return previous
 
 

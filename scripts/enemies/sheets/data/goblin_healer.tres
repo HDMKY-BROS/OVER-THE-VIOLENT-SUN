@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="MinionSheet" format=3]
+
+[ext_resource type="Resource" path="res://scripts/enemies/sheets/data/goblin_healer_class.tres" id="1_class"]
+[ext_resource type="Script" path="res://scripts/enemies/sheets/minion_sheet.gd" id="2_sheet"]
+
+[resource]
+script = ExtResource("2_sheet")
+display_name = "Goblin İyileştirici"
+base_archetype_id = "goblin_archer"
+behavior = &"healer"
+is_tauntable = true
+is_healer = true
+effect_color = Color(1, 0.86, 0.35, 1)
+arrival_text = "İyileştirici geliyor!"
+base_health = 120
+weapon_damage = 8
+ac_armor = 2
+threat_points = 8
+attack_range = 10.0
+archetype_id = "goblin_healer"
+level = 4
+stats = PackedInt32Array(8, 12, 12, 10, 14, 10)
+class_data = ExtResource("1_class")
+feats = Array[StringName]([])

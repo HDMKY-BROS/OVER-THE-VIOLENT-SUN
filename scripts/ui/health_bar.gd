@@ -37,8 +37,10 @@ static var is_suppressed: bool = false
 var status_flags: int = 0
 ## Kahramanı kuşatan düşmanların bonusu (Player.net_siege). 0: simge yok.
 var siege_bonus: int = 0
-## Etki veren düşmanın rengi (Enemy.effect_color). Saydam: damla yok.
+## Uyarı veren düşmanın rengi (Enemy.effect_color). Saydam: simge yok.
 var effect_color: Color = Color.TRANSPARENT
+## Uyarı simgesi damla yerine artı (MinionSheet.is_healer).
+var is_healer: bool = false
 
 var _anchor: Node3D
 ## Barın en son çizildiği değerler. Değişmedikçe yeniden çizilmez: kalabalıkta her karede çizmek FPS'i düşürüyordu.
@@ -113,7 +115,10 @@ func _draw() -> void:
 	if status_flags & StatusEffectComponent.Flag.LEADER:
 		_draw_crown()
 	elif effect_color.a > 0.0:
-		_draw_drop()
+		if is_healer:
+			_draw_plus()
+		else:
+			_draw_drop()
 
 
 ## Barın solunda: "dikkat, etki verir" damlası (issue #160).
@@ -124,6 +129,16 @@ func _draw_drop() -> void:
 		draw_circle(center, r, layer[1])
 		draw_colored_polygon(PackedVector2Array([center + Vector2(0.0, -r * 2.1), center + Vector2(r * 0.9, -r * 0.4),
 			center + Vector2(-r * 0.9, -r * 0.4)]), layer[1])
+
+
+## Barın solunda: "önce bunu vur, iyileştirir" artısı (issue #160).
+func _draw_plus() -> void:
+	var center := Vector2(-DROP_RADIUS - 7.0, size.y * 0.5)
+	for layer: Array in [[3.0, COLOR_ICON_SHADOW], [1.5, Color.WHITE], [0.0, effect_color]]:
+		var long: float = DROP_RADIUS + layer[0]
+		var thin: float = DROP_RADIUS * 0.38 + layer[0]
+		draw_rect(Rect2(center - Vector2(long, thin), Vector2(long, thin) * 2.0), layer[1])
+		draw_rect(Rect2(center - Vector2(thin, long), Vector2(thin, long) * 2.0), layer[1])
 
 
 ## Barın sağında: ortadaki noktaya bakan üç ok ve bonus, ör. "+4".

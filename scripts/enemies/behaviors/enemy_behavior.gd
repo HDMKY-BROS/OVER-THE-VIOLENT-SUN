@@ -208,6 +208,11 @@ func get_damage_taken_multiplier(_attacker: Node3D) -> float:
 	return 1.0
 
 
+## Son hasarı kalkan mı karşıladı? Bir kez true döner, sesi buna göre çalınır (issue #160).
+func consume_block() -> bool:
+	return false
+
+
 ## Enemy.retune yaşayan düşmanın sayılarını yeniden yazdı.
 func retuned() -> void:
 	pass

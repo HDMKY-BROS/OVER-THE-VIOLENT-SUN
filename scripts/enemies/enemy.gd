@@ -67,7 +67,7 @@ var sheet_level: int = 0
 var is_chief: bool = false
 ## Kâğıdında "meydan okunabilir" açık (issue #147).
 var is_tauntable: bool = false
-## Etki veren düşmanın rengi (MinionSheet.effect_color). Saydam: etki vermez.
+## Uyarı veren düşmanın rengi (MinionSheet.effect_color). Saydam: sıradan düşman.
 var effect_color: Color = Color.TRANSPARENT
 ## Taraf (issue #77). EnemyArchetype'tan gelir; bugünkü düşmanların hepsi güneş yaratığı.
 var faction: Faction.Id = Faction.Id.SUN_CREATURES
@@ -99,6 +99,9 @@ var _haste_multiplier: float = 1.0
 var _haste_time: float = 0.0
 var _haste_ring: MeshInstance3D
 var _leader_ring: MeshInstance3D
+## Sadece Kalkanlı'da vardır.
+var _shield_model: ShieldModel
+var _heal_beam: HealBeam
 
 # --- Co-op eşitleme (karar kaydı 0005, adım 4) ---
 const NET_SYNC_PROPERTIES: PackedStringArray = [
@@ -302,6 +305,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 
 	_rig = EnemyVisualBuilder.apply_enemy_visuals(self, _mesh, a)
 	_connect_rig_relay()
+	_shield_model = _rig.get_node_or_null("ShieldModel") as ShieldModel
 	if GoblinVoice.is_goblin(archetype_id):
 		if _goblin_voice == null:
 			_goblin_voice = GoblinVoice.new()
@@ -314,6 +318,7 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 
 	if _health_bar != null:
 		_health_bar.effect_color = effect_color
+		_health_bar.is_healer = a.is_healer
 		match archetype_id:
 			"boss":
 				_health_bar.height = 5.8
@@ -342,6 +347,10 @@ func _apply_archetype_internal(a: EnemyArchetype) -> void:
 				_health_bar.height = 2.3
 			"goblin_poisoner":
 				_health_bar.height = 2.25
+			"goblin_healer":
+				_health_bar.height = 2.35
+			"goblin_shieldbearer":
+				_health_bar.height = 2.4
 			"goblin_veteran":
 				_health_bar.height = 2.75
 			"goblin_chief_1":
@@ -646,6 +655,53 @@ func _create_telegraph(shape: Telegraph.Shape, origin: Vector3, direction: Vecto
 	return telegraph
 
 
+## Sunucuda çalışır: bu düşmandan target'a iyileştirme ışını (issue #160). Düşmanı gören istemciler de görür.
+func show_heal_beam(target: Enemy, seconds: float) -> void:
+	if not multiplayer.is_server():
+		return
+	_create_heal_beam(target, seconds)
+	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			_show_heal_beam.rpc_id(peer_id, get_path_to(target), seconds)
+
+
+## Sunucuda çalışır: ışını her bilgisayarda kapatır.
+func clear_heal_beam() -> void:
+	if not multiplayer.is_server():
+		return
+	_remove_heal_beam()
+	if _net_sync == null or multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
+	for peer_id: int in multiplayer.get_peers():
+		if _net_sync.get_visibility_for(peer_id):
+			_remove_heal_beam.rpc_id(peer_id)
+
+
+## İstemcide çalışır, sadece sunucu çağırabilir. Hedef bu istemcide yoksa ışın çizilmez.
+@rpc("authority", "call_remote", "reliable")
+func _show_heal_beam(target_path: NodePath, seconds: float) -> void:
+	var target := get_node_or_null(target_path) as Enemy
+	if target != null:
+		_create_heal_beam(target, seconds)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _remove_heal_beam() -> void:
+	if is_instance_valid(_heal_beam):
+		_heal_beam.queue_free()
+	_heal_beam = null
+
+
+func _create_heal_beam(target: Enemy, seconds: float) -> void:
+	_remove_heal_beam()
+	_heal_beam = HealBeam.new()
+	_heal_beam.target = target
+	_heal_beam.seconds = seconds
+	add_child(_heal_beam)
+
+
 ## Alan darbesinin Ref kurtarma zorluğu (issue #81). Değer yoksa 0: kurtarma yok.
 func _get_save_dc() -> int:
 	var stats: CombatStats = CombatStats.find(self)
@@ -711,9 +767,13 @@ func _on_damaged(amount: int, is_critical: bool) -> void:
 	wake_up()
 	if behavior != null:
 		behavior.damaged()
+	var previous_sound: HitSound.Kind = HitSound.kind
+	if behavior != null and behavior.consume_block() and previous_sound != HitSound.Kind.TICK:
+		HitSound.swap(HitSound.Kind.BLOCKED)
 	_play_hit_sound(HitSound.get_code(health.is_dead()))
 	if _rig != null:
 		_rig.trigger_hit_flash()
+	HitSound.swap(previous_sound)
 	var color: Color = Color(1.0, 0.85, 0.25) if is_critical else Color(1.0, 0.96, 0.9)
 	var text: String = "-%d!" % amount if is_critical else "-%d" % amount
 	VfxHelper.spawn_floating_text(get_parent(), global_position, text, color, is_critical)
@@ -811,7 +871,9 @@ func _on_shattered(origin: Vector3, radius: float, shatter_damage: int) -> void:
 		var offset: Vector3 = other.global_position - origin
 		offset.y = 0.0
 		if offset.length() <= radius:
+			var previous_origin: Variant = CombatLog.swap_origin(origin)
 			other.health.take_damage(shatter_damage, true, true)
+			CombatLog.swap_origin(previous_origin)
 			if other.status != null:
 				var previous: Node = CombatLog.swap_source(status.get_freeze_source())
 				other.status.apply_chill(1)
@@ -830,7 +892,9 @@ func _on_burn_blasted(origin: Vector3, radius: float, blast_damage: int) -> void
 		var offset: Vector3 = other.global_position - origin
 		offset.y = 0.0
 		if offset.length() <= radius:
+			var previous_origin: Variant = CombatLog.swap_origin(origin)
 			other.health.take_damage(blast_damage, true, true)
+			CombatLog.swap_origin(previous_origin)
 
 
 func _on_status_popup(text: String, color: Color) -> void:
@@ -1012,6 +1076,11 @@ func _update_visual_tint() -> void:
 			net_status |= StatusEffectComponent.Flag.HASTE_AURA
 		if is_squad_leader():
 			net_status |= StatusEffectComponent.Flag.LEADER
+		var shieldbearer := behavior as ShieldbearerBehavior
+		if shieldbearer != null and shieldbearer.is_open():
+			net_status |= StatusEffectComponent.Flag.SHIELD_OPEN
+	if _shield_model != null:
+		_shield_model.set_open(net_status & StatusEffectComponent.Flag.SHIELD_OPEN != 0)
 	_rig.set_status_tint(StatusEffectComponent.get_tint(net_status))
 	_update_mark_ring(net_status & StatusEffectComponent.Flag.MARKED != 0)
 	_update_haste_ring(net_status & StatusEffectComponent.Flag.HASTE_AURA != 0)
