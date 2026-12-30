@@ -45,6 +45,11 @@ const BOSS_SPAWN_DISTANCE: float = 7.0
 ## Vaelor (tek) bu hayatta kalma dalgasının çarpanlarıyla doğar.
 const BOSS_TEST_WAVE: int = 5
 
+## Listenin sonundaki buzlu elitin tipi. Savaş testi dalgalarında elit gelmez, buradan denenir (issue #160).
+const FROST_ELITE_ID: String = "goblin_warrior"
+## F2'deki zar denemesinin zorluğu.
+const EFFECT_TEST_DC: int = 13
+
 ## Listedeki tipler: ARCHETYPE_IDS ve haritanın karakter kâğıtlı düşmanları (HordeDirector.minion_sheets).
 var archetype_ids: PackedStringArray = ARCHETYPE_IDS.duplicate()
 
@@ -60,6 +65,9 @@ var _build_option: OptionButton
 var _frozen: bool = false
 var _immortal: bool = false
 var _decor_hidden: bool = false
+## Etkiler sekmesi: zar atılsın mı, bütün partiye mi işlesin.
+var _effect_uses_save: bool = false
+var _effect_hits_party: bool = false
 var _stats_timer: float = 0.0
 ## Sadece sunucuda çalışan düğmeler (co-op istemcisinde kapatılır).
 var _server_buttons: Array[BaseButton] = []
@@ -187,6 +195,7 @@ func _build_ui() -> void:
 	_build_general_tab(_add_tab(tabs, "Genel"))
 	_build_level_tab(_add_tab(tabs, "Seviye"))
 	_build_downed_tab(_add_tab(tabs, "Düşme"))
+	_build_effects_tab(_add_tab(tabs, "Etkiler"))
 	_build_map_tab(_add_tab(tabs, "Harita"))
 	# Kısa sekmeye geçince panel de kısalsın.
 	tabs.tab_changed.connect(func(_tab: int) -> void: _panel.reset_size.call_deferred())
@@ -205,6 +214,8 @@ func _add_horde_tab() -> void:
 	for id: String in director.minion_sheets:
 		archetype_ids.append(id)
 		_archetype_option.add_item(id)
+	if archetype_ids.has(FROST_ELITE_ID):
+		_archetype_option.add_item("Buzlu elit (Goblin Savaşçı)")
 	var scroll := ScrollContainer.new()
 	scroll.name = "Horde"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -220,7 +231,7 @@ func _add_horde_tab() -> void:
 		party.setup(self, map)
 		_tabs.add_child(party)
 	# Sekme adları yan yana sığsın.
-	_panel.custom_minimum_size.x = HordeTab.PANEL_WIDTH + (70.0 if map != null else 0.0)
+	_panel.custom_minimum_size.x = HordeTab.PANEL_WIDTH + (150.0 if map != null else 0.0)
 
 
 func _get_horde_director() -> HordeDirector:
@@ -372,6 +383,24 @@ func _build_downed_tab(box: VBoxContainer) -> void:
 	_add_button(box, "Görevi bitir", _finish_mission, true).tooltip_text = "Düşmanlar silinir, herkes başlangıca döner. Hardcore'da ölen yeni karakter seçer."
 
 
+## Kahramana işleyen durum etkileri (issue #160).
+func _build_effects_tab(box: VBoxContainer) -> void:
+	_add_header(box, "Etki ver")
+	var poison_row := _add_row(box)
+	_add_button(poison_row, "Zehir", _apply_effect.bind(HeroStatusEffects.Kind.POISON, false), true)
+	_add_button(poison_row, "Güçlü zehir", _apply_effect.bind(HeroStatusEffects.Kind.POISON, true), true)
+	var other_row := _add_row(box)
+	_add_button(other_row, "Sersemlet", _apply_effect.bind(HeroStatusEffects.Kind.STUN, false), true)
+	_add_button(other_row, "Yavaşlat", _apply_effect.bind(HeroStatusEffects.Kind.SLOW, false), true)
+	_add_button(other_row, "Korkut", _apply_effect.bind(HeroStatusEffects.Kind.FEAR, false), true)
+	_add_button(box, "Etkileri sil", _clear_effects, true)
+
+	_add_header(box, "Nasıl")
+	var how_row := _add_row(box)
+	_add_button(how_row, "Zar at (DC %d)" % EFFECT_TEST_DC, func(pressed: bool) -> void: _effect_uses_save = pressed, true, true).tooltip_text = "Açıkken Fort (korkuda Will) zarı atılır. Kapalıyken etki hep işler."
+	_add_button(how_row, "Bütün partiye", func(pressed: bool) -> void: _effect_hits_party = pressed, true, true).tooltip_text = "Diğer oyunculara ve botlara da işler."
+
+
 func _add_header(parent: Control, text: String) -> void:
 	var label := Label.new()
 	label.text = text
@@ -430,13 +459,18 @@ func _spawn_at_mouse(screen_position: Vector2) -> void:
 	if point == null:
 		_show_status("Fare zemini göstermiyor.")
 		return
-	var archetype_id: String = archetype_ids[maxi(_archetype_option.selected, 0)]
-	spawn_enemies(archetype_id, _spawn_count, point as Vector3)
+	var index: int = maxi(_archetype_option.selected, 0)
+	# Tiplerden sonraki tek satır buzlu elit.
+	if index >= archetype_ids.size():
+		spawn_enemies(FROST_ELITE_ID, _spawn_count, point as Vector3, "frost")
+	else:
+		spawn_enemies(archetype_ids[index], _spawn_count, point as Vector3)
 
 
 ## Sunucuda çalışır: verilen tipte count düşmanı center çevresine sarmal şeklinde doğurur.
 ## Her nokta navmesh üstündeki en yakın yere çekilir (duvarın içinde doğmasınlar).
-func spawn_enemies(archetype_id: String, count: int, center: Vector3) -> void:
+## affix: boş değilse elit doğar (ör. "frost").
+func spawn_enemies(archetype_id: String, count: int, center: Vector3, affix: String = "") -> void:
 	if not multiplayer.is_server():
 		_show_status("Düşman doğurmak sadece host'ta çalışır.")
 		return
@@ -454,6 +488,10 @@ func spawn_enemies(archetype_id: String, count: int, center: Vector3) -> void:
 		# Horde ayarları (seviye, çarpanlar) buradan doğanlara da uygulanır.
 		enemy.configure_archetype(director.create_archetype(archetype_id) if director != null else EnemyArchetype.create(archetype_id, 1))
 		enemy.net_archetype = "%s|1" % archetype_id  # Co-op istemcisi aynı türü kurar.
+		if not affix.is_empty():
+			enemy.is_elite = true
+			enemy.elite_affix = affix
+			enemy.net_archetype += "|" + affix
 		# Konum add_child'dan önce verilir: düşman _ready'de kendi yerini hedef alır (HordeSpawner gibi).
 		if container is Node3D:
 			enemy.position = (container as Node3D).to_local(pos)
@@ -584,6 +622,41 @@ func _heal_full() -> void:
 		return
 	player.health.heal(player.health.max_health)
 	_show_status("Can dolduruldu.")
+
+
+# --- Durum etkileri (sunucu, issue #160) ---
+
+## Etkileri açık kahramanlar: host'unki, istenirse bütün parti.
+func _get_effect_targets() -> Array[HeroStatusEffects]:
+	var result: Array[HeroStatusEffects] = []
+	for node: Node in get_tree().get_nodes_in_group(HeroStatusEffects.GROUP):
+		var effects := node as HeroStatusEffects
+		if _effect_hits_party or effects.get_player() == _get_player():
+			result.append(effects)
+	if result.is_empty():
+		_show_status("Durum etkileri bu haritada kapalı.")
+	return result
+
+
+func _apply_effect(kind: HeroStatusEffects.Kind, is_strong: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	for effects: HeroStatusEffects in _get_effect_targets():
+		var hero: Player = effects.get_player()
+		if not effects.can_receive():
+			_show_status("%s şu an etki almıyor (ölümsüz, kaçınıyor, yerde ya da ölü)." % hero.arpg_hero_data.display_name)
+			continue
+		var has_hit: bool = HeroStatusEffects.try_apply(hero, kind, is_strong, EFFECT_TEST_DC if _effect_uses_save else 0, [])
+		_show_status("%s, %s: %s" % [HeroStatusEffects.NAMES[kind], hero.arpg_hero_data.display_name, "%s (tutma ihtimali %%%d)" % [
+			"işledi" if has_hit else "direndi", roundi((1.0 - effects.get_save_chance(kind, EFFECT_TEST_DC)) * 100.0)] if _effect_uses_save else "işledi"])
+
+
+func _clear_effects() -> void:
+	if not multiplayer.is_server():
+		return
+	for effects: HeroStatusEffects in _get_effect_targets():
+		effects.clear()
+	_show_status("Etkiler silindi.")
 
 
 # --- Yere düşme (sunucu, issue #85) ---

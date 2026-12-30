@@ -221,6 +221,7 @@ const SKILLS: Dictionary[String, Dictionary] = {
 	"aelira_q": {
 		"summary": "Bir ışık hattı çizersin: üstündeki müttefikler iyileşir, düşmanlar hasar alır ve yavaşlar.",
 		"main": ["Müttefiği iyileştirme: {heal}", "Hasar: {damage}", "Işın hiçbir müttefike değmezse kendini iyileştirme: {self_heal}",
+			"İyileştirdiğinin zehrini siler",
 			"Yavaşlatma: {slow}, {slow_seconds} sn"],
 		"more": ["Menzil: {range} m, ışının eni: her yana {width} m", MARK_LINE, NO_ARMOR_LINE],
 	},
@@ -314,7 +315,13 @@ static func describe_feat(player: Player, feat: FeatData) -> Dictionary:
 		main.append(_hit_chance_text(feat.attack_bonus))
 	main.append_array(_describe_behavior(feat, now, next))
 	if feat.fort != 0:
-		more.append("<Fort> %+d" % feat.fort + _change(str(now.get_fort()), str(next.get_fort())) + ". Henüz etkisiz: oyunda bu zarı attıran bir şey yok")
+		more.append("<Fort> %+d" % feat.fort + _change(str(now.get_fort()), str(next.get_fort())))
+	if feat.will != 0:
+		main.append("<Will> %+d" % feat.will + _change(str(now.get_will()), str(next.get_will())))
+	if feat.poison_fort != 0:
+		main.append("Zehre karşı <Fort> %+d" % feat.poison_fort)
+	if feat.poison_resist != 0.0:
+		main.append("Zehir hasarı %s" % _signed_percent(-feat.poison_resist))
 	if feat.aura_radius != 0.0:
 		if player.arpg_hero_data.aura_type == ArpgHeroData.AuraType.NONE:
 			warning = "Bu kahramanın aurası yok, sadece kaldırma etkisi çalışır."
@@ -706,10 +713,9 @@ static func _list_stat_changes(player: Player, now: StatBlock, next: StatBlock) 
 	if player.arpg_hero_data.aura_type != ArpgHeroData.AuraType.NONE:
 		lines.append(_labeled("Aura gücün", _change(_signed_percent(StatRules.aura_power_multiplier(now.get_mod(StatRules.Stat.CHA)) - 1.0),
 			_signed_percent(StatRules.aura_power_multiplier(next.get_mod(StatRules.Stat.CHA)) - 1.0))))
-	# Fort ve Will'i şu an hiçbir düşman ölçmüyor.
 	for save: Array in [["<Fort>", now.get_fort(), next.get_fort()], ["<Will>", now.get_will(), next.get_will()]]:
 		if save[1] != save[2]:
-			lines.append("%s: %s, henüz etkisiz" % [save[0], _arrow(_signed_or_zero(save[1]), _signed_or_zero(save[2]))])
+			lines.append("%s: %s" % [save[0], _arrow(_signed_or_zero(save[1]), _signed_or_zero(save[2]))])
 	var result: PackedStringArray = []
 	for line: String in lines:
 		if not line.is_empty():
@@ -768,7 +774,7 @@ static func describe_combat_row(player: Player, row: StringName) -> Dictionary:
 			info["summary"] = "Kötü bir etkiden sıyrılmak için attığın zarın bonusu."
 			info["main"] = PackedStringArray(["<Ref>: tutturursan alan saldırısı %s hasar verir" % _percent(rules.saved_damage_multiplier),
 				"Zorluğu %d olan alandan sıyrılma ihtimalin: %s" % [rules.base_save_dc + 5, _percent(StatRules.save_chance(block.get_ref(), rules.base_save_dc + 5))]])
-			info["more"] = PackedStringArray(["<Fort> ve <Will> henüz etkisiz"])
+			info["more"] = PackedStringArray(["<Fort>: zehir, sersemletme ve yavaşlatmaya karşı", "<Will>: korkuya karşı"])
 		&"save_dc":
 			info["title"] = "Büyülerinin zorluğu"
 			info["summary"] = "Düşman kaçınma zarında (Ref) bu sayıya ulaşırsa alan büyünden %s hasar alır." % _percent(rules.saved_damage_multiplier)
@@ -810,13 +816,13 @@ static func describe_level_up(player: Player, from_level: int) -> Dictionary:
 			names += " ve %d tane daha" % (opened.size() - MAX_OPENED_NODES)
 		info["synergy"] = "Ağaçta seviyesi açılanlar (T): %s" % names
 	var more: PackedStringArray = []
-	var idle_saves: PackedStringArray = []
+	var saves: PackedStringArray = []
 	if now.get_fort() != old.get_fort():
-		idle_saves.append("Fort %s" % _signed_number(now.get_fort() - old.get_fort()))
+		saves.append("Fort %s" % _signed_number(now.get_fort() - old.get_fort()))
 	if now.get_will() != old.get_will():
-		idle_saves.append("Will %s" % _signed_number(now.get_will() - old.get_will()))
-	if not idle_saves.is_empty():
-		more.append("%s (henüz etkisiz)" % ", ".join(idle_saves))
+		saves.append("Will %s" % _signed_number(now.get_will() - old.get_will()))
+	if not saves.is_empty():
+		more.append(", ".join(saves))
 	var skill_points: int = now.get_skill_points_total() - old.get_skill_points_total()
 	if skill_points > 0:
 		more.append("%s beceri puanı (C)" % _signed_number(skill_points))
